@@ -8,6 +8,9 @@
   * Fix the deserialization of languages with structured data types when the version of the serialization differs from `currentVersion`: the `StructuredDataType` and `Field` instantiators used the `currentVersion` metamodel. New `StructuredDataType(LionWebVersion[, id])` and `Field(LionWebVersion[, id])` constructors
   * Gradle plugin: the generated code refers to LionCore and builtins of any LionWeb version, and the dependency added to the compilation is derived from the specification version the plugin is built for, instead of being hardcoded to `lionweb-2024.1-core`
 * Fix `DynamicClassifierInstance.addChild(Containment, Node, int)` reporting the wrong index to partition observers: it reported the last position instead of the position the child was inserted at, so `DeltaClient` sent `AddChild` with the wrong index (issue #488)
+* The EOL and indentation style of the exported JSON is now configurable — mainly to be able to avoid problems with OS in combination with Git.
+  Use `setOsDependentEol(true)` and/or `setIndentationStyle(IndentationStyle.FourSpaces)` on `JsonSerialization` or `LowLevelJsonSerialization`.
+  (By default, Gson's standard pretty printing is used, as before.)
 
 ### Version 1.5.1
 
