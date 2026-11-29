@@ -2,7 +2,16 @@
 
 ### Version 1.4.9
 
-* `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled.
+Generic `RuntimeException`s thrown while reading serialized data are replaced by more specific exceptions. All of them are subclasses of `RuntimeException`, so existing `catch (RuntimeException e)` blocks keep working:
+
+* `LowLevelJsonSerialization`: malformed JSON (unexpected keys, missing or non-string values, errors while reading `languages` or `nodes`) is reported with a `DeserializationException`. The error message for a language `version` that is not a string no longer refers to `key`
+* `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
+* `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
+
+Other changes:
+
+* Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`) and in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), without changes to behavior or public API
+* Bump dependencies: guava 33.8.0, json-schema-validator 3.0.9, javapoet 0.23.0, clikt 5.2.1, kotest 6.2.7, Gradle 9.9.2, dokka 2.3.0 and `io.github.ben-manes.versions` 0.67.0
 
 ### Version 1.4.8
 
