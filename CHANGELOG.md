@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.4.9
+
+* `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled.
+
 ### Version 1.4.8
 
 Reading serialized values is now stricter, following the 2024.1 specification. Chunks that were silently accepted before may now be rejected (issue #462):
