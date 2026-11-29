@@ -2,7 +2,7 @@
 
 ### Version 1.4.9
 
-Generic `RuntimeException`s thrown while reading serialized data are replaced by more specific exceptions. All of them are subclasses of `RuntimeException`, so existing `catch (RuntimeException e)` blocks keep working:
+Generic `RuntimeException`s are replaced by more specific exceptions. Unless noted otherwise, the new exceptions are subclasses of `RuntimeException`, so existing `catch (RuntimeException e)` blocks keep working:
 
 * `LowLevelJsonSerialization`: malformed JSON (unexpected keys, missing or non-string values, errors while reading `languages` or `nodes`) is reported with a `DeserializationException`. The error message for a language `version` that is not a string no longer refers to `key`
 * `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
