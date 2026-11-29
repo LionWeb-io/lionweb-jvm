@@ -1,4 +1,3 @@
 #
 #Sun Nov 29 18:35:12 CET 2026
 no\ classes\ should\ throw\ generic\ exceptions=f954cd05-cd03-401b-8271-46a80cbd97fe
-slices\ matching\ 'io.lionweb.(**)'\ should\ be\ free\ of\ cycles=7aedfe21-d203-41be-b644-2a5579bd7556
