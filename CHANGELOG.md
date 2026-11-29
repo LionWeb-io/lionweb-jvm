@@ -7,6 +7,7 @@ Generic `RuntimeException`s thrown while reading serialized data are replaced by
 * `LowLevelJsonSerialization`: malformed JSON (unexpected keys, missing or non-string values, errors while reading `languages` or `nodes`) is reported with a `DeserializationException`. The error message for a language `version` that is not a string no longer refers to `key`
 * `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
 * `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
+* `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
 
 Other changes:
 
