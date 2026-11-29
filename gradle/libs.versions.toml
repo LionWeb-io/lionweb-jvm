@@ -20,6 +20,7 @@ annotationsVersion = "26.1.0"
 jsr305Version = "3.0.2"
 jmhVersion = "1.37"
 gradlePublishPluginVersion = "2.2.1"
+archunitVersion = "1.5.1"
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version = "9.6.0"}
@@ -64,4 +65,5 @@ testcontainers-pg = { module="org.testcontainers:postgresql", version.ref = "tes
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmhVersion" }
 jmh-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmhVersion" }
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunitVersion" }
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "javaWebSocket" }
