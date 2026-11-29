@@ -320,43 +320,13 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
 
   @Override
   public void setReferred(@Nonnull Reference reference, int index, @Nullable Node referredNode) {
-    List<ReferenceValue> refValues = getReferenceValues(reference);
-    if (index >= refValues.size()) {
-      throw new IllegalArgumentException();
-    }
-    ReferenceValue rv = refValues.get(index);
-    refValues.set(index, rv.withReferred(referredNode));
-    if (partitionObserverCache != null) {
-      partitionObserverCache.referenceValueChanged(
-          this,
-          reference,
-          index,
-          rv.getReferredID(),
-          rv.getResolveInfo(),
-          referredNode == null ? null : referredNode.getID(),
-          rv.getResolveInfo());
-    }
+    doSetReferred(reference, index, referredNode);
   }
 
   @Override
   public void setResolveInfo(
       @Nonnull Reference reference, int index, @Nullable String resolveInfo) {
-    List<ReferenceValue> refValues = getReferenceValues(reference);
-    if (index >= refValues.size()) {
-      throw new IllegalArgumentException();
-    }
-    ReferenceValue rv = refValues.get(index);
-    refValues.set(index, rv.withResolveInfo(resolveInfo));
-    if (partitionObserverCache != null) {
-      partitionObserverCache.referenceValueChanged(
-          this,
-          reference,
-          index,
-          rv.getReferredID(),
-          rv.getResolveInfo(),
-          rv.getReferredID(),
-          resolveInfo);
-    }
+    doSetResolveInfo(reference, index, resolveInfo);
   }
 
   // Private methods for containments

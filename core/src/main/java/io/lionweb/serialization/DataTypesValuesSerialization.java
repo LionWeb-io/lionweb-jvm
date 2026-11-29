@@ -282,7 +282,7 @@ public class DataTypesValuesSerialization {
       if (enumerationLiteral.isPresent()) {
         return new EnumerationValueImpl(enumerationLiteral.get());
       } else {
-        throw new RuntimeException("Invalid enumeration literal value: " + serializedValue);
+        throw new IllegalArgumentException("Invalid enumeration literal value: " + serializedValue);
       }
     } else if (structuredDataTypesByID.containsKey(dataTypeID) && dynamicNodesEnabled) {
       if (serializedValue == null) {
@@ -356,7 +356,7 @@ public class DataTypesValuesSerialization {
       } else if (value instanceof Enum<?>) {
         Enumeration enumeration = enumerationsByID.get(primitiveTypeID);
         if (enumeration == null) {
-          throw new RuntimeException(
+          throw new IllegalStateException(
               "Cannot find enumeration with id "
                   + primitiveTypeID
                   + " while serializing primitive value "
@@ -478,7 +478,7 @@ public class DataTypesValuesSerialization {
         E instance = (E) valueOf.get().invoke(null, literalName);
         return instance;
       } catch (IllegalAccessException | InvocationTargetException e) {
-        throw new RuntimeException(
+        throw new IllegalStateException(
             "Issue while invoking valueOf on class " + enumClass + " with value " + literalName, e);
       }
     };
