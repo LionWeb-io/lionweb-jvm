@@ -3,9 +3,14 @@ package io.lionweb.client.impl;
 import com.google.gson.*;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.RepositoryVersionToken;
+import io.lionweb.model.Node;
+import io.lionweb.model.impl.ProxyNode;
+import io.lionweb.utils.IdUtils;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import okhttp3.*;
 import org.jetbrains.annotations.Nullable;
 
@@ -79,6 +84,86 @@ abstract class LionWebClientImplHelper {
         throw new BulkRequestFailureException(request.url().toString(), response.code(), body);
       }
     }
+  }
+
+  /**
+   * Perform a call and, once the response is a successful one, pass the parsed JSON body to the
+   * given function.
+   */
+  protected <R> R performJsonCall(Request request, Function<JsonObject, R> handler)
+      throws IOException {
+    return performCall(
+        request,
+        (response, responseBody) -> {
+          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
+          boolean success = responseData.get("success").getAsBoolean();
+          if (!success) {
+            throw new BulkRequestFailureException(
+                request.url().toString(), response.code(), responseBody);
+          }
+          return handler.apply(responseData);
+        });
+  }
+
+  /** Build the request listing the partitions, for the given API and query parameters. */
+  protected Request buildListPartitionsRequest(String api, Map<String, String> params) {
+    return buildRequest(api, true, true, true, params)
+        .addHeader("Accept-Encoding", "gzip")
+        .post(RequestBody.create(new byte[0], null))
+        .build();
+  }
+
+  protected List<Node> listPartitionsNodes(String api, Map<String, String> params)
+      throws IOException {
+    Request request = buildListPartitionsRequest(api, params);
+    return performJsonCall(
+        request, data -> conf.getJsonSerialization().deserializeToNodes(data.get("chunk")));
+  }
+
+  /** Verify the IDs are valid and build the JSON body of a retrieve request. */
+  protected static String retrieveRequestBody(List<String> nodeIds) {
+    List<String> invalidIDs =
+        nodeIds.stream().filter(id -> !IdUtils.isValidID(id)).collect(Collectors.toList());
+    if (!invalidIDs.isEmpty()) {
+      throw new IllegalArgumentException("IDs must all be valid. Invalid IDs found: " + invalidIDs);
+    }
+    return "{\"ids\":["
+        + String.join(", ", nodeIds.stream().map(id -> "\"" + id + "\"").toArray(String[]::new))
+        + "]}";
+  }
+
+  protected Request buildRetrieveRequest(
+      String api, List<String> nodeIds, Map<String, String> params) {
+    String bodyJson = retrieveRequestBody(nodeIds);
+    return buildRequest(api, true, true, true, params)
+        .post(RequestBody.create(bodyJson, JSON))
+        .build();
+  }
+
+  /** Retrieve the nodes and return only the roots of the trees returned. */
+  protected List<Node> retrieveRoots(String api, List<String> nodeIds, Map<String, String> params)
+      throws IOException {
+    Request request = buildRetrieveRequest(api, nodeIds, params);
+    return performJsonCall(
+        request,
+        responseData -> {
+          List<Node> allNodes =
+              conf.getJsonSerialization().deserializeToNodes(responseData.get("chunk"));
+          Set<String> idsReturned =
+              allNodes.stream()
+                  .filter(n -> !(n instanceof ProxyNode))
+                  .map(n -> n.getID())
+                  .collect(Collectors.toSet());
+          // We want to return only the roots of the trees returned. From those, the other nodes can
+          // be accessed
+          return allNodes.stream()
+              .filter(
+                  n ->
+                      !(n instanceof ProxyNode)
+                          && (n.getParent() == null
+                              || !idsReturned.contains(n.getParent().getID())))
+              .collect(Collectors.toList());
+        });
   }
 
   protected Request.Builder considerAuthenticationToken(Request.Builder builder) {
