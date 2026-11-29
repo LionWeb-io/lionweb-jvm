@@ -60,13 +60,12 @@ public class SerializedJsonComparisonUtilsTest {
 
     JsonObject actual = createMinimalLionWebJson();
 
-    try {
-      SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual);
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
-      assertTrue(e.getMessage().contains("irregular keys"));
-      assertTrue(e.getMessage().contains("expected"));
-    }
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual));
+    assertTrue(e.getMessage().contains("irregular keys"));
+    assertTrue(e.getMessage().contains("expected"));
   }
 
   @Test
@@ -78,13 +77,12 @@ public class SerializedJsonComparisonUtilsTest {
     actual.add("languages", new JsonArray());
     // Missing "nodes"
 
-    try {
-      SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual);
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
-      assertTrue(e.getMessage().contains("irregular keys"));
-      assertTrue(e.getMessage().contains("actual"));
-    }
+    AssertionError e =
+        assertThrows(
+            AssertionError.class,
+            () -> SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual));
+    assertTrue(e.getMessage().contains("irregular keys"));
+    assertTrue(e.getMessage().contains("actual"));
   }
 
   @Test
@@ -94,12 +92,11 @@ public class SerializedJsonComparisonUtilsTest {
     JsonObject actual = createMinimalLionWebJson();
     actual.addProperty("extraKey", "extraValue");
 
-    try {
-      SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual);
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
-      assertTrue(e.getMessage().contains("irregular keys"));
-    }
+    AssertionError e =
+        assertThrows(
+            AssertionError.class,
+            () -> SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual));
+    assertTrue(e.getMessage().contains("irregular keys"));
   }
 
   // ========== Languages Comparison Tests ==========
