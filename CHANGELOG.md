@@ -7,6 +7,7 @@ Generic `RuntimeException`s thrown while reading serialized data are replaced by
 * `LowLevelJsonSerialization`: malformed JSON (unexpected keys, missing or non-string values, errors while reading `languages` or `nodes`) is reported with a `DeserializationException`. The error message for a language `version` that is not a string no longer refers to `key`
 * `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
 * `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
+* `SerializedJsonComparisonUtils.assertEquivalentLionWebJson`: when the `actual` object does not have exactly the keys `serializationFormatVersion`, `nodes` and `languages`, an `AssertionError` is thrown, like for every other mismatch reported by this class; when the `expected` object does not, an `IllegalArgumentException`. Note that `AssertionError` is not a `RuntimeException`
 * `LanguageValidator.ensureIsValid`: an invalid language is reported with the new `InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
 
 Other changes:
