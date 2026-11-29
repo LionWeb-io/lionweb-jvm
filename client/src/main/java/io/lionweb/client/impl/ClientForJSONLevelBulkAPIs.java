@@ -1,18 +1,15 @@
 package io.lionweb.client.impl;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
 import io.lionweb.client.api.RepositoryVersionToken;
-import io.lionweb.utils.IdUtils;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.util.*;
-import java.util.stream.Collectors;
 import okhttp3.MediaType;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -82,31 +79,8 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
   @NotNull
   @Override
   public String rawRetrieve(@NotNull List<String> nodeIds, int limit) throws IOException {
-    List<String> invalidIDs =
-        nodeIds.stream().filter(id -> !IdUtils.isValidID(id)).collect(Collectors.toList());
-    if (!invalidIDs.isEmpty()) {
-      throw new IllegalArgumentException("IDs must all be valid. Invalid IDs found: " + invalidIDs);
-    }
-
-    String bodyJson =
-        "{\"ids\":["
-            + String.join(", ", nodeIds.stream().map(id -> "\"" + id + "\"").toArray(String[]::new))
-            + "]}";
-    Request.Builder rq = buildRequest("/bulk/retrieve", true, true, true, retrieveParams(limit));
-    Request request = rq.post(RequestBody.create(bodyJson, JSON)).build();
-
-    return performCall(
-        request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          JsonElement chunkAsJson = responseData.get("chunk");
-          return gson.toJson(chunkAsJson);
-        });
+    Request request = buildRetrieveRequest("/bulk/retrieve", nodeIds, retrieveParams(limit));
+    return performJsonCall(request, responseData -> gson.toJson(responseData.get("chunk")));
   }
 
   private @Nullable RepositoryVersionToken nodesStoringOperation(
