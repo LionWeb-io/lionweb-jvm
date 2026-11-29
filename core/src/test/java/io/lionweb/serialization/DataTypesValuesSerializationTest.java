@@ -325,7 +325,7 @@ public class DataTypesValuesSerializationTest {
     serialization.enableDynamicNodes();
 
     assertThrows(
-        RuntimeException.class,
+        IllegalArgumentException.class,
         () -> {
           serialization.deserialize(testEnumeration, "invalid_literal", true);
         });
