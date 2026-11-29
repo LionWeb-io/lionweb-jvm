@@ -31,6 +31,7 @@ build-config = { id = "com.github.gmazzo.buildconfig", version = "6.1.2" }
 release = { id = "net.researchgate.release", version = "3.2.0"}
 versioncheck = { id="io.github.ben-manes.versions", version = "0.67.0" }
 spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
+cpd = { id = "de.aaschmid.cpd", version = "3.5" }
 gradle-publish = { id = "com.gradle.plugin-publish", version.ref = "gradlePublishPluginVersion" }
 
 [libraries]
