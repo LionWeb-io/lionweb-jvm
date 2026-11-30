@@ -138,13 +138,13 @@ public class ArchitectureTest {
    *       ClassifierInstance.getClassifier()} returns a {@code Classifier}). The model and the
    *       metamodel are defined in terms of each other by the LionWeb specification.
    *   <li><b>{@code language} &harr; {@code model.impl}, {@code lioncore} &rarr; {@code
-   *       model.impl}: could be removed.</b> All the metamodel elements extend {@code M3Node},
-   *       which lives in {@code model.impl}, while the dynamic nodes of {@code model.impl} ({@code
-   *       DynamicNode}, {@code DynamicClassifierInstance}, ...) use {@code Classifier}, {@code
-   *       Property}, etc. {@code M3Node} is only the base class of the metamodel elements: moving
-   *       it to {@code language} would remove the dependencies of {@code language} and {@code
-   *       lioncore} on {@code model.impl}, and with them this cycle. It is a breaking change,
-   *       because {@code M3Node} is public.
+   *       model.impl}: tolerated, under evaluation (issue #563).</b> All the metamodel elements
+   *       extend {@code M3Node}, which reuses the node implementation ({@code M3Node} &rarr; {@code
+   *       AbstractNode} &rarr; {@code AbstractClassifierInstance}), while that implementation uses
+   *       {@code Classifier}, {@code Concept}, {@code Containment}, etc. Moving only {@code M3Node}
+   *       to {@code language} would not remove the cycle: wherever the base classes of the nodes
+   *       live, they form a cycle with {@code language}, as long as the metamodel elements reuse
+   *       them.
    * </ul>
    *
    * <p>{@code model.impl} &rarr; {@code model} and {@code language.assigners} &rarr; {@code
@@ -163,7 +163,7 @@ public class ArchitectureTest {
         "io.lionweb.lioncore",
         // Cycle, intrinsic: metamodel elements are nodes, and nodes have a classifier
         "io.lionweb.model",
-        // Cycle, could be removed by moving M3Node to language
+        // Cycle: metamodel elements extend M3Node, which reuses the node implementation (#563)
         "io.lionweb.model.impl",
         "io.lionweb.serialization.data",
         "io.lionweb.utils");
@@ -177,7 +177,7 @@ public class ArchitectureTest {
         "io.lionweb",
         // Cycle, intrinsic: LionCore defines the metamodel with the classes of language
         "io.lionweb.language",
-        // Could be removed by moving M3Node to language
+        // LionCore and ImplicitDependencies use M3Node (#563)
         "io.lionweb.model.impl",
         "io.lionweb.utils");
     allow(
@@ -189,7 +189,7 @@ public class ArchitectureTest {
     allow(
         "io.lionweb.model.impl",
         "io.lionweb",
-        // Cycle, could be removed by moving M3Node to language
+        // Cycle: the node implementation uses Classifier, Concept, Containment, etc. (#563)
         "io.lionweb.language",
         "io.lionweb.model");
     allow(
