@@ -1304,6 +1304,14 @@ class RepositoryData {
           move.node.setParentNodeID(nodes[move.newParent].getID());
         }
       }
+      for (int k = 0; k < reparentedCount; k++) {
+        // When the old parent is in the request it does not contain the node any more
+        String id = nodes[reparented[k]].getID();
+        String oldParent = stored[reparented[k]].getParentNodeID();
+        if (oldParent != null && positionOf(oldParent) < 0 && nodesByID.containsKey(oldParent)) {
+          removeContainedNode(oldParent, id);
+        }
+      }
       if (toIndex != null) {
         for (int k = 0; k < reclassifiedCount; k++) {
           indexRemove(stored[reclassified[k]]);

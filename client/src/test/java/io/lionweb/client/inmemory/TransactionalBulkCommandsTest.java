@@ -286,6 +286,29 @@ public class TransactionalBulkCommandsTest {
   }
 
   @Test
+  public void storeMovingChildSendingTheChildAndTheNewParentRemovesItFromTheOldParent() {
+    // g1 moves from c1 to c2, and c1 is not sent
+    store(node("g1", "c2"), node("c2", "p1", "g1"));
+    RepositoryData data = server.getRepository(REPO);
+    assertEquals("c2", data.nodesByID.get("g1").getParentNodeID());
+    assertEquals(Collections.emptyList(), data.nodesByID.get("c1").getChildren());
+    assertEquals(List.of("a1"), data.nodesByID.get("c1").getAnnotations());
+    assertEquals(List.of("g1"), data.nodesByID.get("c2").getChildren());
+    assertTrue(server.checkConsistency().isSuccessful(), server.checkConsistency().toString());
+  }
+
+  @Test
+  public void storeMovingAnnotationSendingItAndTheNewParentRemovesItFromTheOldParent() {
+    // a1 moves from c1 to c2, and c1 is not sent
+    store(node("a1", "c2"), node("c2", "p1", "a1"));
+    RepositoryData data = server.getRepository(REPO);
+    assertEquals("c2", data.nodesByID.get("a1").getParentNodeID());
+    assertEquals(Collections.emptyList(), data.nodesByID.get("c1").getAnnotations());
+    assertEquals(List.of("g1"), data.nodesByID.get("c1").getChildren());
+    assertTrue(server.checkConsistency().isSuccessful(), server.checkConsistency().toString());
+  }
+
+  @Test
   public void storeReorderingChildrenKeepsThem() {
     String classifiersBefore = server.nodesByClassifier(REPO).toString();
     store(node("p1", null, "c2", "c1"));
