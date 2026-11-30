@@ -316,8 +316,8 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     client2.sendSignOnRequest();
     client2.monitorPartition((Node) box2);
 
-    MetaPointer leftMp = MetaPointer.from(left);
-    MetaPointer rightMp = MetaPointer.from(right);
+    MetaPointer leftMp = left.toMetaPointer();
+    MetaPointer rightMp = right.toMetaPointer();
 
     // Move i1 (left[0]) to right[1]: expected left = [i2], right = [i3, i1]
     client1.sendMoveChildFromOtherContainmentInSameParentCommand(

@@ -4,6 +4,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.ClassifierInstanceUtils;
 import io.lionweb.model.impl.M3Node;
+import io.lionweb.serialization.data.LanguageVersion;
 import io.lionweb.utils.LanguageValidator;
 import io.lionweb.utils.ValidationResult;
 import java.util.HashMap;
@@ -485,5 +486,16 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
         .filter(e -> e instanceof Enumeration)
         .map(e -> (Enumeration) e)
         .collect(Collectors.toList());
+  }
+
+  /**
+   * The {@link LanguageVersion} identifying this language.
+   *
+   * @throws NullPointerException if the key or the version of this language is null
+   */
+  public @Nonnull LanguageVersion toLanguageVersion() {
+    Objects.requireNonNull(getVersion(), "Language version should not be null");
+    Objects.requireNonNull(getKey(), "Language key should not be null");
+    return LanguageVersion.of(getKey(), getVersion());
   }
 }

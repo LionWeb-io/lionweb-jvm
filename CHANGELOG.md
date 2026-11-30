@@ -11,6 +11,10 @@ Generic `RuntimeException`s are replaced by more specific exceptions. Unless not
 * `LanguageValidator.ensureIsValid`: an invalid language is reported with the new `InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
 * `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
 
+Breaking changes:
+
+* The `io.lionweb.serialization.data` package no longer depends on `io.lionweb.language`. The factories that took language elements are removed from `MetaPointer` and `LanguageVersion` and replaced by methods on the language side, with the same semantics: `MetaPointer.from(Feature)` becomes `Feature.toMetaPointer()`, `MetaPointer.from(LanguageEntity)` becomes `LanguageEntity.toMetaPointer()`, `MetaPointer.from(IKeyed, Language)` becomes `MetaPointers.of(IKeyed, Language)` (new class `io.lionweb.language.MetaPointers`) and `LanguageVersion.fromLanguage(Language)` becomes `Language.toLanguageVersion()` (issue #539)
+
 Other changes:
 
 * Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`), in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), in the M3 elements (`Feature`, `LanguageEntity`), in the Gradle plugin tasks (`GenerateLanguageTask`, `GenerateNodeClassesTask`) and in the server web UIs (`WebUIServer`, `DemoClientWebServer`), without changes to behavior or public API
