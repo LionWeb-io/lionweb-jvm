@@ -5,7 +5,6 @@ import io.lionweb.client.api.HistorySupport;
 import io.lionweb.client.api.RepositoryConfiguration;
 import io.lionweb.client.inmemory.InMemoryServer;
 import io.lionweb.lioncore.LionCore;
-import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.io.File;
@@ -171,7 +170,7 @@ public class RepositoryStorage {
                         .findFirst()
                         .get();
                 if (root.getClassifier()
-                    .equals(MetaPointer.from(LionCore.getLanguage(lionWebVersion)))) {
+                    .equals(LionCore.getLanguage(lionWebVersion).toMetaPointer())) {
                   outOfBound = true;
                 }
               }

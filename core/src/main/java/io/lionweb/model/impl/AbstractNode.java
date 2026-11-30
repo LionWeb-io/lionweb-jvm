@@ -2,7 +2,6 @@ package io.lionweb.model.impl;
 
 import io.lionweb.language.Concept;
 import io.lionweb.model.*;
-import java.util.Objects;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
@@ -39,40 +38,26 @@ public abstract class AbstractNode extends AbstractClassifierInstance<Concept> i
 
   @Override
   public boolean registerPartitionObserver(@Nonnull PartitionObserver observer) {
-    Objects.requireNonNull(observer, "observer should not be null");
-    if (!this.isRoot()) {
-      throw new UnsupportedOperationException(
-          "Cannot register a partition observer on a node which is not root");
-    }
-    if (contains(this.observer, observer)) {
-      return false;
-    }
-    if (this.observer == null) {
-      this.observer = observer;
-    } else {
-      this.observer = CompositePartitionObserver.combine(this.observer, observer);
-    }
-    this.partitionObserverRegistered(this.observer);
-    return true;
+    return PartitionObserverSupport.register(
+        this.isRoot(),
+        this.observer,
+        observer,
+        updated -> {
+          this.observer = updated;
+          this.partitionObserverRegistered(updated);
+        });
   }
 
   @Override
   public void unregisterPartitionObserver(@Nonnull PartitionObserver observer) {
-    if (!this.isRoot()) {
-      throw new UnsupportedOperationException(
-          "Cannot unregister a partition observer on a node which is not root");
-    }
-    if (this.observer == observer) {
-      this.observer = null;
-      this.partitionObserverRegistered(this.observer);
-      return;
-    }
-    if (this.observer instanceof CompositePartitionObserver) {
-      this.observer = ((CompositePartitionObserver) this.observer).remove(observer);
-    } else {
-      throw new IllegalArgumentException("Observer not registered: " + observer);
-    }
-    this.partitionObserverRegistered(this.observer);
+    PartitionObserverSupport.unregister(
+        this.isRoot(),
+        this.observer,
+        observer,
+        updated -> {
+          this.observer = updated;
+          this.partitionObserverRegistered(updated);
+        });
   }
 
   /**

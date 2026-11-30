@@ -8,7 +8,7 @@ import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import io.lionweb.serialization.data.SerializedContainmentValue;
 import io.lionweb.utils.IdUtils;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.ValidationResult;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -46,6 +46,7 @@ class RepositoryData {
     indexRemove(curr);
     nodesByID.remove(nodeId);
     curr.getChildren().forEach(this::deleteNodeAndDescendant);
+    curr.getAnnotations().forEach(this::deleteNodeAndDescendant);
   }
 
   private ClassifierKey classifierKeyOf(SerializedClassifierInstance node) {

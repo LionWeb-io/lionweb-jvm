@@ -19,7 +19,7 @@ import io.lionweb.serialization.refsmm.RefsLanguage;
 import io.lionweb.serialization.simplemath.IntLiteral;
 import io.lionweb.serialization.simplemath.SimpleMathLanguage;
 import io.lionweb.serialization.simplemath.Sum;
-import io.lionweb.utils.LanguageValidator;
+import io.lionweb.validation.LanguageValidator;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
@@ -725,6 +725,67 @@ public class JsonSerializationTest extends SerializationTest {
     assertEquals(
         Arrays.asList(deserialized.get(1), deserialized.get(2), deserialized.get(3)),
         deserialized.get(0).getAnnotations());
+  }
+
+  @Test
+  public void deserializeAnnotationsPreservesOrderOfParent() {
+    Language l = new Language("l", "l", "l", "1");
+    Annotation a = new Annotation(l, "a", "a", "a");
+    Concept c = new Concept(l, "c", "c", "c");
+
+    DynamicNode n1 = new DynamicNode("n1", c);
+    new DynamicAnnotationInstance("a1", a, n1);
+    new DynamicAnnotationInstance("a2", a, n1);
+    new DynamicAnnotationInstance("a3", a, n1);
+
+    JsonSerialization hjs = SerializationProvider.getStandardJsonSerialization();
+    hjs.enableDynamicNodes();
+    SerializationChunk original = hjs.serializeNodesToSerializationChunk(n1);
+    assertEquals(Arrays.asList("a1", "a2", "a3"), original.getInstanceByID("n1").getAnnotations());
+
+    // The order of the nodes differs from the order of the parent's annotations
+    SerializationChunk reordered =
+        SerializationChunk.fromNodes(
+            LionWebVersion.currentVersion,
+            Arrays.asList(
+                original.getInstanceByID("a3"),
+                original.getInstanceByID("a1"),
+                original.getInstanceByID("n1"),
+                original.getInstanceByID("a2")));
+
+    List<ClassifierInstance<?>> deserialized = hjs.deserializeSerializationChunk(reordered);
+    ClassifierInstance<?> deserializedN1 = deserialized.get(2);
+    assertEquals("n1", deserializedN1.getID());
+    assertEquals(
+        Arrays.asList("a1", "a2", "a3"),
+        deserializedN1.getAnnotations().stream()
+            .map(ClassifierInstance::getID)
+            .collect(Collectors.toList()));
+  }
+
+  @Test
+  public void deserializeAnnotationsNotListedByParentAreNotAttached() {
+    Language l = new Language("l", "l", "l", "1");
+    Annotation a = new Annotation(l, "a", "a", "a");
+    Concept c = new Concept(l, "c", "c", "c");
+
+    DynamicNode n1 = new DynamicNode("n1", c);
+    new DynamicAnnotationInstance("a1", a, n1);
+    new DynamicAnnotationInstance("a2", a, n1);
+
+    JsonSerialization hjs = SerializationProvider.getStandardJsonSerialization();
+    hjs.enableDynamicNodes();
+    SerializationChunk chunk = hjs.serializeNodesToSerializationChunk(n1);
+    chunk.getInstanceByID("n1").removeAnnotation("a2");
+
+    List<ClassifierInstance<?>> deserialized = hjs.deserializeSerializationChunk(chunk);
+    ClassifierInstance<?> deserializedN1 =
+        deserialized.stream().filter(n -> "n1".equals(n.getID())).findFirst().get();
+    assertEquals(
+        Arrays.asList("a1"),
+        deserializedN1.getAnnotations().stream()
+            .map(ClassifierInstance::getID)
+            .collect(Collectors.toList()));
   }
 
   @Test

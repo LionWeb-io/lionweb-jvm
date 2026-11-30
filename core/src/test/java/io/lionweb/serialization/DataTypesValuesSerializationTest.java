@@ -11,6 +11,9 @@ import io.lionweb.model.impl.DynamicStructuredDataTypeInstance;
 import io.lionweb.model.impl.EnumerationValue;
 import io.lionweb.model.impl.EnumerationValueImpl;
 import io.lionweb.model.impl.M3Node;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -194,6 +197,88 @@ public class DataTypesValuesSerializationTest {
   }
 
   @Test
+  public void testBooleanDeserializationAcceptsOnlyTrueAndFalse() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+
+    assertEquals(true, serialization.deserialize(booleanType, "true", true));
+    assertEquals(false, serialization.deserialize(booleanType, "false", false));
+    // Examples of invalid encodings from the specification
+    for (String invalid :
+        Arrays.asList("TRUE", "False", " true", "false ", "t", "f", "1", "0", "-1", "")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> serialization.deserialize(booleanType, invalid, true),
+          invalid);
+    }
+  }
+
+  @Test
+  public void testBooleanDeserializationOfNullRequiredValue() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+
+    assertNull(serialization.deserialize(booleanType, null, true));
+  }
+
+  @Test
+  public void testIntegerDeserializationOfValidEncodings() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+
+    // Examples of valid encodings from the specification (within the 32-bit range)
+    assertEquals(0, serialization.deserialize(integerType, "0", true));
+    assertEquals(0, serialization.deserialize(integerType, "+0", true));
+    assertEquals(0, serialization.deserialize(integerType, "-0", true));
+    assertEquals(123, serialization.deserialize(integerType, "123", true));
+    assertEquals(-100000, serialization.deserialize(integerType, "-100000", true));
+    assertEquals(999, serialization.deserialize(integerType, "+999", true));
+    assertEquals(Integer.MAX_VALUE, serialization.deserialize(integerType, "2147483647", true));
+    assertEquals(Integer.MIN_VALUE, serialization.deserialize(integerType, "-2147483648", true));
+    assertEquals(-2147483647, serialization.deserialize(integerType, "-2147483647", true));
+    assertEquals(7, serialization.deserialize(integerType, "7", true));
+    assertNull(serialization.deserialize(integerType, null, false));
+  }
+
+  @Test
+  public void testIntegerDeserializationOfInvalidEncodings() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+
+    // Examples of invalid encodings from the specification
+    for (String invalid : Arrays.asList("", "+-0", "++1", "00002", "0xAA12", " 5", "-6 ")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> serialization.deserialize(integerType, invalid, true),
+          invalid);
+    }
+    // Other invalid values, including non-ASCII digits that Integer.parseInt would accept
+    for (String invalid : Arrays.asList("\u0661\u0662", "1\uFF12", "-", "+", "-00", "12a")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> serialization.deserialize(integerType, invalid, true),
+          invalid);
+    }
+  }
+
+  @Test
+  public void testIntegerDeserializationOutsideOf32BitRange() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+
+    // Valid per the specification, but outside of the supported range
+    for (String outOfRange :
+        Arrays.asList(
+            "2147483648",
+            "+2147483648",
+            "21474836470",
+            "-2147483649",
+            "100000000200000000300000000400000000500000000600000000700000000800000000900000000999999999",
+            "-999999999900000000800000000700000000600000000500000000400000000300000000200000000100000000")) {
+      IllegalArgumentException e =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> serialization.deserialize(integerType, outOfRange, true));
+      assertTrue(e.getMessage().contains("32-bit range"), e.getMessage());
+    }
+  }
+
+  @Test
   public void testEnumerationSerialization() {
     serialization.registerLanguage(testLanguage);
     serialization.enableDynamicNodes();
@@ -240,7 +325,7 @@ public class DataTypesValuesSerializationTest {
     serialization.enableDynamicNodes();
 
     assertThrows(
-        RuntimeException.class,
+        IllegalArgumentException.class,
         () -> {
           serialization.deserialize(testEnumeration, "invalid_literal", true);
         });
@@ -300,10 +385,113 @@ public class DataTypesValuesSerializationTest {
     instance.setFieldValue(testStructuredDataType.getFields().get(0), null);
     instance.setFieldValue(testStructuredDataType.getFields().get(1), 42);
 
-    String serialized = serialization.serialize(testStructuredDataType.getID(), instance);
-    assertNotNull(serialized);
-    assertTrue(serialized.contains("null"));
-    assertTrue(serialized.contains("42"));
+    // Fields are required, so an unset field cannot be serialized
+    assertThrows(
+        IllegalStateException.class,
+        () -> serialization.serialize(testStructuredDataType.getID(), instance));
+  }
+
+  /** Structured datatypes used in the examples of the specification. */
+  private void registerSpecExampleStructuredDataTypes() {
+    Language language = new Language(LionWebVersion.v2024_1, "SpecExamples");
+    language.setID("spec-examples").setKey("spec-examples").setVersion("1");
+    Enumeration currency = new Enumeration(language, "Currency", "aa");
+    currency.setKey("currency");
+    currency.addLiteral(new EnumerationLiteral(currency, "EUR", "a0").setKey("cur-eur"));
+    currency.addLiteral(new EnumerationLiteral(currency, "GBP", "a1").setKey("cur-gbp"));
+    StructuredDataType amount = new StructuredDataType(language, "Amount", "10");
+    amount.setKey("amount");
+    amount.addField(new Field("value", integerType, "11").setKey("amount-val"));
+    amount.addField(new Field("currency", currency, "12").setKey("amount-cur"));
+    amount.addField(new Field("digital", booleanType, "13").setKey("digital"));
+    StructuredDataType decimal = new StructuredDataType(language, "Decimal", "20");
+    decimal.setKey("decimal");
+    decimal.addField(new Field("int", integerType, "21").setKey("decimal-int"));
+    decimal.addField(new Field("frac", integerType, "22").setKey("decimal-frac"));
+    StructuredDataType complex = new StructuredDataType(language, "ComplexNumber", "30");
+    complex.setKey("complex");
+    complex.addField(new Field("real", decimal, "31").setKey("complex-real"));
+    complex.addField(new Field("imaginary", decimal, "32").setKey("complex-imaginary"));
+    language.addElement(currency);
+    language.addElement(amount);
+    language.addElement(decimal);
+    language.addElement(complex);
+
+    serialization.registerLanguage(language);
+    serialization.enableDynamicNodes();
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+  }
+
+  private Object deserializeSpecExample(String sdtID, String serializedValue) {
+    StructuredDataType sdt = new StructuredDataType();
+    sdt.setID(sdtID);
+    return serialization.deserialize(sdt, serializedValue, true);
+  }
+
+  @Test
+  public void testStructuredDataTypeDeserializationOfValidSpecExamples() {
+    registerSpecExampleStructuredDataTypes();
+
+    StructuredDataTypeInstance amount =
+        (StructuredDataTypeInstance)
+            deserializeSpecExample(
+                "10",
+                "{\n  \"amount-val\":  \"42\",\n  \"amount-cur\": \"cur-eur\",\n  \"digital\": \"false\"\n}");
+    assertEquals(
+        "{\"amount-val\":\"42\",\"amount-cur\":\"cur-eur\",\"digital\":\"false\"}",
+        serialization.serialize("10", amount));
+
+    StructuredDataTypeInstance decimal =
+        (StructuredDataTypeInstance)
+            deserializeSpecExample("20", "{\"decimal-int\": \"42\", \"decimal-frac\": \"0\"}");
+    assertEquals(
+        "{\"decimal-int\":\"42\",\"decimal-frac\":\"0\"}", serialization.serialize("20", decimal));
+
+    StructuredDataTypeInstance complex =
+        (StructuredDataTypeInstance)
+            deserializeSpecExample(
+                "30",
+                "{\n\"complex-real\": { \"decimal-int\": \"23\", \"decimal-frac\": \"17\"},\n"
+                    + "\"complex-imaginary\": { \"decimal-int\": \"42\", \"decimal-frac\": \"0\"}\n}");
+    assertEquals(
+        "{\"complex-real\":{\"decimal-int\":\"23\",\"decimal-frac\":\"17\"},"
+            + "\"complex-imaginary\":{\"decimal-int\":\"42\",\"decimal-frac\":\"0\"}}",
+        serialization.serialize("30", complex));
+  }
+
+  @Test
+  public void testStructuredDataTypeDeserializationOfInvalidSpecExamples() {
+    registerSpecExampleStructuredDataTypes();
+
+    Map<String, String> invalidExamples = new LinkedHashMap<>();
+    invalidExamples.put(
+        "non-string field values",
+        "{\n  \"amount-val\":  42,\n  \"amount-cur\": \"cur-eur\",\n  \"digital\": false\n}");
+    invalidExamples.put("missing field", "{\"decimal-int\": \"42\"}");
+    invalidExamples.put("null value", "{\"decimal-int\": \"42\", \"decimal-frac\": null}");
+    invalidExamples.put("missing outer braces", "\"decimal-int\": \"42\", \"decimal-frac\": \"0\"");
+    invalidExamples.put("field name as JSON keys", "{\"int\": \"42\", \"frac\": \"0\"}");
+    invalidExamples.put(
+        "invalid field value", "{\"decimal-int\": \"42\", \"decimal-frac\": \"nothing\"}");
+    invalidExamples.put(
+        "unknown field",
+        "{\"decimal-int\": \"42\", \"decimal-frac\": \"0\", \"decimal-comment\": \"life question?\"}");
+    invalidExamples.put(
+        "recursively nested structured datatype",
+        "{\n\"complex-real\": \"{ \\\"decimal-int\\\": \\\"23\\\", \\\"decimal-frac\\\": \\\"17\\\"}\",\n"
+            + "\"complex-imaginary\": { \"decimal-int\": \"42\", \"decimal-frac\": \"0\"}\n}");
+
+    invalidExamples.forEach(
+        (description, serializedValue) -> {
+          String sdtID =
+              description.equals("non-string field values")
+                  ? "10"
+                  : description.startsWith("recursively") ? "30" : "20";
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> deserializeSpecExample(sdtID, serializedValue),
+              description);
+        });
   }
 
   enum TestEnum2 {

@@ -1,5 +1,73 @@
 # Changelog
 
+### Version 1.4.9
+
+Generic `RuntimeException`s are replaced by more specific exceptions. Unless noted otherwise, the new exceptions are subclasses of `RuntimeException`, so existing `catch (RuntimeException e)` blocks keep working:
+
+* `LowLevelJsonSerialization`: malformed JSON (unexpected keys, missing or non-string values, errors while reading `languages` or `nodes`) is reported with a `DeserializationException`. The error message for a language `version` that is not a string no longer refers to `key`
+* `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
+* `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
+* `SerializedJsonComparisonUtils.assertEquivalentLionWebJson`: when the `actual` object does not have exactly the keys `serializationFormatVersion`, `nodes` and `languages`, an `AssertionError` is thrown, like for every other mismatch reported by this class; when the `expected` object does not, an `IllegalArgumentException`. Note that `AssertionError` is not a `RuntimeException`
+* `io.lionweb.validation.LanguageValidator.ensureIsValid`: an invalid language is reported with the new `io.lionweb.validation.InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
+* `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
+
+Breaking changes:
+
+* The `io.lionweb.serialization.data` package no longer depends on `io.lionweb.language`. The factories that took language elements are removed from `MetaPointer` and `LanguageVersion` and replaced by methods on the language side, with the same semantics: `MetaPointer.from(Feature)` becomes `Feature.toMetaPointer()`, `MetaPointer.from(LanguageEntity)` becomes `LanguageEntity.toMetaPointer()`, `MetaPointer.from(IKeyed, Language)` becomes `MetaPointers.of(IKeyed, Language)` (new class `io.lionweb.language.MetaPointers`) and `LanguageVersion.fromLanguage(Language)` becomes `Language.toLanguageVersion()` (issue #539)
+* The validators are moved from `io.lionweb.utils` to the new package `io.lionweb.validation`, so that `io.lionweb.utils` no longer depends on any other `io.lionweb` package (issue #539): `Validator`, `ValidationResult`, `Issue`, `IssueSeverity`, `LanguageValidator`, `InvalidLanguageException`, `NodeTreeValidator`, `ChunkValidator` and `PartitionChunkValidator`
+* `io.lionweb.utils.ModelComparator` is moved to `io.lionweb.model.ModelComparator`: it compares models rather than validating them
+* `io.lionweb.utils.ImplicitDependencies` is moved to `io.lionweb.lioncore.ImplicitDependencies`
+* `Language.isValid()` and `Language.validate()` are removed: use `new LanguageValidator().isValid(language)` and `new LanguageValidator().validate(language)`
+* `ClassifierInstanceUtils.setPropertyValueByMetaPointer` is moved to `io.lionweb.serialization.MetaPointerUtils.setPropertyValueByMetaPointer`, so that the package `io.lionweb.model` no longer depends on `io.lionweb.serialization.data` (issue #539)
+
+Other changes:
+
+* Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`), in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), in the M3 elements (`Feature`, `LanguageEntity`), in the Gradle plugin tasks (`GenerateLanguageTask`, `GenerateNodeClassesTask`) and in the server web UIs (`WebUIServer`, `DemoClientWebServer`), without changes to behavior or public API
+* The build checks for duplicated code with PMD CPD (`cpdCheck` for Java, `cpdKotlinCheck` for Kotlin, both part of `check`): duplications of at least 100 tokens in production sources make the build fail
+* Add `ClassifierInstance.isProxy()` (inherited by `Node`), returning `true` for placeholders of nodes that have not been loaded (`ProxyNode` overrides it) and `false` by default. Code should call it instead of checking `instanceof ProxyNode`, so that other kinds of proxy nodes can be introduced; as a result `io.lionweb.model` no longer depends on `io.lionweb.model.impl`
+* Architecture tests with ArchUnit for `core`: they check the dependencies between packages against an allow-list, the layering (the model does not depend on serialization) and general coding rules (no generic exceptions, no standard streams, no `java.util.logging`, no test libraries in production code)
+* Bump dependencies: guava 33.8.0, json-schema-validator 3.0.9, javapoet 0.23.0, clikt 5.2.1, kotest 6.2.7, EMF Common 2.47.0, EMF Ecore 2.44.0, Gradle 9.9.2, dokka 2.3.0 and `io.github.ben-manes.versions` 0.67.0
+
+### Version 1.4.8
+
+Reading serialized values is now stricter, following the 2024.1 specification. Chunks that were silently accepted before may now be rejected (issue #462):
+
+* Property values, ids, parents, meta-pointer fields, `reference` and `resolveInfo` must be JSON strings or null: other JSON values (e.g. `"value": 123`) are reported with a `DeserializationException` instead of being read as null
+* `Boolean` values must be exactly `"true"` or `"false"` (e.g. `"TRUE"` and `"1"` are rejected); a null value now stays null instead of becoming `false`
+* `Integer` values must be base-10 with an optional sign, ASCII digits only and no leading zeros (e.g. `"00002"` is rejected); values outside the 32-bit range are rejected with an explicit error
+* `StructuredDataType` values: missing, null, unknown or wrongly typed fields are rejected on read; writing an instance with an unset field throws `IllegalStateException` instead of writing `null`
+
+Other changes:
+
+* Gradle plugin: `generateLWLanguages` and `generateLWNodeClasses` no longer fail with `Unknown dependency` on languages that declare a dependency on LionCore M3 or LionCore builtins (issue #522)
+* Add `io.lionweb.utils.ImplicitDependencies`, exposing the languages every language implicitly depends on (LionCore M3 and LionCore builtins) for a LionWeb version. `LanguageValidator` and the Gradle plugin now use it (issue #522)
+* Add `TESTING.md`, describing the kinds of tests and how to run them, and fix the README and CONTRIBUTING files (Java versions, links)
+* CI: run integration tests and javadoc within the build jobs, build the server Docker image once per functional test job, cancel superseded runs and test on Java 17 and 25 only
+* Fix build warnings: use the `io.github.ben-manes.versions` plugin id and link javadoc to the Java 11 API
+* Bump dependencies: gson 2.15.0, protobuf 4.36.2, guava 33.7.2, okhttp 5.5.1, json-schema-validator 3.0.8, EMF (common 2.46.0, ecore 2.43.0, xmi 2.41.0), javapoet 0.22.0, kotest 6.2.6, Gradle 9.8.2, `gradle/actions` 6.4.1 and several Gradle plugins
+
+### Version 1.4.7
+
+* `ChunkValidator`: check serialization format version, languages, metapointers, IDs used in relations and containment cycles; accept children and annotations outside the chunk, as the specification allows (only `PartitionChunkValidator` requires them); fix a `NullPointerException` (issues #253, #465)
+* `LanguageValidator`: report languages without a version, duplicate field names in a `StructuredDataType`, containments whose type is an `Annotation`, invalid names and keys, own features whose name clashes with an inherited one, and elements of languages not listed among the (transitive) dependencies (issue #459)
+* `LanguageValidator`: fix false positives in `StructuredDataType` cycle detection, e.g. when two fields use the same type (issue #460)
+* `NodeTreeValidator`: report partitions that are not root nodes, and annotations applied to nodes whose classifier they do not annotate (issue #461)
+* Deserialization: annotations follow the order of their parent's `annotations` list, and annotations not listed by their parent are not attached (issue #464)
+* In-memory delta server: handle the five move-and-replace commands as specified in 2026.1, with the specification's error codes; deleted descendants now include annotations. Rename two move-and-replace child commands and their events to the 2026.1 names (issue #474)
+* Bulk clients: omit `depthLimit` when retrieving with infinite depth, as required by the specification, and check the `success` flag of `createPartitions` and `deletePartitions` responses. Add `BulkAPIClient.INFINITE_DEPTH`; the Kotlin client's `MAX_DEPTH` is removed in its favor (issue #467)
+* EMF: support annotations in the metamodel and model importers and exporters, with the encoding documented in `io.lionweb.emf.support.AnnotationsEncoding` (issue #85)
+* EMF: map multi-valued `EAttribute`s at the model level, so models round-trip between EMF and LionWeb (issue #165)
+* `EMFMetamodelExporter`: reuse `EPackage`s already mapped or registered in the `EPackage` registry instead of creating duplicates (issue #112)
+* `LionWebArchive` improvements (issue #443):
+  * Add the `LionWebArchive.Writer` streaming writer: chunks are serialized in parallel within a bounded window and written as soon as they are ready, so memory does not grow with the archive size. `store()` now uses it
+  * Add an optional compression level to `store()` and `Writer` (default stays `0`), also settable on a `Writer` through `setCompressionLevel()` and readable through `getCompressionLevel()`. Uncompressed entries are now written as ZIP `STORED` entries, so no Deflater/Inflater is involved
+  * `load()` opens the archive once with `ZipFile`, deserializes chunks in parallel (still passing them to the `Loader` in order, on the calling thread) and preallocates entry buffers when the size is known
+  * `loadNodes()` accepts dependencies on languages already registered in the serialization, and gains an option to ignore unknown language dependencies. `TopologicalLanguageSorter.topologicalSort` gains an overload accepting a predicate for known dependencies
+  * Document that empty containments and references are not stored in archives
+  * Expose the format constants `STANDARD_EXTENSION`, `METADATA_PATH`, `LANGUAGES_DIRECTORY`, `PARTITIONS_DIRECTORY`, `CHUNK_EXTENSION` and `DEFAULT_COMPRESSION_LEVEL`
+* Reduce the release size on Maven Central: stop publishing the `-all.jar` of `core`, `client` and `extensions` (the runnable `server-all.jar` is kept), and generate javadoc without bundled fonts on JDK 23+ (issue #441)
+* Bump dependencies: Spotless 8.10.4, okhttp 5.5.0, Kotlin 2.4.21, `gradle/actions` 6.4.0
+
 ### Version 1.4.6
 
 * Remove the unneeded `RawReferenceValue` class (issue #432)

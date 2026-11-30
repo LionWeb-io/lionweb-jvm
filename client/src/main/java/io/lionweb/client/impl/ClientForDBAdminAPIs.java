@@ -24,6 +24,20 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
     super(clientConfiguration);
   }
 
+  private void performSuccessfulCall(Request request) throws IOException {
+    performCall(
+        request,
+        (response, responseBody) -> {
+          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
+          boolean success = responseData.get("success").getAsBoolean();
+          if (!success) {
+            throw new BulkRequestFailureException(
+                request.url().toString(), response.code(), responseBody);
+          }
+          return null;
+        });
+  }
+
   @Override
   public void createRepository(@NotNull RepositoryConfiguration repositoryConfiguration)
       throws IOException {
@@ -35,17 +49,7 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
     params.put("repository", repositoryConfiguration.getName());
     Request.Builder rq = buildRequest("/createRepository", true, false, true, params);
     Request request = rq.post(RequestBody.create(new byte[0])).build();
-    performCall(
-        request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          return null;
-        });
+    performSuccessfulCall(request);
   }
 
   @Override
@@ -56,17 +60,7 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
     params.put("repository", repositoryName);
     Request.Builder rq = buildRequest("/deleteRepository", true, false, true, params);
     Request request = rq.post(RequestBody.create(new byte[0])).build();
-    performCall(
-        request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          return null;
-        });
+    performSuccessfulCall(request);
   }
 
   @Override
@@ -74,17 +68,7 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
     Request.Builder rq =
         buildRequest("/createDatabase", false, false, true, Collections.emptyMap());
     Request request = rq.post(RequestBody.create(new byte[0])).build();
-    performCall(
-        request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          return null;
-        });
+    performSuccessfulCall(request);
   }
 
   @Override

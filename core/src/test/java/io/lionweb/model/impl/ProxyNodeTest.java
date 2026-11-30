@@ -11,6 +11,12 @@ import org.junit.jupiter.api.Test;
 public class ProxyNodeTest {
 
   @Test
+  public void isProxy() {
+    assertTrue(new ProxyNode("id-123").isProxy());
+    assertFalse(new DynamicNode("id-124", new Concept()).isProxy());
+  }
+
+  @Test
   public void canGetID() {
     assertEquals("id-123", new ProxyNode("id-123").getID());
   }

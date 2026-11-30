@@ -1,14 +1,17 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
-import io.lionweb.lioncore.LionCore;
+import io.lionweb.lioncore.ImplicitDependencies;
 import io.lionweb.model.Node;
 import io.lionweb.model.impl.M3Node;
+import io.lionweb.utils.IdUtils;
+import io.lionweb.utils.Naming;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * LanguageValidator is responsible for validating objects of type {@code Language}. It ensures that
@@ -21,41 +24,80 @@ import javax.annotation.Nonnull;
  */
 public class LanguageValidator extends Validator<Language> {
 
+  /**
+   * Validates the given language.
+   *
+   * @throws InvalidLanguageException if the validation reports errors
+   */
   public static void ensureIsValid(Language language) {
     ValidationResult vr = new LanguageValidator().validate(language);
     if (!vr.isSuccessful()) {
-      throw new RuntimeException("Invalid language: " + vr.getIssues());
+      throw new InvalidLanguageException(language, vr);
     }
   }
 
   private void validateEnumeration(ValidationResult result, Enumeration enumeration) {
-    enumeration
-        .getLiterals()
-        .forEach(
-            (EnumerationLiteral lit) ->
-                result.addErrorIf(lit.getName() == null, "Simple name not set", lit));
     validateNamesAreUnique(enumeration.getLiterals(), result);
   }
 
   private void validateClassifier(ValidationResult result, Classifier<?> classifier) {
-    classifier
-        .getFeatures()
-        .forEach(
-            (Feature feature) ->
-                result
-                    .addErrorIf(feature.getName() == null, "Simple name not set", feature)
-                    .addErrorIf(feature.getContainer() == null, "Container not set", feature)
-                    .addErrorIf(
-                        feature.getContainer() != null
-                            && ((Node) feature.getContainer()).getID() != null
-                            && !((Node) feature.getContainer()).getID().equals(classifier.getID()),
-                        "Features container not set correctly: set to "
-                            + feature.getContainer()
-                            + " when "
-                            + classifier
-                            + " was expected",
-                        feature));
+    for (Feature<?> feature : classifier.getFeatures()) {
+      result
+          .addErrorIf(feature.getContainer() == null, "Container not set", feature)
+          .addErrorIf(
+              feature.getContainer() != null
+                  && ((Node) feature.getContainer()).getID() != null
+                  && !((Node) feature.getContainer()).getID().equals(classifier.getID()),
+              "Features container not set correctly: set to "
+                  + feature.getContainer()
+                  + " when "
+                  + classifier
+                  + " was expected",
+              feature)
+          .addErrorIf(
+              feature instanceof Containment
+                  && ((Containment) feature).getType() instanceof Annotation,
+              "A containment cannot hold elements of type annotation",
+              feature);
+    }
     validateNamesAreUnique(classifier.getFeatures(), result);
+    validateFeatureNamesDoNotClashWithInherited(result, classifier);
+  }
+
+  /**
+   * Own features must not reuse the name of an inherited feature. Clashes among inherited features
+   * are allowed by the specification (see the name-clash example in the constraints of Feature), so
+   * they are not reported.
+   *
+   * @see <a
+   *     href="https://lionweb.io/specification/2024.1/metametamodel/metametamodel.html#Feature">Feature
+   *     constraints</a>
+   */
+  private void validateFeatureNamesDoNotClashWithInherited(
+      ValidationResult result, Classifier<?> classifier) {
+    if (classifier.getFeatures().isEmpty()) {
+      return;
+    }
+    Map<String, Feature<?>> ownFeaturesByName = new HashMap<>();
+    for (Feature<?> feature : classifier.getFeatures()) {
+      if (feature.getName() != null) {
+        ownFeaturesByName.put(feature.getName(), feature);
+      }
+    }
+    for (Classifier<?> ancestor : classifier.allAncestors()) {
+      // A classifier among its own ancestors means a cyclic hierarchy, reported elsewhere
+      if (ancestor == classifier) {
+        continue;
+      }
+      for (Feature<?> inherited : ancestor.getFeatures()) {
+        Feature<?> clashing = ownFeaturesByName.get(inherited.getName());
+        if (clashing != null) {
+          result.addError(
+              "Feature name " + clashing.getName() + " clashes with an inherited feature",
+              clashing);
+        }
+      }
+    }
   }
 
   private void validateConcept(ValidationResult result, Concept concept) {
@@ -68,28 +110,30 @@ public class LanguageValidator extends Validator<Language> {
 
   /** It checks if there is any circularity (direct or indirect) in the given StructuredDataType. */
   public static boolean isCircular(StructuredDataType structuredDataType) {
-    Set<StructuredDataType> circularSDTs = new HashSet<>();
-    Set<StructuredDataType> visited = new HashSet<>();
-    Stack<StructuredDataType> toVisit = new Stack<>();
-    toVisit.add(structuredDataType);
+    return isCircular(structuredDataType, new HashSet<>(), new HashSet<>());
+  }
 
-    while (!toVisit.isEmpty()) {
-      StructuredDataType sdt = toVisit.pop();
-      visited.add(sdt);
-      sdt.getFields()
-          .forEach(
-              field -> {
-                if (field.getType() instanceof StructuredDataType) {
-                  StructuredDataType newSDT = (StructuredDataType) field.getType();
-                  if (visited.contains(newSDT)) {
-                    circularSDTs.add(newSDT);
-                  } else {
-                    toVisit.add((StructuredDataType) field.getType());
-                  }
-                }
-              });
+  /**
+   * Depth-first search: a cycle exists only if we reach an SDT that is on the current path.
+   * Reaching an already fully explored SDT through another path is not a cycle.
+   */
+  private static boolean isCircular(
+      StructuredDataType sdt, Set<StructuredDataType> onPath, Set<StructuredDataType> explored) {
+    if (onPath.contains(sdt)) {
+      return true;
     }
-    return !circularSDTs.isEmpty();
+    if (!explored.add(sdt)) {
+      return false;
+    }
+    onPath.add(sdt);
+    for (Field field : sdt.getFields()) {
+      if (field.getType() instanceof StructuredDataType
+          && isCircular((StructuredDataType) field.getType(), onPath, explored)) {
+        return true;
+      }
+    }
+    onPath.remove(sdt);
+    return false;
   }
 
   private void validateStructuralDataType(
@@ -98,6 +142,7 @@ public class LanguageValidator extends Validator<Language> {
       result.addError(
           "Circular references are forbidden in StructuralDataFields", structuredDataType);
     }
+    validateNamesAreUnique(structuredDataType.getFields(), result);
   }
 
   private void validateLWVersionConsistency(Language language, ValidationResult result) {
@@ -116,10 +161,13 @@ public class LanguageValidator extends Validator<Language> {
     // Given languages are also valid node trees, we check against errors for node trees
     ValidationResult result = new NodeTreeValidator().validate(language);
 
-    result.addErrorIf(language.getName() == null, "Qualified name not set", language);
+    result.addErrorIf(
+        language.getVersion() == null || language.getVersion().isEmpty(),
+        "Version not set",
+        language);
 
     validateNamesAreUnique(language.getElements(), result);
-    validateKeysAreNotNull(language, result);
+    validateNamesAndKeysAreValid(language, result);
     validateKeysAreUnique(language, result);
     validateLWVersionConsistency(language, result);
     validateLanguageDependencies(language, result);
@@ -129,7 +177,6 @@ public class LanguageValidator extends Validator<Language> {
         .forEach(
             (LanguageEntity el) -> {
               result
-                  .addErrorIf(el.getName() == null, "Simple name not set", el)
                   .addErrorIf(el.getLanguage() == null, "Language not set", el)
                   .addErrorIf(
                       el.getLanguage() != null && el.getLanguage() != language,
@@ -179,91 +226,96 @@ public class LanguageValidator extends Validator<Language> {
             });
   }
 
-  private void validateKeysAreNotNull(Language language, ValidationResult result) {
-    language
-        .thisAndAllDescendants()
-        .forEach(
-            n -> {
-              if (n instanceof IKeyed<?>) {
-                IKeyed<?> IKeyed = (IKeyed<?>) n;
-                String key = IKeyed.getKey();
-                if (key == null) {
-                  result.addError("Key should not be null", n);
-                }
-              }
-            });
+  private void validateNamesAndKeysAreValid(Language language, ValidationResult result) {
+    for (Node n : language.thisAndAllDescendants()) {
+      if (n instanceof IKeyed<?>) {
+        IKeyed<?> keyed = (IKeyed<?>) n;
+        String key = keyed.getKey();
+        if (key == null) {
+          result.addError("Key should not be null", n);
+        } else if (!IdUtils.isValidID(key)) {
+          result.addError("Invalid key '" + key + "'", n);
+        }
+        // The language name can be a qualified name
+        String name = keyed.getName();
+        if (name == null) {
+          result.addError(n == language ? "Qualified name not set" : "Simple name not set", n);
+        } else if (!(n == language
+            ? Naming.isValidQualifiedName(name)
+            : Naming.isValidName(name))) {
+          result.addError("Invalid name '" + name + "'", n);
+        }
+      }
+    }
   }
 
   private void validateLanguageDependencies(Language language, ValidationResult result) {
     Set<Language> usedLanguages = new HashSet<>();
-    for (Concept concept : language.getConcepts()) {
-      Concept extended = concept.getExtendedConcept();
-      if (extended != null) {
-        Language l = extended.getLanguage();
-        if (l != null) {
-          usedLanguages.add(l);
-        }
-      }
-      for (Interface interfaze : concept.getImplemented()) {
-        Language l = interfaze.getLanguage();
-        if (l != null) {
-          usedLanguages.add(l);
-        }
-      }
-    }
-    for (Interface interfaze : language.getInterfaces()) {
-      for (Interface extendedInterface : interfaze.getExtendedInterfaces()) {
-        Language l = extendedInterface.getLanguage();
-        if (l != null) {
-          usedLanguages.add(l);
-        }
-      }
-    }
-    for (Annotation annotation : language.getAnnotationDefinitions()) {
-      Classifier<?> target = annotation.getAnnotates();
-      if (target != null) {
-        Language l = target.getLanguage();
-        if (l != null) {
-          usedLanguages.add(l);
-        }
-      }
-    }
-    for (StructuredDataType structuredDataType : language.getStructuredDataTypes()) {
-      for (Field field : structuredDataType.getFields()) {
-        DataType<?> fieldType = field.getType();
-        if (fieldType != null) {
-          Language l = fieldType.getLanguage();
-          if (l != null) {
-            usedLanguages.add(l);
+    for (LanguageEntity<?> element : language.getElements()) {
+      if (element instanceof Classifier<?>) {
+        for (Feature<?> feature : ((Classifier<?>) element).getFeatures()) {
+          if (feature instanceof Property) {
+            addLanguageOf(usedLanguages, ((Property) feature).getType());
+          } else if (feature instanceof Link<?>) {
+            addLanguageOf(usedLanguages, ((Link<?>) feature).getType());
           }
         }
       }
+      if (element instanceof Concept) {
+        Concept concept = (Concept) element;
+        addLanguageOf(usedLanguages, concept.getExtendedConcept());
+        for (Interface interfaze : concept.getImplemented()) {
+          addLanguageOf(usedLanguages, interfaze);
+        }
+      } else if (element instanceof Interface) {
+        for (Interface extendedInterface : ((Interface) element).getExtendedInterfaces()) {
+          addLanguageOf(usedLanguages, extendedInterface);
+        }
+      } else if (element instanceof Annotation) {
+        Annotation annotation = (Annotation) element;
+        addLanguageOf(usedLanguages, annotation.getAnnotates());
+        addLanguageOf(usedLanguages, annotation.getExtendedAnnotation());
+        for (Interface interfaze : annotation.getImplemented()) {
+          addLanguageOf(usedLanguages, interfaze);
+        }
+      } else if (element instanceof StructuredDataType) {
+        for (Field field : ((StructuredDataType) element).getFields()) {
+          addLanguageOf(usedLanguages, field.getType());
+        }
+      }
     }
-    usedLanguages.stream()
-        .filter(
-            ul ->
-                !language.dependsOn().contains(ul)
-                    && ul != language
-                    && !isImplicitlyUsedLanguage(language.getLionWebVersion(), ul))
-        .forEach(
-            ul ->
-                result.addError(
-                    "Language "
-                        + ul.getKey()
-                        + " version "
-                        + ul.getVersion()
-                        + " is not listed among dependencies",
-                    language));
+    usedLanguages.remove(language);
+    if (usedLanguages.isEmpty()) {
+      return;
+    }
+    // Elements of transitive dependencies can be used too
+    Set<Language> allDependencies = new HashSet<>();
+    Deque<Language> toExplore = new ArrayDeque<>(language.dependsOn());
+    while (!toExplore.isEmpty()) {
+      Language dependency = toExplore.pop();
+      if (allDependencies.add(dependency)) {
+        toExplore.addAll(dependency.dependsOn());
+      }
+    }
+    for (Language ul : usedLanguages) {
+      if (!allDependencies.contains(ul)
+          && !ImplicitDependencies.isImplicitDependency(language.getLionWebVersion(), ul)) {
+        result.addError(
+            "Language "
+                + ul.getKey()
+                + " version "
+                + ul.getVersion()
+                + " is not listed among dependencies",
+            language);
+      }
+    }
   }
 
-  private boolean isImplicitlyUsedLanguage(
-      @Nonnull LionWebVersion lionWebVersion, @Nonnull Language language) {
-    // https://lionweb.io/specification/metametamodel/metametamodel.html#Language
-    // As any Language depends (at least transitively and implicitly) on built-ins elements, a
-    // Language CAN declare a
-    // dependency on builtins but does not need to.
-    return language.equals(LionCore.getInstance(lionWebVersion))
-        || language.equals(LionCoreBuiltins.getInstance(lionWebVersion));
+  private static void addLanguageOf(
+      Set<Language> usedLanguages, @Nullable LanguageEntity<?> entity) {
+    if (entity != null && entity.getLanguage() != null) {
+      usedLanguages.add(entity.getLanguage());
+    }
   }
 
   private void validateKeysAreUnique(Language language, ValidationResult result) {

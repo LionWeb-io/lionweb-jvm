@@ -8,7 +8,6 @@ import io.lionweb.api.LocalClassifierInstanceResolver;
 import io.lionweb.language.*;
 import io.lionweb.model.*;
 import io.lionweb.model.impl.AbstractClassifierInstance;
-import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.data.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -46,15 +45,16 @@ public abstract class AbstractSerialization {
                   + classifier
                   + ". Properties: "
                   + classifier.allProperties().stream()
-                      .map(MetaPointer::from)
+                      .map(Property::toMetaPointer)
                       .collect(Collectors.toList()));
         }
 
         @Override
         public void handleMissingClassifier(
             @NonNull MetaPointer serializedClassifier, @NonNull String id) {
-          throw new RuntimeException(
-              "No metaPointer available for " + serializedClassifier + " for node " + id);
+          throw new UnresolvedClassifierException(
+              serializedClassifier,
+              "No classifier available for " + serializedClassifier + " for node " + id);
         }
       };
 
@@ -275,8 +275,7 @@ public abstract class AbstractSerialization {
     Objects.requireNonNull(classifierInstance, "Node should not be null");
     SerializedClassifierInstance serializedClassifierInstance = new SerializedClassifierInstance();
     serializedClassifierInstance.setID(classifierInstance.getID());
-    serializedClassifierInstance.setClassifier(
-        MetaPointer.from(classifierInstance.getClassifier()));
+    serializedClassifierInstance.setClassifier(classifierInstance.getClassifier().toMetaPointer());
     if (classifierInstance.getParent() != null) {
       serializedClassifierInstance.setParentNodeID(classifierInstance.getParent().getID());
     }
@@ -298,7 +297,7 @@ public abstract class AbstractSerialization {
     serializedClassifierInstance.setID(annotationInstance.getID());
     serializedClassifierInstance.setParentNodeID(annotationInstance.getParent().getID());
     serializedClassifierInstance.setClassifier(
-        MetaPointer.from(annotationInstance.getAnnotationDefinition()));
+        annotationInstance.getAnnotationDefinition().toMetaPointer());
     serializeProperties(annotationInstance, serializedClassifierInstance, serializationStatus);
     serializeContainments(annotationInstance, serializedClassifierInstance, serializationStatus);
     serializeReferences(
@@ -351,7 +350,7 @@ public abstract class AbstractSerialization {
                       .collect(Collectors.toList());
               if (serializeEmptyFeatures || !entries.isEmpty()) {
                 MetaPointer metaPointer =
-                    MetaPointer.from(
+                    MetaPointers.of(
                         reference, ((LanguageEntity<?>) reference.getContainer()).getLanguage());
                 SerializedReferenceValue referenceValue =
                     new SerializedReferenceValue(metaPointer, entries);
@@ -376,7 +375,7 @@ public abstract class AbstractSerialization {
               // We can avoid serializing empty values
               if (serializeEmptyFeatures || !value.isEmpty()) {
                 MetaPointer metaPointer =
-                    MetaPointer.from(
+                    MetaPointers.of(
                         containment,
                         ((LanguageEntity<?>) containment.getContainer()).getLanguage());
                 SerializedContainmentValue containmentValue =
@@ -398,7 +397,7 @@ public abstract class AbstractSerialization {
               if (serializeEmptyFeatures || propertyValue != null) {
                 SerializedPropertyValue serializedValue =
                     SerializedPropertyValue.get(
-                        MetaPointer.from(
+                        MetaPointers.of(
                             property, ((LanguageEntity<?>) property.getContainer()).getLanguage()),
                         serializePropertyValue(property.getType(), propertyValue));
                 serializedClassifierInstance.unsafeAppendPropertyValue(serializedValue);
@@ -577,19 +576,26 @@ public abstract class AbstractSerialization {
             this.instanceResolver);
     NodePopulator nodePopulator =
         new NodePopulator(this, classifierInstanceResolver, deserializationStatus, lionWebVersion);
+    // Annotations are attached after populating all nodes, so that we can follow the order of the
+    // parent's annotations list rather than the (undefined) order of the nodes
+    Map<String, SerializedClassifierInstance> annotationsToAttach = new HashMap<>();
+    List<SerializedClassifierInstance> annotatedNodes = new ArrayList<>();
     serializedClassifierInstances.forEach(
         node -> {
           ClassifierInstance<?> classifierInstance = serializedToInstanceMap.get(node);
           nodePopulator.populateClassifierInstance(classifierInstance, node);
+          if (!node.getAnnotations().isEmpty()) {
+            annotatedNodes.add(node);
+          }
           ClassifierInstance<?> parent = classifierInstanceResolver.resolve(node.getParentNodeID());
-          if (parent instanceof ProxyNode
+          if (parent != null
+              && parent.isProxy()
               && unavailableParentPolicy == UnavailableNodePolicy.PROXY_NODES) {
             // For real parents, the parent is not set directly, but it is set indirectly
             // when adding the child to the parent. For proxy nodes instead we need to set
             // the parent explicitly
-            ProxyNode proxyParent = (ProxyNode) parent;
             if (classifierInstance instanceof HasSettableParent) {
-              ((HasSettableParent) classifierInstance).setParent(proxyParent);
+              ((HasSettableParent) classifierInstance).setParent(parent);
             } else {
               throw new UnsupportedOperationException(
                   "We do not know how to set explicitly the parent of " + classifierInstance);
@@ -600,7 +606,7 @@ public abstract class AbstractSerialization {
                 (AbstractClassifierInstance<?>) deserializedByID.get(node.getParentNodeID());
             AnnotationInstance annotationInstance = (AnnotationInstance) classifierInstance;
             if (abstractClassifierInstance != null) {
-              abstractClassifierInstance.addAnnotation(annotationInstance);
+              annotationsToAttach.put(node.getID(), node);
             } else if (unavailableParentPolicy == UnavailableNodePolicy.PROXY_NODES) {
               // Nothing to do
             } else {
@@ -609,6 +615,8 @@ public abstract class AbstractSerialization {
             }
           }
         });
+    attachAnnotationsInOrder(
+        annotatedNodes, annotationsToAttach, serializedToInstanceMap, deserializedByID);
 
     // We want the nodes returned to be sorted as the original serializedNodes
     List<ClassifierInstance<?>> nodesWithOriginalSorting =
@@ -617,6 +625,30 @@ public abstract class AbstractSerialization {
         n -> nodesWithOriginalSorting.add(serializedToInstanceMap.get(n)));
     nodesWithOriginalSorting.addAll(deserializationStatus.proxies);
     return nodesWithOriginalSorting;
+  }
+
+  /**
+   * Attach annotations following the order of the annotations list of their parent. Annotations not
+   * listed by their parent are not attached.
+   */
+  private static void attachAnnotationsInOrder(
+      List<SerializedClassifierInstance> annotatedNodes,
+      Map<String, SerializedClassifierInstance> annotationsToAttach,
+      IdentityHashMap<SerializedClassifierInstance, ClassifierInstance<?>> serializedToInstanceMap,
+      Map<String, ClassifierInstance<?>> deserializedByID) {
+    if (annotationsToAttach.isEmpty()) {
+      return;
+    }
+    for (SerializedClassifierInstance parent : annotatedNodes) {
+      for (String annotationID : parent.getAnnotations()) {
+        SerializedClassifierInstance a = annotationsToAttach.get(annotationID);
+        if (a != null && Objects.equals(a.getParentNodeID(), parent.getID())) {
+          annotationsToAttach.remove(annotationID);
+          ((AbstractClassifierInstance<?>) deserializedByID.get(parent.getID()))
+              .addAnnotation((AnnotationInstance) serializedToInstanceMap.get(a));
+        }
+      }
+    }
   }
 
   private @Nullable ClassifierInstance<?> instantiateFromSerialized(

@@ -103,24 +103,103 @@ public class DataTypesValuesSerialization {
     }
     StructuredDataType sdt = structuredDataTypesByID.get(dataTypeID);
     DynamicStructuredDataTypeInstance sdtInstance = new DynamicStructuredDataTypeInstance(sdt);
+    // All fields are required: each one must be present, with a non-null value
     for (Field field : sdt.getFields()) {
-      if (jo.has(field.getKey())) {
-        DataType<?> fieldDataType = field.getType();
-        JsonElement jFieldValue = jo.get(field.getKey());
-        if (jFieldValue instanceof JsonNull) {
-          sdtInstance.setFieldValue(field, null);
+      DataType<?> fieldDataType = field.getType();
+      JsonElement jFieldValue = jo.get(field.getKey());
+      if (jFieldValue == null || jFieldValue.isJsonNull()) {
+        throw new IllegalArgumentException(
+            "Missing value for field " + field.getKey() + " of " + sdt.getKey() + ": " + jo);
+      }
+      if (isStructuredDataType(fieldDataType.getID())) {
+        if (!jFieldValue.isJsonObject()) {
+          throw new IllegalArgumentException(
+              "Field "
+                  + field.getKey()
+                  + " of "
+                  + sdt.getKey()
+                  + " should be a JSON object: "
+                  + jo);
+        }
+        sdtInstance.setFieldValue(
+            field, deserializeSDT(fieldDataType.getID(), jFieldValue.getAsJsonObject()));
+      } else {
+        if (!jFieldValue.isJsonPrimitive() || !jFieldValue.getAsJsonPrimitive().isString()) {
+          throw new IllegalArgumentException(
+              "Field "
+                  + field.getKey()
+                  + " of "
+                  + sdt.getKey()
+                  + " should be a JSON string: "
+                  + jo);
+        }
+        Object fieldValue = this.deserialize(fieldDataType, jFieldValue.getAsString(), false);
+        sdtInstance.setFieldValue(field, fieldValue);
+      }
+    }
+    Set<String> unknownKeys = new HashSet<>(jo.keySet());
+    sdt.getFields().forEach(f -> unknownKeys.remove(f.getKey()));
+    if (!unknownKeys.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Unknown fields " + unknownKeys + " for " + sdt.getKey() + ": " + jo);
+    }
+    return sdtInstance;
+  }
+
+  /**
+   * Registers serializers and deserializers for the LionCore built-in primitive types.
+   *
+   * <p>Integers are represented as Java {@code int}: values outside the 32-bit signed range are
+   * refused with an {@link IllegalArgumentException}, as permitted by the specification.
+   */
+  /**
+   * Parses an Integer as required by the specification: base-10, an optional sign, ASCII digits
+   * only and no leading zeros. Validation and parsing happen in a single pass, without allocations.
+   */
+  static int parseInteger(@Nonnull String value) {
+    int n = value.length();
+    int i = 0;
+    boolean negative = false;
+    if (n > 0) {
+      char first = value.charAt(0);
+      if (first == '-') {
+        negative = true;
+        i = 1;
+      } else if (first == '+') {
+        i = 1;
+      }
+    }
+    if (i == n || (value.charAt(i) == '0' && n - i > 1)) {
+      throw new IllegalArgumentException("Invalid Integer value: \"" + value + "\"");
+    }
+    // Accumulated as a negative number, to also represent Integer.MIN_VALUE
+    int limit = negative ? Integer.MIN_VALUE : -Integer.MAX_VALUE;
+    int multLimit = limit / 10;
+    int result = 0;
+    boolean outOfRange = false;
+    for (; i < n; i++) {
+      int digit = value.charAt(i) - '0';
+      if (digit < 0 || digit > 9) {
+        throw new IllegalArgumentException("Invalid Integer value: \"" + value + "\"");
+      }
+      if (!outOfRange) {
+        if (result < multLimit) {
+          outOfRange = true;
         } else {
-          if (isStructuredDataType(fieldDataType.getID())) {
-            sdtInstance.setFieldValue(
-                field, deserializeSDT(fieldDataType.getID(), jFieldValue.getAsJsonObject()));
+          result *= 10;
+          if (result < limit + digit) {
+            outOfRange = true;
           } else {
-            Object fieldValue = this.deserialize(fieldDataType, jFieldValue.getAsString(), false);
-            sdtInstance.setFieldValue(field, fieldValue);
+            result -= digit;
           }
         }
       }
     }
-    return sdtInstance;
+    if (outOfRange) {
+      throw new IllegalArgumentException(
+          "Integer value out of the supported 32-bit range: \"" + value + "\"");
+    }
+    return negative ? result : -result;
   }
 
   public void registerLionBuiltinsPrimitiveSerializersAndDeserializers(
@@ -128,21 +207,23 @@ public class DataTypesValuesSerialization {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     dataTypeDeserializers.put(
         LionCoreBuiltins.getBoolean(lionWebVersion).getID(),
-        new DataTypeDeserializer<Boolean>() {
-
-          @Override
-          public Boolean deserialize(String serializedValue) {
-            throw new UnsupportedOperationException();
-          }
-
-          @Override
-          public Boolean deserialize(String serializedValue, boolean isRequired) {
-            if (!isRequired && serializedValue == null) {
-              return null;
-            }
-            return Boolean.parseBoolean(serializedValue);
-          }
-        });
+        (DataTypeDeserializer<Boolean>)
+            serializedValue -> {
+              // null means unset, also for required properties
+              if (serializedValue == null) {
+                return null;
+              }
+              // The spec allows exactly "true" and "false"
+              switch (serializedValue) {
+                case "true":
+                  return true;
+                case "false":
+                  return false;
+                default:
+                  throw new IllegalArgumentException(
+                      "Invalid Boolean value: \"" + serializedValue + "\"");
+              }
+            });
     dataTypeDeserializers.put(LionCoreBuiltins.getString(lionWebVersion).getID(), s -> s);
     if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
       dataTypeDeserializers.put(
@@ -162,7 +243,7 @@ public class DataTypesValuesSerialization {
               if (serializedValue == null) {
                 return null;
               }
-              return Integer.parseInt(serializedValue);
+              return parseInteger(serializedValue);
             });
 
     dataTypeSerializers.put(
@@ -201,14 +282,24 @@ public class DataTypesValuesSerialization {
       if (enumerationLiteral.isPresent()) {
         return new EnumerationValueImpl(enumerationLiteral.get());
       } else {
-        throw new RuntimeException("Invalid enumeration literal value: " + serializedValue);
+        throw new IllegalArgumentException("Invalid enumeration literal value: " + serializedValue);
       }
     } else if (structuredDataTypesByID.containsKey(dataTypeID) && dynamicNodesEnabled) {
       if (serializedValue == null) {
         return null;
       }
-      JsonObject jo = JsonParser.parseString(serializedValue).getAsJsonObject();
-      return deserializeSDT(dataTypeID, jo);
+      JsonElement je;
+      try {
+        je = JsonParser.parseString(serializedValue);
+      } catch (JsonParseException e) {
+        throw new IllegalArgumentException(
+            "Invalid structured data type value: " + serializedValue, e);
+      }
+      if (!je.isJsonObject()) {
+        throw new IllegalArgumentException(
+            "Structured data type value should be a JSON object: " + serializedValue);
+      }
+      return deserializeSDT(dataTypeID, je.getAsJsonObject());
     } else {
       throw new IllegalArgumentException(
           "Unable to deserialize primitive values of type " + dataType);
@@ -224,7 +315,13 @@ public class DataTypesValuesSerialization {
       Objects.requireNonNull(field.getType().getID(), "Field type ID should be set");
       Object fieldValue = structuredDataTypeInstance.getFieldValue(field);
       if (fieldValue == null) {
-        jo.add(field.getKey(), JsonNull.INSTANCE);
+        // Fields are required: neither null nor a missing member would be valid
+        throw new IllegalStateException(
+            "Cannot serialize "
+                + structuredDataTypeInstance
+                + ": field "
+                + field.getKey()
+                + " is not set");
       } else if (isStructuredDataType(field.getType().getID())) {
         // We need to handle those differently to avoid having nested strings
         StructuredDataTypeInstance fieldValueAsSDT = (StructuredDataTypeInstance) fieldValue;
@@ -259,7 +356,7 @@ public class DataTypesValuesSerialization {
       } else if (value instanceof Enum<?>) {
         Enumeration enumeration = enumerationsByID.get(primitiveTypeID);
         if (enumeration == null) {
-          throw new RuntimeException(
+          throw new IllegalStateException(
               "Cannot find enumeration with id "
                   + primitiveTypeID
                   + " while serializing primitive value "
@@ -381,7 +478,7 @@ public class DataTypesValuesSerialization {
         E instance = (E) valueOf.get().invoke(null, literalName);
         return instance;
       } catch (IllegalAccessException | InvocationTargetException e) {
-        throw new RuntimeException(
+        throw new IllegalStateException(
             "Issue while invoking valueOf on class " + enumClass + " with value " + literalName, e);
       }
     };

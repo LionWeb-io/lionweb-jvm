@@ -46,8 +46,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     assertEquals(
         "LionCore_M3",
         lioncore.getPropertyValue(
-            MetaPointer.from(
-                LionCoreBuiltins.getINamed(LionWebVersion.v2023_1).getPropertyByName("name"))));
+            LionCoreBuiltins.getINamed(LionWebVersion.v2023_1)
+                .getPropertyByName("name")
+                .toMetaPointer()));
     assertEquals(16, lioncore.getChildren().size());
     assertNull(lioncore.getParentNodeID());
   }
@@ -73,13 +74,15 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     assertEquals(
         Arrays.asList(new SerializedReferenceValue.Entry("library-Writer", "Writer")),
         guidedBookWriter.getReferenceValues(
-            MetaPointer.from(
-                LionCore.getConcept(LionWebVersion.v2023_1).getReferenceByName("extends"))));
+            LionCore.getConcept(LionWebVersion.v2023_1)
+                .getReferenceByName("extends")
+                .toMetaPointer()));
     assertEquals(
         Arrays.asList("library-GuideBookWriter-countries"),
         guidedBookWriter.getContainmentValues(
-            MetaPointer.from(
-                LionCore.getConcept(LionWebVersion.v2023_1).getContainmentByName("features"))));
+            LionCore.getConcept(LionWebVersion.v2023_1)
+                .getContainmentByName("features")
+                .toMetaPointer()));
   }
 
   @Test
@@ -144,7 +147,88 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
             + "  \"info\": \"should not be here\"\n"
             + "}";
     LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
-    assertThrows(RuntimeException.class, () -> lljs.deserializeSerializationBlock(json));
+    assertThrows(DeserializationException.class, () -> lljs.deserializeSerializationBlock(json));
+  }
+
+  private static String chunkWithLanguage(String jsonLanguage) {
+    return "{\n"
+        + "  \"serializationFormatVersion\": \"2024.1\",\n"
+        + "  \"languages\": ["
+        + jsonLanguage
+        + "],\n"
+        + "  \"nodes\": []\n"
+        + "}";
+  }
+
+  @Test
+  public void languageWithExtraKeysIsRejected() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    DeserializationException e =
+        assertThrows(
+            DeserializationException.class,
+            () ->
+                lljs.deserializeSerializationBlock(
+                    chunkWithLanguage("{\"key\": \"l\", \"version\": \"1\", \"extra\": 1}")));
+    assertTrue(e.getCause().getMessage().contains("Extra keys found: [extra]"));
+  }
+
+  @Test
+  public void languageWithNonStringVersionIsRejected() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    DeserializationException e =
+        assertThrows(
+            DeserializationException.class,
+            () ->
+                lljs.deserializeSerializationBlock(
+                    chunkWithLanguage("{\"key\": \"l\", \"version\": 1}")));
+    assertTrue(
+        e.getCause().getMessage().contains("version should be present and be a string value"));
+  }
+
+  private static String chunkWithPropertyValue(String jsonValue) {
+    return "{\n"
+        + "  \"serializationFormatVersion\": \"2024.1\",\n"
+        + "  \"languages\": [],\n"
+        + "  \"nodes\": [{\n"
+        + "    \"id\": \"n1\",\n"
+        + "    \"classifier\": {\"language\": \"l\", \"version\": \"1\", \"key\": \"c\"},\n"
+        + "    \"properties\": [{\n"
+        + "      \"property\": {\"language\": \"l\", \"version\": \"1\", \"key\": \"p\"},\n"
+        + "      \"value\": "
+        + jsonValue
+        + "\n"
+        + "    }],\n"
+        + "    \"containments\": [],\n"
+        + "    \"references\": [],\n"
+        + "    \"annotations\": [],\n"
+        + "    \"parent\": null\n"
+        + "  }]\n"
+        + "}";
+  }
+
+  @Test
+  public void propertyValueStringOrNullIsAccepted() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    for (String jsonValue : Arrays.asList("\"abc\"", "\"\"", "\"123\"")) {
+      SerializationChunk chunk =
+          lljs.deserializeSerializationBlock(chunkWithPropertyValue(jsonValue));
+      assertEquals(
+          JsonParser.parseString(jsonValue).getAsString(),
+          chunk.getClassifierInstances().get(0).getProperties().get(0).getValue());
+    }
+    SerializationChunk chunk = lljs.deserializeSerializationBlock(chunkWithPropertyValue("null"));
+    assertNull(chunk.getClassifierInstances().get(0).getProperties().get(0).getValue());
+  }
+
+  @Test
+  public void propertyValueNotStringNorNullIsRejected() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    for (String jsonValue : Arrays.asList("123", "-1", "true", "{}", "[\"a\"]")) {
+      assertThrows(
+          DeserializationException.class,
+          () -> lljs.deserializeSerializationBlock(chunkWithPropertyValue(jsonValue)),
+          jsonValue);
+    }
   }
 
   private void assertTheFileIsReserializedFromLowLevelCorrectly(String filePath) {

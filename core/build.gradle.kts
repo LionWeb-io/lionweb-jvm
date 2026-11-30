@@ -29,6 +29,7 @@ dependencies {
     testImplementation(libs.junit.params)
     testRuntimeOnly(libs.junit.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.archunit.junit5)
 
     // This dependency is exported to consumers, that is to say found on their compile classpath.
     api(libs.commonsMath3)
@@ -55,7 +56,7 @@ tasks.withType<Javadoc>().configureEach {
     classpath = files(mainSourceSet.output, mainSourceSet.compileClasspath, javadocConfig)
     (options as StandardJavadocDocletOptions).apply {
         links(
-            "https://docs.oracle.com/javase/8/docs/api/",
+            "https://docs.oracle.com/en/java/javase/11/docs/api/",
             "https://download.eclipse.org/modeling/emf/emf/javadoc/2.10.0/",
             "https://alexanderpann.github.io/mps-openapi-doc/javadoc_2021.2/",
         )

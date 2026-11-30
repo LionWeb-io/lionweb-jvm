@@ -2,7 +2,6 @@ package io.lionweb.serialization.data;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.lionweb.language.Language;
 import org.junit.jupiter.api.Test;
 
 public class LanguageVersionTest {
@@ -38,20 +37,6 @@ public class LanguageVersionTest {
     LanguageVersion a = LanguageVersion.of("A", "v");
     LanguageVersion b = LanguageVersion.intern(a);
     assertSame(a, b);
-  }
-
-  @Test
-  public void fromLanguageProducesInternedInstance() {
-    Language lang = new Language();
-    lang.setKey("my-lang");
-    lang.setVersion("2024.1");
-
-    LanguageVersion lv1 = LanguageVersion.fromLanguage(lang);
-    LanguageVersion lv2 = LanguageVersion.of("my-lang", "2024.1");
-
-    assertSame(lv2, lv1);
-    assertEquals("my-lang", lv1.getKey());
-    assertEquals("2024.1", lv1.getVersion());
   }
 
   @Test

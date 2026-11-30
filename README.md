@@ -7,7 +7,7 @@ LionWeb JVM is the JVM implementation of the [LionWeb](https://lionweb.io) speci
 
 The published libraries require Java 11 or higher (the Gradle plugin requires Java 17 or higher).
 
-Building the project requires Java 17 or higher. We support and test on Java 17, 21, and 25.
+Building the project requires Java 17 or higher. We test on Java 17 and 25.
 
 ## Documentation
 
@@ -23,9 +23,9 @@ or support.
 
 For visibility on the future plans regarding this project refer to the [Roadmap](ROADMAP.md).
 
-Currently the project is on par with the LionWeb specification.
-
-In particular, this library supports both versions 2023.1 and 2024.1 of the specification.
+This library supports versions 2023.1 and 2024.1 of the specification.
+Known divergences from 2024.1 are tracked in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458),
+and support for 2026.1 in [#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450).
 
 ## Using the library
 
@@ -45,8 +45,11 @@ Before opening in IDEA run:
 
 This will generate necessary classes.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build the project, the code conventions, and how
+to submit changes.
+
 ## Core
-Contains LionCore (M2) and LionWeb (M1) implementations in Java, including (de-)serializers from/to JSON.
+Contains LionCore (M2) and LionWeb (M1) implementations in Java, including (de-)serializers from/to JSON and Protocol Buffers.
 
 ## Emf
 Contains im/exporters to convert models between LionCore &harr; Ecore and LionWeb &harr; EMF.
@@ -81,12 +84,12 @@ includes an in-memory server, paired with a Client exposing the same interface a
 the LionWeb Server.
 
 ## Client-testing
-Facilities to write functional tests against the LionWeb Server.
+Facilities to write functional tests against the LionWeb Server, started in Docker via Testcontainers, or against the in-memory server.
 
 ## Extensions
 Serialization-related extensions that go beyond the core LionWeb specification:
 
-- **Protobuf serialization** — efficient binary encoding/decoding of LionWeb serialization chunks using Protocol Buffers
+- **Protobuf extensions** — Protobuf encoding of non-standard messages, such as bulk imports, and a client for the corresponding LionWeb Server APIs
 - **LionWeb Archive (`.lwa`)** — a ZIP-based packaging format that bundles partitions, language definitions, and metadata into a single versioned file
 
 ## Kotlin-core
@@ -99,7 +102,7 @@ dependencies {
 ```
 
 ## Kotlin-client
-Kotlin-idiomatic bindings on top of `client` for connecting to a LionWeb Server. Provides a high-level `LionWebClient` that works with typed `BaseNode` subclasses, and a low-level `LowLevelRepoClient` for raw chunk access.
+Kotlin-idiomatic bindings on top of `client` for connecting to a LionWeb Server. Provides a high-level `LionWebClient` that works with any node, including typed `BaseNode` subclasses defined with `kotlin-core`.
 
 ```kotlin
 dependencies {
@@ -156,24 +159,8 @@ The Changelog is [here](CHANGELOG.md).
 
 ## Testing
 
-To ensure proper testing coverage we configured Jacoco.
-You can run `./gradlew jacocoTestReport` and then find the report for each module, under `build/reports/jacoco`.
-
-## Benchmarks
-
-The project includes JMH (Java Microbenchmark Harness) benchmarks to measure and optimize serialization/deserialization performance:
-
-- **DeserializeFromChunkBenchmark** - Benchmarks `deserializeSerializationChunk` performance, measuring both the core deserialization logic (excluding JSON parsing) and end-to-end deserialization from JSON
-- **SerializeNodesToChunkBenchmark** - Benchmarks `serializeNodesToSerializationChunk` performance, comparing direct serialization of flat node collections versus tree-based serialization with traversal
-- **ProtoBufBytesBenchmark** - Benchmarks Protobuf binary serialization/deserialization via `DirectProtoBufSerializer` / `DirectProtoBufDeserializer`, measuring the cost of converting a `SerializationChunk` to bytes and back
-
-These benchmarks use GC profiling to track memory allocations and identify optimization opportunities. They are located in `core/src/performanceTest/java` and can be run using:
-
-```
-./gradlew :core:performanceTest
-```
-
-Or run directly from your IDE by executing the `main` method in each benchmark class.
+The project uses unit, integration, functional and performance tests, plus JMH benchmarks.
+See [TESTING.md](TESTING.md) for what each kind of test verifies and how to run it.
 
 ## Contributors
 

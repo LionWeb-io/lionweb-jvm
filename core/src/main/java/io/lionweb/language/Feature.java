@@ -2,6 +2,7 @@ package io.lionweb.language;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.model.impl.M3Node;
+import io.lionweb.serialization.data.MetaPointer;
 import java.util.Objects;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -86,14 +87,7 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
   /** The container is always the parent. It is just casted for convenience. */
   @Override
   public @Nullable NamespaceProvider getContainer() {
-    if (this.getParent() == null) {
-      return null;
-    }
-    if (this.getParent() instanceof NamespaceProvider) {
-      return (NamespaceProvider) this.getParent();
-    } else {
-      throw new IllegalStateException("The parent is not a NamespaceProvider");
-    }
+    return NamespacedEntitySupport.containerOf(this);
   }
 
   @Override
@@ -109,5 +103,14 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
 
   public Language getDeclaringLanguage() {
     return (Language) ((Classifier<?>) this.getContainer()).getContainer();
+  }
+
+  /**
+   * The {@link MetaPointer} identifying this feature, based on the language declaring it.
+   *
+   * @throws NullPointerException if the declaring language is not available
+   */
+  public MetaPointer toMetaPointer() {
+    return MetaPointers.of(this, getDeclaringLanguage());
   }
 }
