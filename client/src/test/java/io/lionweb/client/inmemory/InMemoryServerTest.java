@@ -12,7 +12,7 @@ import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.ValidationResult;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;

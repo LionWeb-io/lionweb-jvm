@@ -1,10 +1,6 @@
-package io.lionweb.utils;
+package io.lionweb.model;
 
 import io.lionweb.language.*;
-import io.lionweb.model.AnnotationInstance;
-import io.lionweb.model.ClassifierInstance;
-import io.lionweb.model.Node;
-import io.lionweb.model.ReferenceValue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

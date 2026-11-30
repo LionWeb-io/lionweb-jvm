@@ -1,12 +1,10 @@
-package io.lionweb.utils;
+package io.lionweb.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.lionweb.language.*;
 import io.lionweb.language.assigners.CommonIDAssigners;
 import io.lionweb.language.assigners.CommonKeyAssigners;
-import io.lionweb.model.ClassifierInstance;
-import io.lionweb.model.ReferenceValue;
 import io.lionweb.model.impl.DynamicAnnotationInstance;
 import io.lionweb.model.impl.DynamicNode;
 import java.util.Arrays;

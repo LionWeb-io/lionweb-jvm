@@ -1,9 +1,10 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.language.Classifier;
 import io.lionweb.model.AnnotationInstance;
 import io.lionweb.model.ClassifierInstanceUtils;
 import io.lionweb.model.Node;
+import io.lionweb.utils.IdUtils;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;

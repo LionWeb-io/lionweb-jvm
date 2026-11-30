@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.lionweb.model.Node;
-import io.lionweb.utils.LanguageValidator;
-import io.lionweb.utils.NodeTreeValidator;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.LanguageValidator;
+import io.lionweb.validation.NodeTreeValidator;
+import io.lionweb.validation.ValidationResult;
 
 public abstract class BaseTest {
 

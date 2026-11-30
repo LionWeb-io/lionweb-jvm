@@ -1,7 +1,8 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.*;
+import io.lionweb.utils.IdUtils;
 import java.util.*;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
