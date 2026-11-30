@@ -286,14 +286,15 @@ public class LanguageTest {
   }
 
   @Test
-  public void getPrimitiveTypeByNameNonPrimitiveSameNameThrowsRuntimeException() {
+  public void getPrimitiveTypeByNameNonPrimitiveSameNameThrowsIllegalArgumentException() {
     Language language = new Language("TestLanguage");
     // Add a Concept with the same name; this is not a PrimitiveType and should trigger the error
     Concept concept = new Concept(language, "SomeName", "c-id");
     language.addElement(concept);
 
-    RuntimeException ex =
-        assertThrows(RuntimeException.class, () -> language.getPrimitiveTypeByName("SomeName"));
+    IllegalArgumentException ex =
+        assertThrows(
+            IllegalArgumentException.class, () -> language.getPrimitiveTypeByName("SomeName"));
     assertEquals("Element SomeName is not a PrimitiveType", ex.getMessage());
   }
 
@@ -412,8 +413,8 @@ public class LanguageTest {
 
     try {
       language.getDataTypeByName("Person");
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
+      fail("Expected IllegalArgumentException");
+    } catch (IllegalArgumentException e) {
       assertTrue(e.getMessage().contains("is not a DataType"));
       assertTrue(e.getMessage().contains("Person"));
     }
@@ -427,8 +428,8 @@ public class LanguageTest {
 
     try {
       language.getDataTypeByName("Named");
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
+      fail("Expected IllegalArgumentException");
+    } catch (IllegalArgumentException e) {
       assertTrue(e.getMessage().contains("is not a DataType"));
     }
   }
@@ -561,8 +562,8 @@ public class LanguageTest {
 
     try {
       language.requireDataTypeByName("Company");
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
+      fail("Expected IllegalArgumentException");
+    } catch (IllegalArgumentException e) {
       assertTrue(e.getMessage().contains("is not a DataType"));
     }
   }
@@ -575,8 +576,8 @@ public class LanguageTest {
 
     try {
       language.requireDataTypeByName("Entity");
-      fail("Expected RuntimeException");
-    } catch (RuntimeException e) {
+      fail("Expected IllegalArgumentException");
+    } catch (IllegalArgumentException e) {
       assertTrue(e.getMessage().contains("is not a DataType"));
     }
   }

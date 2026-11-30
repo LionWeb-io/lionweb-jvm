@@ -214,4 +214,44 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
   }
 
   protected @Nullable PartitionObserver partitionObserverCache = null;
+
+  /** Shared implementation of setReferred, used by subclasses in this package. */
+  void doSetReferred(@Nonnull Reference reference, int index, @Nullable Node referredNode) {
+    List<ReferenceValue> refValues = getReferenceValues(reference);
+    if (index >= refValues.size()) {
+      throw new IllegalArgumentException();
+    }
+    ReferenceValue rv = refValues.get(index);
+    refValues.set(index, rv.withReferred(referredNode));
+    if (partitionObserverCache != null) {
+      partitionObserverCache.referenceValueChanged(
+          this,
+          reference,
+          index,
+          rv.getReferredID(),
+          rv.getResolveInfo(),
+          referredNode == null ? null : referredNode.getID(),
+          rv.getResolveInfo());
+    }
+  }
+
+  /** Shared implementation of setResolveInfo, used by subclasses in this package. */
+  void doSetResolveInfo(@Nonnull Reference reference, int index, @Nullable String resolveInfo) {
+    List<ReferenceValue> refValues = getReferenceValues(reference);
+    if (index >= refValues.size()) {
+      throw new IllegalArgumentException();
+    }
+    ReferenceValue rv = refValues.get(index);
+    refValues.set(index, rv.withResolveInfo(resolveInfo));
+    if (partitionObserverCache != null) {
+      partitionObserverCache.referenceValueChanged(
+          this,
+          reference,
+          index,
+          rv.getReferredID(),
+          rv.getResolveInfo(),
+          rv.getReferredID(),
+          resolveInfo);
+    }
+  }
 }

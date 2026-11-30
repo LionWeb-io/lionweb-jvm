@@ -11,10 +11,10 @@ public class DeserializationException extends RuntimeException {
             + Objects.requireNonNull(message, "message cannot be null"));
   }
 
-  public DeserializationException(@Nonnull String message, @Nonnull DeserializationException e) {
+  public DeserializationException(@Nonnull String message, @Nonnull Throwable cause) {
     super(
         "Problem during deserialization: "
             + Objects.requireNonNull(message, "message cannot be null"),
-        Objects.requireNonNull(e, "e cannot be null"));
+        Objects.requireNonNull(cause, "cause cannot be null"));
   }
 }
