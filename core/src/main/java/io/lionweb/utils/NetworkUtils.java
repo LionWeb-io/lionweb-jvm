@@ -24,6 +24,12 @@ public class NetworkUtils {
   /** Base delay, in milliseconds, used for the exponential backoff between retries. */
   private static final long RETRY_BASE_DELAY_MS = 500;
 
+  /** Timeout, in milliseconds, for establishing the connection. */
+  private static final int CONNECT_TIMEOUT_MS = 15_000;
+
+  /** Timeout, in milliseconds, for reading from the connection once it is established. */
+  private static final int READ_TIMEOUT_MS = 15_000;
+
   private NetworkUtils() {
     // Prevent instantiation
   }
@@ -53,12 +59,13 @@ public class NetworkUtils {
     }
   }
 
-  private static InputStream urlToInputStream(URL url, Map<String, String> args) {
-    RuntimeException lastException = null;
+  private static InputStream urlToInputStream(URL url, Map<String, String> args)
+      throws IOException {
+    IOException lastException = null;
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         return attemptUrlToInputStream(url, args);
-      } catch (RuntimeException e) {
+      } catch (IOException e) {
         lastException = e;
         if (attempt < MAX_ATTEMPTS) {
           try {
@@ -73,45 +80,34 @@ public class NetworkUtils {
     throw lastException;
   }
 
-  private static InputStream attemptUrlToInputStream(URL url, Map<String, String> args) {
-    HttpURLConnection con = null;
-    InputStream inputStream = null;
-    try {
-      con = (HttpURLConnection) url.openConnection();
-      con.setConnectTimeout(15000);
-      con.setReadTimeout(15000);
-      if (args != null) {
-        for (Map.Entry<String, String> e : args.entrySet()) {
-          con.setRequestProperty(e.getKey(), e.getValue());
-        }
+  private static InputStream attemptUrlToInputStream(URL url, Map<String, String> args)
+      throws IOException {
+    HttpURLConnection con = (HttpURLConnection) url.openConnection();
+    con.setConnectTimeout(CONNECT_TIMEOUT_MS);
+    con.setReadTimeout(READ_TIMEOUT_MS);
+    if (args != null) {
+      for (Map.Entry<String, String> e : args.entrySet()) {
+        con.setRequestProperty(e.getKey(), e.getValue());
       }
-      con.connect();
-      int responseCode = con.getResponseCode();
-      /* By default the connection will follow redirects. The following
-       * block is only entered if the implementation of HttpURLConnection
-       * does not perform the redirect. The exact behavior depends to
-       * the actual implementation (e.g. sun.net).
-       * !!! Attention: This block allows the connection to
-       * switch protocols (e.g. HTTP to HTTPS), which is <b>not</b>
-       * default behavior. See: https://stackoverflow.com/questions/1884230
-       * for more info!!!
-       */
-      if (responseCode < 400 && responseCode > 299) {
-        String redirectUrl = con.getHeaderField("Location");
-        try {
-          URL newUrl = new URL(redirectUrl);
-          return urlToInputStream(newUrl, args);
-        } catch (MalformedURLException e) {
-          URL newUrl = new URL(url.getProtocol() + "://" + url.getHost() + redirectUrl);
-          return urlToInputStream(newUrl, args);
-        }
-      }
-      /*!!!!!*/
-
-      inputStream = con.getInputStream();
-      return inputStream;
-    } catch (Exception e) {
-      throw new RuntimeException(e);
     }
+    con.connect();
+    int responseCode = con.getResponseCode();
+    // By default the connection follows redirects. The following block is only entered if the
+    // implementation of HttpURLConnection does not perform the redirect, which depends on the
+    // actual implementation (e.g., sun.net). Attention: this block allows the connection to switch
+    // protocols (e.g., from HTTP to HTTPS), which is not the default behavior. See
+    // https://stackoverflow.com/questions/1884230 for more information.
+    if (responseCode < 400 && responseCode > 299) {
+      String redirectUrl = con.getHeaderField("Location");
+      URL newUrl;
+      try {
+        newUrl = new URL(redirectUrl);
+      } catch (MalformedURLException e) {
+        newUrl = new URL(url.getProtocol() + "://" + url.getHost() + redirectUrl);
+      }
+      return urlToInputStream(newUrl, args);
+    }
+
+    return con.getInputStream();
   }
 }

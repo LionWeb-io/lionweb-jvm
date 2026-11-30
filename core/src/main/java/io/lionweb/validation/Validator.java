@@ -1,4 +1,4 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import javax.annotation.Nonnull;
 

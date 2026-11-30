@@ -3,10 +3,13 @@ package io.lionweb.gradleplugin.tasks;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
+import io.lionweb.language.Language;
+import io.lionweb.lioncore.ImplicitDependencies;
+import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.LowLevelJsonSerialization;
+import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.TopologicalLanguageSorter;
 import io.lionweb.serialization.data.SerializationChunk;
-import io.lionweb.utils.ImplicitDependencies;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,6 +75,64 @@ public abstract class AbstractGenerationTask extends DefaultTask {
         .topologicalSort(
             chunks,
             languageID -> ImplicitDependencies.isImplicitDependency(lionWebVersion, languageID));
+  }
+
+  /**
+   * Collects the dependencies chunks and the project chunks, and returns those matching the given
+   * LionWeb version, sorted so that each language follows the languages it depends on.
+   */
+  protected List<SerializationChunk> sortedChunksForVersion(
+      LionWebVersion lionWebVersion,
+      List<SerializationChunk> projectChunks,
+      List<SerializationChunk> dependenciesChunks) {
+    List<SerializationChunk> allChunks =
+        new ArrayList<>(projectChunks.size() + dependenciesChunks.size());
+    allChunks.addAll(dependenciesChunks);
+    allChunks.addAll(projectChunks);
+    return sortLanguageChunks(
+        lionWebVersion,
+        allChunks.stream()
+            .filter(
+                c -> c.getSerializationFormatVersion().equals(lionWebVersion.getVersionString()))
+            .collect(Collectors.toList()));
+  }
+
+  /** Creates the standard JSON serialization for the given version, with dynamic nodes enabled. */
+  protected static JsonSerialization createSerialization(LionWebVersion lionWebVersion) {
+    JsonSerialization serialization =
+        SerializationProvider.getStandardJsonSerialization(lionWebVersion);
+    // Useful for annotations
+    serialization.enableDynamicNodes();
+    return serialization;
+  }
+
+  /** Whether the user explicitly specified which languages should be generated. */
+  protected boolean hasSpecifiedLanguagesToGenerate() {
+    return getLanguagesToGenerate().isPresent() && !getLanguagesToGenerate().get().isEmpty();
+  }
+
+  /**
+   * Returns, among the given languages, those matching (by name, ID or key) the languages
+   * explicitly specified by the user.
+   */
+  protected List<Language> selectSpecifiedLanguages(
+      LionWebVersion lionWebVersion, Collection<Language> languages) {
+    Set<String> specifiedLanguagesToGenerate = getLanguagesToGenerate().get();
+    getLogger()
+        .info(
+            "LionWeb Version "
+                + lionWebVersion
+                + " - Languages to generate specified as "
+                + specifiedLanguagesToGenerate.size());
+    List<Language> selected = new ArrayList<>();
+    languages.stream()
+        .filter(
+            l ->
+                specifiedLanguagesToGenerate.contains(l.getName())
+                    || specifiedLanguagesToGenerate.contains(l.getID())
+                    || specifiedLanguagesToGenerate.contains(l.getKey()))
+        .forEach(selected::add);
+    return selected;
   }
 
   protected List<SerializationChunk> loadDependenciesChunks() throws IOException {

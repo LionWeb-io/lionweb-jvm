@@ -3,7 +3,6 @@ package io.lionweb.serialization;
 import io.lionweb.LionWebVersion;
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.model.Node;
-import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.data.*;
 import java.io.*;
 import java.util.*;
@@ -82,7 +81,7 @@ public class ProtoBufSerialization extends AbstractSerialization {
 
     List<ClassifierInstance<?>> filteredNodes = new ArrayList<>(allNodes.size());
     for (ClassifierInstance<?> node : allNodes) {
-      if (!(node instanceof ProxyNode)) {
+      if (!node.isProxy()) {
         filteredNodes.add(node);
       }
     }
@@ -92,7 +91,7 @@ public class ProtoBufSerialization extends AbstractSerialization {
 
   public byte[] serializeNodesToByteArray(List<ClassifierInstance<?>> classifierInstances) {
     for (ClassifierInstance<?> n : classifierInstances) {
-      if (n instanceof ProxyNode) {
+      if (n.isProxy()) {
         throw new IllegalArgumentException("Proxy nodes cannot be serialized");
       }
     }

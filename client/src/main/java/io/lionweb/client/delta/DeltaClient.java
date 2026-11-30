@@ -53,6 +53,7 @@ import io.lionweb.model.*;
 import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.DataTypesValuesSerialization;
+import io.lionweb.serialization.MetaPointerUtils;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.UnavailableNodePolicy;
 import io.lionweb.serialization.data.MetaPointer;
@@ -698,7 +699,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
@@ -787,15 +788,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
     forEachNode(
         event.node,
-        instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(instance, event.property, null));
+        instance -> MetaPointerUtils.setPropertyValueByMetaPointer(instance, event.property, null));
   }
 
   private void onReferenceChanged(@NotNull ReferenceChanged event) {
@@ -1061,7 +1061,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       String typeId = property.getType() != null ? property.getType().getID() : null;
       String serializedNew =
           newValue != null ? dataTypesValuesSerialization.serialize(typeId, newValue) : null;
-      MetaPointer mp = MetaPointer.from(property);
+      MetaPointer mp = property.toMetaPointer();
       String nodeId = classifierInstance.getID();
       if (oldValue == null) {
         channel.sendCommand(
@@ -1098,7 +1098,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                   commandId,
                   classifierInstance.getID(),
                   chunk,
-                  MetaPointer.from(containment),
+                  containment.toMetaPointer(),
                   index));
     }
 
@@ -1118,7 +1118,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
               new DeleteChild(
                   commandId,
                   classifierInstance.getID(),
-                  MetaPointer.from(containment),
+                  containment.toMetaPointer(),
                   index,
                   removedChildId));
     }
@@ -1161,7 +1161,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
               new AddReference(
                   commandId,
                   classifierInstance.getID(),
-                  MetaPointer.from(reference),
+                  reference.toMetaPointer(),
                   index,
                   referenceValue.getReferredID(),
                   referenceValue.getResolveInfo()));
@@ -1185,7 +1185,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
               new ChangeReference(
                   commandId,
                   classifierInstance.getID(),
-                  MetaPointer.from(reference),
+                  reference.toMetaPointer(),
                   index,
                   oldReferred,
                   oldResolveInfo,
@@ -1209,7 +1209,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
               new DeleteReference(
                   commandId,
                   classifierInstance.getID(),
-                  MetaPointer.from(reference),
+                  reference.toMetaPointer(),
                   index,
                   referenceValue.getReferredID(),
                   referenceValue.getResolveInfo()));

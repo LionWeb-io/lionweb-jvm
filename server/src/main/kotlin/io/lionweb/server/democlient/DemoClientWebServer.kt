@@ -11,6 +11,7 @@ import io.lionweb.serialization.data.MetaPointer
 import io.lionweb.server.ui.MessageLog
 import io.lionweb.server.ui.NodeInfo
 import io.lionweb.server.ui.PropertyValue
+import io.lionweb.server.ui.contentTypeFor
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -416,16 +417,4 @@ class DemoClientWebServer(
         server.start()
         return server
     }
-
-    private fun contentTypeFor(path: String): String =
-        when {
-            path.endsWith(".html") -> "text/html; charset=utf-8"
-            path.endsWith(".js") -> "application/javascript"
-            path.endsWith(".css") -> "text/css"
-            path.endsWith(".json") -> "application/json"
-            path.endsWith(".svg") -> "image/svg+xml"
-            path.endsWith(".png") -> "image/png"
-            path.endsWith(".ico") -> "image/x-icon"
-            else -> "application/octet-stream"
-        }
 }

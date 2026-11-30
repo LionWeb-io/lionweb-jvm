@@ -19,7 +19,7 @@ import io.lionweb.serialization.refsmm.RefsLanguage;
 import io.lionweb.serialization.simplemath.IntLiteral;
 import io.lionweb.serialization.simplemath.SimpleMathLanguage;
 import io.lionweb.serialization.simplemath.Sum;
-import io.lionweb.utils.LanguageValidator;
+import io.lionweb.validation.LanguageValidator;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;

@@ -4,8 +4,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.ClassifierInstanceUtils;
 import io.lionweb.model.impl.M3Node;
-import io.lionweb.utils.LanguageValidator;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.serialization.data.LanguageVersion;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -353,15 +352,15 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
    * Retrieves a {@link PrimitiveType} by its name from the list of elements.
    *
    * <p>If an element with the specified name exists and is an instance of {@link PrimitiveType}, it
-   * is returned. Otherwise, a {@link RuntimeException} is thrown if the element exists but is not a
-   * {@link PrimitiveType}. If no element with the specified name exists, null is returned.
+   * is returned. Otherwise, an {@link IllegalArgumentException} is thrown if the element exists but
+   * is not a {@link PrimitiveType}. If no element with the specified name exists, null is returned.
    *
    * @param name the name of the desired {@link PrimitiveType}; must not be null
    * @return the {@link PrimitiveType} with the specified name if found and valid, or null if no
    *     such element exists
    * @throws NullPointerException if the name is null
-   * @throws RuntimeException if an element with the specified name exists but is not a {@link
-   *     PrimitiveType}
+   * @throws IllegalArgumentException if an element with the specified name exists but is not a
+   *     {@link PrimitiveType}
    */
   public @Nullable PrimitiveType getPrimitiveTypeByName(@Nonnull String name) {
     Objects.requireNonNull(name, "name should not be null");
@@ -372,22 +371,22 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     if (element instanceof PrimitiveType) {
       return (PrimitiveType) element;
     } else {
-      throw new RuntimeException("Element " + name + " is not a PrimitiveType");
+      throw new IllegalArgumentException("Element " + name + " is not a PrimitiveType");
     }
   }
 
   /**
    * Retrieves a {@link DataType} by its name from the list of elements. If an element with the
    * specified name exists and is an instance of {@link DataType}, it is returned. If the element
-   * exists but is not a {@link DataType}, a {@link RuntimeException} is thrown. If no element with
-   * the specified name exists, null is returned.
+   * exists but is not a {@link DataType}, an {@link IllegalArgumentException} is thrown. If no
+   * element with the specified name exists, null is returned.
    *
    * @param name the name of the desired {@link DataType}; must not be null
    * @return the {@link DataType} with the specified name if found and valid, or null if no such
    *     element exists
    * @throws NullPointerException if the name is null
-   * @throws RuntimeException if an element with the specified name exists but is not a {@link
-   *     DataType}
+   * @throws IllegalArgumentException if an element with the specified name exists but is not a
+   *     {@link DataType}
    */
   public @Nullable DataType<?> getDataTypeByName(@Nonnull String name) {
     Objects.requireNonNull(name, "name should not be null");
@@ -398,7 +397,7 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     if (element instanceof DataType) {
       return (DataType<?>) element;
     } else {
-      throw new RuntimeException("Element " + name + " is not a DataType");
+      throw new IllegalArgumentException("Element " + name + " is not a DataType");
     }
   }
 
@@ -417,14 +416,6 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
         .filter(e -> e instanceof PrimitiveType)
         .map(e -> (PrimitiveType) e)
         .collect(Collectors.toList());
-  }
-
-  public boolean isValid() {
-    return new LanguageValidator().isValid(this);
-  }
-
-  public @Nonnull ValidationResult validate() {
-    return new LanguageValidator().validate(this);
   }
 
   /**
@@ -485,5 +476,16 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
         .filter(e -> e instanceof Enumeration)
         .map(e -> (Enumeration) e)
         .collect(Collectors.toList());
+  }
+
+  /**
+   * The {@link LanguageVersion} identifying this language.
+   *
+   * @throws NullPointerException if the key or the version of this language is null
+   */
+  public @Nonnull LanguageVersion toLanguageVersion() {
+    Objects.requireNonNull(getVersion(), "Language version should not be null");
+    Objects.requireNonNull(getKey(), "Language key should not be null");
+    return LanguageVersion.of(getKey(), getVersion());
   }
 }

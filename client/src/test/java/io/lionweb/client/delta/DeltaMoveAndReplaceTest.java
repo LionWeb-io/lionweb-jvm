@@ -71,9 +71,9 @@ public class DeltaMoveAndReplaceTest extends AbstractDeltaProtocolTest {
     ITEM.addFeature(CHILDREN);
   }
 
-  private static final MetaPointer LEFT_MP = MetaPointer.from(LEFT);
-  private static final MetaPointer RIGHT_MP = MetaPointer.from(RIGHT);
-  private static final MetaPointer CHILDREN_MP = MetaPointer.from(CHILDREN);
+  private static final MetaPointer LEFT_MP = LEFT.toMetaPointer();
+  private static final MetaPointer RIGHT_MP = RIGHT.toMetaPointer();
+  private static final MetaPointer CHILDREN_MP = CHILDREN.toMetaPointer();
 
   private InMemoryServer server;
   private DeltaChannel channel;

@@ -26,7 +26,8 @@ public class ClassifierResolver {
     } else if (registeredAnnotations.containsKey(conceptMetaPointer)) {
       return registeredAnnotations.get(conceptMetaPointer);
     } else {
-      throw new RuntimeException(
+      throw new UnresolvedClassifierException(
+          conceptMetaPointer,
           "Unable to resolve classifier with metaPointer " + conceptMetaPointer);
     }
   }
@@ -36,8 +37,8 @@ public class ClassifierResolver {
     if (registeredConcepts.containsKey(conceptMetaPointer)) {
       return registeredConcepts.get(conceptMetaPointer);
     } else {
-      throw new RuntimeException(
-          "Unable to resolve concept with metaPointer " + conceptMetaPointer);
+      throw new UnresolvedClassifierException(
+          conceptMetaPointer, "Unable to resolve concept with metaPointer " + conceptMetaPointer);
     }
   }
 
@@ -46,7 +47,8 @@ public class ClassifierResolver {
     if (registeredAnnotations.containsKey(metaPointer)) {
       return registeredAnnotations.get(metaPointer);
     } else {
-      throw new RuntimeException("Unable to resolve annotation with metaPointer " + metaPointer);
+      throw new UnresolvedClassifierException(
+          metaPointer, "Unable to resolve annotation with metaPointer " + metaPointer);
     }
   }
 
@@ -66,10 +68,10 @@ public class ClassifierResolver {
   }
 
   private void registerConcept(Concept concept) {
-    registeredConcepts.put(MetaPointer.from(concept), concept);
+    registeredConcepts.put(concept.toMetaPointer(), concept);
   }
 
   private void registerAnnotation(Annotation annotation) {
-    registeredAnnotations.put(MetaPointer.from(annotation), annotation);
+    registeredAnnotations.put(annotation.toMetaPointer(), annotation);
   }
 }

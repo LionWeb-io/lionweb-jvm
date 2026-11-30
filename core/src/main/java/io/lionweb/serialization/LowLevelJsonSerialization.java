@@ -286,7 +286,7 @@ public class LowLevelJsonSerialization {
                 } catch (InvalidChunkException e) {
                   throw e;
                 } catch (Exception e) {
-                  throw new RuntimeException("Issue while deserializing " + element, e);
+                  throw new DeserializationException("Issue while deserializing " + element, e);
                 }
               });
     } else {
@@ -320,7 +320,7 @@ public class LowLevelJsonSerialization {
                   throw new DeserializationException(
                       "Issue while deserializing classifier instances", e);
                 } catch (Exception e) {
-                  throw new RuntimeException("Issue while deserializing " + element, e);
+                  throw new DeserializationException("Issue while deserializing " + element, e);
                 }
               });
     } else {
@@ -824,7 +824,7 @@ public class LowLevelJsonSerialization {
     Collection<String> extraKeys = new HashSet<>(jsonObject.keySet());
     extraKeys.removeAll(expectedKeys);
     if (!extraKeys.isEmpty()) {
-      throw new RuntimeException(
+      throw new DeserializationException(
           "Extra keys found: " + extraKeys + ". Expected keys: " + expectedKeys);
     }
   }
@@ -833,7 +833,7 @@ public class LowLevelJsonSerialization {
     if (jsonElement == null
         || !jsonElement.isJsonPrimitive()
         || !jsonElement.getAsJsonPrimitive().isString()) {
-      throw new RuntimeException(desc + " should be present and be a string value");
+      throw new DeserializationException(desc + " should be present and be a string value");
     }
   }
 

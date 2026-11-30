@@ -3,7 +3,6 @@ package io.lionweb.kotlin.serialization.chunk
 import io.lionweb.language.Concept
 import io.lionweb.language.Language
 import io.lionweb.serialization.data.LanguageVersion
-import io.lionweb.serialization.data.MetaPointer
 import io.lionweb.serialization.data.SerializationChunk
 import io.lionweb.serialization.data.SerializedClassifierInstance
 import io.lionweb.serialization.data.SerializedReferenceValue
@@ -28,7 +27,7 @@ fun SerializationChunk.combine(other: SerializationChunk): SerializationChunk {
 fun SerializedClassifierInstance.getReferenceValues(
     concept: Concept,
     referenceName: String,
-): List<SerializedReferenceValue.Entry> = this.getReferenceValues(MetaPointer.from(concept.getReferenceByName(referenceName)))
+): List<SerializedReferenceValue.Entry> = this.getReferenceValues(concept.getReferenceByName(referenceName)!!.toMetaPointer())
 
 fun SerializedClassifierInstance.getReferenceValuesIDs(
     concept: Concept,
@@ -41,7 +40,7 @@ fun SerializedClassifierInstance.getReferenceValuesIDs(
 fun SerializationChunk.getReferenceValues(
     concept: Concept,
     referenceName: String,
-): List<SerializedReferenceValue.Entry> = this.root.getReferenceValues(MetaPointer.from(concept.getReferenceByName(referenceName)))
+): List<SerializedReferenceValue.Entry> = this.root.getReferenceValues(concept.getReferenceByName(referenceName)!!.toMetaPointer())
 
 fun SerializationChunk.getReferenceValuesIDs(
     concept: Concept,
@@ -64,7 +63,7 @@ fun SerializationChunk.combineTree(
 }
 
 fun SerializationChunk.ensureLanguageIsPresent(language: Language) {
-    ensureLanguageIsPresent(LanguageVersion.fromLanguage(language))
+    ensureLanguageIsPresent(language.toLanguageVersion())
 }
 
 fun SerializationChunk.ensureLanguageIsPresent(languageVersion: LanguageVersion) {
