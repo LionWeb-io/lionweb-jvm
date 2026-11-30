@@ -25,10 +25,11 @@ public class SerializedJsonComparisonUtils {
     Objects.requireNonNull(actual, "actual cannot be null");
     Set<String> keys = Set.of("serializationFormatVersion", "nodes", "languages");
     if (!expected.keySet().equals(keys)) {
-      throw new RuntimeException("The expected object has irregular keys: " + expected.keySet());
+      throw new IllegalArgumentException(
+          "The expected object has irregular keys: " + expected.keySet());
     }
     if (!actual.keySet().equals(keys)) {
-      throw new RuntimeException("The actual object has irregular keys: " + actual.keySet());
+      throw new AssertionError("The actual object has irregular keys: " + actual.keySet());
     }
     assertEquals(
         "serializationFormatVersion",

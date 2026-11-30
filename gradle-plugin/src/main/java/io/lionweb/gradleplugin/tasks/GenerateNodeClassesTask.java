@@ -4,7 +4,6 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.gradleplugin.generators.NodeClassesJavaCodeGenerator;
 import io.lionweb.language.Language;
 import io.lionweb.serialization.JsonSerialization;
-import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.io.File;
@@ -71,21 +70,9 @@ public abstract class GenerateNodeClassesTask extends AbstractGenerationTask {
                 + projectChunks.size()
                 + ", Dependencies Chunks: "
                 + dependenciesChunks.size());
-    List<SerializationChunk> allChunks =
-        new ArrayList<>(projectChunks.size() + dependenciesChunks.size());
-    allChunks.addAll(dependenciesChunks);
-    allChunks.addAll(projectChunks);
     List<SerializationChunk> sortedChunks =
-        sortLanguageChunks(
-            lionWebVersion,
-            allChunks.stream()
-                .filter(
-                    c ->
-                        c.getSerializationFormatVersion().equals(lionWebVersion.getVersionString()))
-                .collect(Collectors.toList()));
-    JsonSerialization serialization =
-        SerializationProvider.getStandardJsonSerialization(lionWebVersion);
-    serialization.enableDynamicNodes(); // for dynamic annotations
+        sortedChunksForVersion(lionWebVersion, projectChunks, dependenciesChunks);
+    JsonSerialization serialization = createSerialization(lionWebVersion);
     Set<Language> languagesLoadedFromProjectChunks = new HashSet<>();
     Set<Language> languages =
         sortedChunks.stream()
@@ -117,21 +104,8 @@ public abstract class GenerateNodeClassesTask extends AbstractGenerationTask {
     getLogger()
         .info("LionWeb Version " + lionWebVersion + " - Languages loaded: " + languages.size());
     List<Language> languagesToGenerate = new ArrayList<>();
-    if (getLanguagesToGenerate().isPresent() && !getLanguagesToGenerate().get().isEmpty()) {
-      Set<String> specifiedLanguagesToGenerate = getLanguagesToGenerate().get();
-      getLogger()
-          .info(
-              "LionWeb Version "
-                  + lionWebVersion
-                  + " - Languages to generate specified as "
-                  + specifiedLanguagesToGenerate.size());
-      languages.stream()
-          .filter(
-              l ->
-                  specifiedLanguagesToGenerate.contains(l.getName())
-                      || specifiedLanguagesToGenerate.contains(l.getID())
-                      || specifiedLanguagesToGenerate.contains(l.getKey()))
-          .forEach(l -> languagesToGenerate.add(l));
+    if (hasSpecifiedLanguagesToGenerate()) {
+      languagesToGenerate.addAll(selectSpecifiedLanguages(lionWebVersion, languages));
       if (languagesToGenerate.isEmpty()) {
         getLogger()
             .warn(

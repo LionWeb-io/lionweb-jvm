@@ -65,14 +65,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
 
   @Override
   public @Nullable NamespaceProvider getContainer() {
-    if (this.getParent() == null) {
-      return null;
-    }
-    if (this.getParent() instanceof NamespaceProvider) {
-      return (NamespaceProvider) this.getParent();
-    } else {
-      throw new IllegalStateException("The parent is not a NamespaceProvider");
-    }
+    return NamespacedEntitySupport.containerOf(this);
   }
 
   @Override

@@ -12,8 +12,8 @@ kotlin ="2.4.21"
 kotest ="6.2.7"
 testcontainers ="1.21.4"
 junitPlatform = "1.13.4"
-emfCommonVersion = "2.46.0"
-emfEcoreVersion = "2.43.0"
+emfCommonVersion = "2.47.0"
+emfEcoreVersion = "2.44.0"
 emfEcoreXmiVersion = "2.41.0"
 emfjsonVersion = "2.3.0"
 annotationsVersion = "26.1.0"
@@ -21,6 +21,8 @@ jsr305Version = "3.0.2"
 jmhVersion = "1.37"
 gradlePublishPluginVersion = "2.2.1"
 archunitVersion = "1.5.1"
+cpdPluginVersion = "3.5"
+pmdVersion = "7.30.0"
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version = "9.6.0"}
@@ -32,6 +34,7 @@ build-config = { id = "com.github.gmazzo.buildconfig", version = "6.1.2" }
 release = { id = "net.researchgate.release", version = "3.2.0"}
 versioncheck = { id="io.github.ben-manes.versions", version = "0.67.0" }
 spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
+cpd = { id = "de.aaschmid.cpd", version.ref = "cpdPluginVersion" }
 gradle-publish = { id = "com.gradle.plugin-publish", version.ref = "gradlePublishPluginVersion" }
 
 [libraries]
