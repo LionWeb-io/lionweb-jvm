@@ -4,7 +4,6 @@ import com.google.gson.*;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.model.Node;
-import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.utils.IdUtils;
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -151,7 +150,7 @@ abstract class LionWebClientImplHelper {
               conf.getJsonSerialization().deserializeToNodes(responseData.get("chunk"));
           Set<String> idsReturned =
               allNodes.stream()
-                  .filter(n -> !(n instanceof ProxyNode))
+                  .filter(n -> !n.isProxy())
                   .map(n -> n.getID())
                   .collect(Collectors.toSet());
           // We want to return only the roots of the trees returned. From those, the other nodes can
@@ -159,7 +158,7 @@ abstract class LionWebClientImplHelper {
           return allNodes.stream()
               .filter(
                   n ->
-                      !(n instanceof ProxyNode)
+                      !n.isProxy()
                           && (n.getParent() == null
                               || !idsReturned.contains(n.getParent().getID())))
               .collect(Collectors.toList());

@@ -9,7 +9,6 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.model.Node;
-import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.data.*;
 import io.lionweb.utils.NetworkUtils;
 import java.io.*;
@@ -116,16 +115,14 @@ public class JsonSerialization extends AbstractSerialization {
   }
 
   public JsonElement serializeTreeToJsonElement(ClassifierInstance<?> classifierInstance) {
-    if (classifierInstance instanceof ProxyNode) {
+    if (classifierInstance.isProxy()) {
       throw new IllegalArgumentException("Proxy nodes cannot be serialized");
     }
     List<ClassifierInstance<?>> classifierInstances = new ArrayList<>();
     ClassifierInstance.collectSelfAndDescendants(classifierInstance, true, classifierInstances);
 
     return serializeNodesToJsonElement(
-        classifierInstances.stream()
-            .filter(n -> !(n instanceof ProxyNode))
-            .collect(Collectors.toList()));
+        classifierInstances.stream().filter(n -> !n.isProxy()).collect(Collectors.toList()));
   }
 
   public JsonElement serializeTreesToJsonElement(ClassifierInstance<?>... roots) {
@@ -149,11 +146,11 @@ public class JsonSerialization extends AbstractSerialization {
           });
     }
     return serializeNodesToJsonElement(
-        allNodes.stream().filter(n -> !(n instanceof ProxyNode)).collect(Collectors.toList()));
+        allNodes.stream().filter(n -> !n.isProxy()).collect(Collectors.toList()));
   }
 
   public JsonElement serializeNodesToJsonElement(List<ClassifierInstance<?>> classifierInstances) {
-    if (classifierInstances.stream().anyMatch(n -> n instanceof ProxyNode)) {
+    if (classifierInstances.stream().anyMatch(n -> n.isProxy())) {
       throw new IllegalArgumentException("Proxy nodes cannot be serialized");
     }
     SerializationChunk serializationChunk = serializeNodesToSerializationChunk(classifierInstances);

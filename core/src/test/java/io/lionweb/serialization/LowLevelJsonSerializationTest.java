@@ -46,8 +46,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     assertEquals(
         "LionCore_M3",
         lioncore.getPropertyValue(
-            MetaPointer.from(
-                LionCoreBuiltins.getINamed(LionWebVersion.v2023_1).getPropertyByName("name"))));
+            LionCoreBuiltins.getINamed(LionWebVersion.v2023_1)
+                .getPropertyByName("name")
+                .toMetaPointer()));
     assertEquals(16, lioncore.getChildren().size());
     assertNull(lioncore.getParentNodeID());
   }
@@ -73,13 +74,15 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     assertEquals(
         Arrays.asList(new SerializedReferenceValue.Entry("library-Writer", "Writer")),
         guidedBookWriter.getReferenceValues(
-            MetaPointer.from(
-                LionCore.getConcept(LionWebVersion.v2023_1).getReferenceByName("extends"))));
+            LionCore.getConcept(LionWebVersion.v2023_1)
+                .getReferenceByName("extends")
+                .toMetaPointer()));
     assertEquals(
         Arrays.asList("library-GuideBookWriter-countries"),
         guidedBookWriter.getContainmentValues(
-            MetaPointer.from(
-                LionCore.getConcept(LionWebVersion.v2023_1).getContainmentByName("features"))));
+            LionCore.getConcept(LionWebVersion.v2023_1)
+                .getContainmentByName("features")
+                .toMetaPointer()));
   }
 
   @Test

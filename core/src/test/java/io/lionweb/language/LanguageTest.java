@@ -6,6 +6,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.language.assigners.CommonIDAssigners;
 import io.lionweb.language.assigners.CommonKeyAssigners;
 import io.lionweb.lioncore.LionCore;
+import io.lionweb.validation.LanguageValidator;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -352,7 +353,7 @@ public class LanguageTest {
     // The built-in LionCore language is expected to be valid
     Language lionCoreLanguage = LionCore.getInstance(LionWebVersion.currentVersion);
 
-    assertTrue(lionCoreLanguage.isValid());
+    assertTrue(new LanguageValidator().isValid(lionCoreLanguage));
   }
 
   // ========== getDataTypeByName() Tests ==========

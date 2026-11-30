@@ -3,7 +3,11 @@ package io.lionweb.language;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.language.assigners.CommonIDAssigners;
+import io.lionweb.language.assigners.CommonKeyAssigners;
 import io.lionweb.lioncore.LionCore;
+import io.lionweb.model.impl.DynamicNode;
+import io.lionweb.serialization.data.MetaPointer;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -537,5 +541,40 @@ public class ClassifierTest {
 
     // Verify no property was added
     assertEquals(0, testConcept.getFeatures().size());
+  }
+
+  private static Language languageWithProperty(Property prop) {
+    Language language = new Language("MyTestLanguage");
+    language.setKey("test-language-key");
+    language.setVersion("1.0");
+    Concept concept = new Concept(language, "TestConcept", "my-id1");
+    prop.setKey("test-prop-key");
+    concept.addFeature(prop);
+    CommonKeyAssigners.qualifiedKeyAssigner.assignKeys(language);
+    CommonIDAssigners.qualifiedIDAssigner.assignIDs(language);
+    return language;
+  }
+
+  @Test
+  public void getPropertyByMetaPointerAndSetValue() {
+    Property prop = Property.createRequired("testProp", LionCoreBuiltins.getString());
+    Concept concept = (Concept) languageWithProperty(prop).getElements().get(0);
+    DynamicNode node = new DynamicNode("node1", concept);
+    MetaPointer metaPointer = MetaPointer.get("test-language-key", "1.0", "test-prop-key");
+
+    Property resolved = concept.getPropertyByMetaPointer(metaPointer);
+    assertSame(prop, resolved);
+    node.setPropertyValue(resolved, "initial");
+    node.setPropertyValue(resolved, "new value");
+    assertEquals("new value", node.getPropertyValue(prop));
+  }
+
+  @Test
+  public void getPropertyByMetaPointerNonExistent() {
+    Property prop = Property.createRequired("testProp", LionCoreBuiltins.getString());
+    Concept concept = (Concept) languageWithProperty(prop).getElements().get(0);
+    assertNull(
+        concept.getPropertyByMetaPointer(
+            MetaPointer.get("test-language-key", "1.0", "non-existent-prop-key")));
   }
 }

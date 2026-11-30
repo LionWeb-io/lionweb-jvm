@@ -1,4 +1,4 @@
-package io.lionweb.utils;
+package io.lionweb.lioncore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.Language;
 import io.lionweb.language.LionCoreBuiltins;
-import io.lionweb.lioncore.LionCore;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
