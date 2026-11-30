@@ -171,10 +171,21 @@ class RepositoryData {
     ClassifierKey key = classifierKeyOf(node);
     List<String> ids = classifierIndex.get(key);
     if (ids != null) {
-      ids.remove(node.getID());
+      removeLast(ids, node.getID());
       if (ids.isEmpty()) {
         classifierIndex.remove(key);
       }
+    }
+  }
+
+  /**
+   * Removes an id from a list of the classifier index, looking for it from the end: an id is listed
+   * once, and nodes which are deleted are more often recent ones.
+   */
+  private static void removeLast(List<String> ids, String id) {
+    int index = ids.lastIndexOf(id);
+    if (index >= 0) {
+      ids.remove(index);
     }
   }
 
@@ -419,15 +430,9 @@ class RepositoryData {
    * BulkCommandException} is thrown, and nothing is changed.
    */
   void deletePartitionsTransactional(List<String> ids) {
-    Set<String> partitions = partitionIDs;
-    Set<String> toDelete = new LinkedHashSet<>();
-    Deque<String> pending = new ArrayDeque<>();
-    for (String id : new LinkedHashSet<>(ids)) {
+    for (String id : ids) {
       SerializedClassifierInstance node = nodesByID.get(id);
-      if (node == null) {
-        continue;
-      }
-      if (!partitions.contains(id)) {
+      if (node != null && !partitionIDs.contains(id)) {
         throw BulkCommandException.of(
             BulkMessageKind.NODE_IS_NOT_PARTITION,
             "Node " + id + " is not a partition",
@@ -436,25 +441,48 @@ class RepositoryData {
             "parentNodeId",
             String.valueOf(node.getParentNodeID()));
       }
-      pending.add(id);
     }
-    while (!pending.isEmpty()) {
-      String id = pending.poll();
-      SerializedClassifierInstance node = nodesByID.get(id);
-      if (node == null || !toDelete.add(id)) {
-        continue;
+    // The request is valid: from here on nothing can fail
+    List<SerializedClassifierInstance> deleted = new ArrayList<>();
+    for (String id : ids) {
+      // An id listed twice is not a partition any more the second time
+      if (nodesByID.containsKey(id) && partitionIDs.remove(id)) {
+        deleteTree(id, deleted);
       }
-      pending.addAll(node.getChildren());
-      pending.addAll(node.getAnnotations());
     }
-    partitionIDs.removeAll(toDelete);
-    toDelete.forEach(this::removeFromIndexAndNodes);
+    indexRemoveAll(deleted);
   }
 
-  private void removeFromIndexAndNodes(String id) {
-    SerializedClassifierInstance node = nodesByID.remove(id);
-    if (node != null) {
-      indexRemove(node);
+  /**
+   * Removes a node and all it contains from {@link #nodesByID}, adding the nodes to {@code
+   * deleted}. Nodes which are not stored are skipped.
+   */
+  private void deleteTree(String rootId, List<SerializedClassifierInstance> deleted) {
+    int next = deleted.size();
+    SerializedClassifierInstance root = nodesByID.remove(rootId);
+    if (root != null) {
+      deleted.add(root);
+    }
+    // The part of the list from next on is the queue of the nodes whose contents are to be deleted
+    while (next < deleted.size()) {
+      SerializedClassifierInstance node = deleted.get(next++);
+      List<SerializedContainmentValue> containments = node.getContainments();
+      for (int c = 0, n = containments.size(); c < n; c++) {
+        List<String> children = containments.get(c).getChildrenIds();
+        for (int i = 0, m = children.size(); i < m; i++) {
+          SerializedClassifierInstance child = nodesByID.remove(children.get(i));
+          if (child != null) {
+            deleted.add(child);
+          }
+        }
+      }
+      List<String> annotations = node.getAnnotations();
+      for (int i = 0, m = annotations.size(); i < m; i++) {
+        SerializedClassifierInstance annotation = nodesByID.remove(annotations.get(i));
+        if (annotation != null) {
+          deleted.add(annotation);
+        }
+      }
     }
   }
 
@@ -483,7 +511,9 @@ class RepositoryData {
         continue;
       }
       if (removedIds.size() < 4) {
-        ids.removeAll(removedIds);
+        for (int i = 0, n = removedIds.size(); i < n; i++) {
+          removeLast(ids, removedIds.get(i));
+        }
       } else {
         ids.removeAll(new HashSet<>(removedIds));
       }
