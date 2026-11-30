@@ -8,9 +8,9 @@ import com.google.gson.JsonObject;
 import io.lionweb.language.Concept;
 import io.lionweb.language.Property;
 import io.lionweb.model.ClassifierInstance;
+import io.lionweb.model.ModelComparator;
 import io.lionweb.model.Node;
 import io.lionweb.model.impl.DynamicNode;
-import io.lionweb.utils.ModelComparator;
 import java.util.List;
 import java.util.stream.Collectors;
 

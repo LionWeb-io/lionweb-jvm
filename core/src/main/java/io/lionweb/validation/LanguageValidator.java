@@ -1,10 +1,13 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
+import io.lionweb.lioncore.ImplicitDependencies;
 import io.lionweb.model.Node;
 import io.lionweb.model.impl.M3Node;
+import io.lionweb.utils.IdUtils;
+import io.lionweb.utils.Naming;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;

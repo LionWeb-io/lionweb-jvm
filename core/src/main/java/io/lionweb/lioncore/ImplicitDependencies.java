@@ -1,9 +1,8 @@
-package io.lionweb.utils;
+package io.lionweb.lioncore;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.Language;
 import io.lionweb.language.LionCoreBuiltins;
-import io.lionweb.lioncore.LionCore;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;

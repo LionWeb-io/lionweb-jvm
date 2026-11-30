@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.lionweb.language.Concept;
 import io.lionweb.language.Containment;
 import io.lionweb.language.Property;
-import io.lionweb.utils.LanguageValidator;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.LanguageValidator;
+import io.lionweb.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
 
 public class LionCoreTest {

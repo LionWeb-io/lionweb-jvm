@@ -1,4 +1,4 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;

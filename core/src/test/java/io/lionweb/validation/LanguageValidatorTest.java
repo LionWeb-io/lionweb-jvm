@@ -1,4 +1,4 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -262,7 +262,7 @@ public class LanguageValidatorTest {
     Interface top = new Interface(l, "Top", "top_id", "top_key");
     top.addExtendedInterface(branchA);
     top.addExtendedInterface(branchB);
-    assertEquals(new HashSet<>(Arrays.asList()), l.validate().getIssues());
+    assertEquals(new HashSet<>(Arrays.asList()), new LanguageValidator().validate(l).getIssues());
   }
 
   // This is not fine
@@ -286,7 +286,7 @@ public class LanguageValidatorTest {
                     IssueSeverity.Error,
                     "Cyclic hierarchy found: the interface extends itself",
                     branchB))),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -306,7 +306,7 @@ public class LanguageValidatorTest {
                     IssueSeverity.Error,
                     "When a sub annotation specify a value for annotates it must be the same value the super annotation specifies",
                     b))),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -318,7 +318,7 @@ public class LanguageValidatorTest {
     Annotation b = new Annotation(l, "B", "branchB_id", "branchB_key");
     b.setAnnotates(c);
     b.setExtendedAnnotation(a);
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -326,7 +326,7 @@ public class LanguageValidatorTest {
     Language l = new Language("MyLanguage", "my_language_id", "my_language_key").setVersion("1");
     l.addDependency(LionCoreBuiltins.getInstance());
     StructuredDataType sdt = new StructuredDataType(l, "SDT", "sdt_id", "sdt_key");
-    Set<Issue> issuesA = l.validate().getIssues();
+    Set<Issue> issuesA = new LanguageValidator().validate(l).getIssues();
     assertEquals(1, issuesA.size());
     Issue issueA0 = issuesA.iterator().next();
     assertEquals(
@@ -336,7 +336,7 @@ public class LanguageValidatorTest {
             sdt),
         issueA0);
     sdt.addField(new Field("MyField", LionCoreBuiltins.getString(), "f_id", "f_key"));
-    Set<Issue> issuesB = l.validate().getIssues();
+    Set<Issue> issuesB = new LanguageValidator().validate(l).getIssues();
     assertEquals(Collections.emptySet(), issuesB);
   }
 
@@ -346,10 +346,10 @@ public class LanguageValidatorTest {
     l.addDependency(LionCoreBuiltins.getInstance());
     StructuredDataType sdt = new StructuredDataType(l, "SDT", "sdt_id", "sdt_key");
     sdt.addField(new Field("MyStringField", LionCoreBuiltins.getString(), "fs_id", "fs_key"));
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
 
     sdt.addField(new Field("MyCircularField", sdt, "fc_id", "fc_key"));
-    Set<Issue> issuesB = l.validate().getIssues();
+    Set<Issue> issuesB = new LanguageValidator().validate(l).getIssues();
     assertEquals(1, issuesB.size());
     Issue issueB0 = issuesB.iterator().next();
     assertEquals(
@@ -366,10 +366,10 @@ public class LanguageValidatorTest {
     StructuredDataType sdtB = new StructuredDataType(l, "SDTB", "sdtb_id", "sdtb_key");
     sdtA.addField(new Field("MySDTField", sdtB, "fsdt1_id", "fsdt1_key"));
     sdtB.addField(new Field("MyStringField", LionCoreBuiltins.getString(), "fs_id", "fs_key"));
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
 
     sdtB.addField(new Field("MyCircularField", sdtA, "fc_id", "fc_key"));
-    Set<Issue> issuesB = l.validate().getIssues();
+    Set<Issue> issuesB = new LanguageValidator().validate(l).getIssues();
     assertEquals(2, issuesB.size());
     assert (issuesB.contains(
         new Issue(
@@ -469,7 +469,7 @@ public class LanguageValidatorTest {
     assertFalse(LanguageValidator.isCircular(sdtB));
     assertFalse(LanguageValidator.isCircular(sdtC));
     assertFalse(LanguageValidator.isCircular(sdtD));
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
 
     sdtD.addField(new Field("a", sdtA, "fda_id", "fda_key"));
     assertTrue(LanguageValidator.isCircular(sdtA));
@@ -491,7 +491,7 @@ public class LanguageValidatorTest {
     assertFalse(LanguageValidator.isCircular(sdtP));
     assertFalse(LanguageValidator.isCircular(sdtQ));
     assertFalse(LanguageValidator.isCircular(sdtR));
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
 
     sdtR.addField(new Field("q", sdtQ, "frq_id", "frq_key"));
     assertTrue(LanguageValidator.isCircular(sdtQ));
@@ -569,12 +569,12 @@ public class LanguageValidatorTest {
     Language l = new Language("MyLanguage", "my_language_id", "my_language_key");
     assertEquals(
         Collections.singleton(new Issue(IssueSeverity.Error, "Version not set", l)),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
 
     l.setVersion("");
     assertEquals(
         Collections.singleton(new Issue(IssueSeverity.Error, "Version not set", l)),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -591,7 +591,7 @@ public class LanguageValidatorTest {
             Arrays.asList(
                 new Issue(IssueSeverity.Error, "Duplicate name f", f1),
                 new Issue(IssueSeverity.Error, "Duplicate name f", f2))),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -609,7 +609,7 @@ public class LanguageValidatorTest {
                 IssueSeverity.Error,
                 "A containment cannot hold elements of type annotation",
                 containment)),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -626,7 +626,7 @@ public class LanguageValidatorTest {
                 new Issue(IssueSeverity.Error, "Invalid name '1abc'", c2),
                 new Issue(IssueSeverity.Error, "Invalid name 'a$b'", c3),
                 new Issue(IssueSeverity.Error, "Invalid name ''", c4))),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -636,7 +636,7 @@ public class LanguageValidatorTest {
     new Concept(l, "_x", "c1-id", "c1-key");
     new Concept(l, "Città", "c2-id", "c2-key");
     new Concept(l, "class", "c3-id", "c3-key");
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -645,7 +645,7 @@ public class LanguageValidatorTest {
     Concept c = new Concept(l, "C", "c-id", "my.concept.key");
     assertEquals(
         Collections.singleton(new Issue(IssueSeverity.Error, "Invalid key 'my.concept.key'", c)),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -658,7 +658,7 @@ public class LanguageValidatorTest {
     l3.addDependency(l2);
     Concept c3 = new Concept(l3, "C3", "c3-id", "c3-key");
     c3.setExtendedConcept(c1);
-    assertEquals(Collections.emptySet(), l3.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l3).getIssues());
   }
 
   @Test
@@ -674,7 +674,7 @@ public class LanguageValidatorTest {
                 IssueSeverity.Error,
                 "Language l1-key version 1 is not listed among dependencies",
                 l2)),
-        l2.validate().getIssues());
+        new LanguageValidator().validate(l2).getIssues());
   }
 
   @Test
@@ -691,7 +691,7 @@ public class LanguageValidatorTest {
     assertEquals(
         Collections.singleton(
             new Issue(IssueSeverity.Error, "Feature name f clashes with an inherited feature", bf)),
-        l.validate().getIssues());
+        new LanguageValidator().validate(l).getIssues());
   }
 
   @Test
@@ -709,6 +709,6 @@ public class LanguageValidatorTest {
     c.addImplementedInterface(i2);
     c.addFeature(
         Property.createRequired("g", LionCoreBuiltins.getString(), "g-id").setKey("g-key"));
-    assertEquals(Collections.emptySet(), l.validate().getIssues());
+    assertEquals(Collections.emptySet(), new LanguageValidator().validate(l).getIssues());
   }
 }

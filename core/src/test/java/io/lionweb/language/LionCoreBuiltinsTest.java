@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.lionweb.LionWebVersion;
-import io.lionweb.utils.LanguageValidator;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.LanguageValidator;
+import io.lionweb.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
 
 public class LionCoreBuiltinsTest {
