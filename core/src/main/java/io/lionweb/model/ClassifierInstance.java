@@ -74,7 +74,7 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
       }
     }
     for (Node child : ClassifierInstanceUtils.getChildren(self)) {
-      if (!(child.isProxy())) {
+      if (!child.isProxy()) {
         collectSelfAndDescendants((T) child, includeAnnotations, result);
       }
     }
@@ -99,7 +99,7 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
       }
     }
     for (Node child : ClassifierInstanceUtils.getChildren(self)) {
-      if (!(child.isProxy())) {
+      if (!child.isProxy()) {
         res += countSelfAndDescendants(child, includeAnnotations);
       }
     }
