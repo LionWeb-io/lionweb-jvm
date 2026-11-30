@@ -9,6 +9,7 @@ Generic `RuntimeException`s are replaced by more specific exceptions. Unless not
 * `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
 * `SerializedJsonComparisonUtils.assertEquivalentLionWebJson`: when the `actual` object does not have exactly the keys `serializationFormatVersion`, `nodes` and `languages`, an `AssertionError` is thrown, like for every other mismatch reported by this class; when the `expected` object does not, an `IllegalArgumentException`. Note that `AssertionError` is not a `RuntimeException`
 * `LanguageValidator.ensureIsValid`: an invalid language is reported with the new `InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
+* `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
 
 Other changes:
 
