@@ -15,7 +15,7 @@ fun SerializedClassifierInstance.getProperty(
     val property =
         classifier.getPropertyByName(propertyName)
             ?: throw IllegalArgumentException("Cannot find property $propertyName on $classifier")
-    val metapointer = MetaPointer.from(property)
+    val metapointer = property.toMetaPointer()
     return getProperty(metapointer)
 }
 
@@ -31,7 +31,7 @@ fun SerializedClassifierInstance.addChild(
     child: SerializedClassifierInstance,
 ) {
     val containment = classifier.getContainmentByName(containmentName)
-    val metapointer = MetaPointer.from(containment)
+    val metapointer = containment!!.toMetaPointer()
     addChild(metapointer, child)
 }
 
@@ -50,7 +50,7 @@ fun SerializedClassifierInstance.addReference(
     target: String?,
 ) {
     val reference = classifier.getReferenceByName(referenceName)
-    val metapointer = MetaPointer.from(reference)
+    val metapointer = reference!!.toMetaPointer()
     addReferenceValue(metapointer, SerializedReferenceValue.Entry(target, resolveInfo))
 }
 

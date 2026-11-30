@@ -46,7 +46,7 @@ public abstract class AbstractSerialization {
                   + classifier
                   + ". Properties: "
                   + classifier.allProperties().stream()
-                      .map(MetaPointer::from)
+                      .map(Property::toMetaPointer)
                       .collect(Collectors.toList()));
         }
 
@@ -276,8 +276,7 @@ public abstract class AbstractSerialization {
     Objects.requireNonNull(classifierInstance, "Node should not be null");
     SerializedClassifierInstance serializedClassifierInstance = new SerializedClassifierInstance();
     serializedClassifierInstance.setID(classifierInstance.getID());
-    serializedClassifierInstance.setClassifier(
-        MetaPointer.from(classifierInstance.getClassifier()));
+    serializedClassifierInstance.setClassifier(classifierInstance.getClassifier().toMetaPointer());
     if (classifierInstance.getParent() != null) {
       serializedClassifierInstance.setParentNodeID(classifierInstance.getParent().getID());
     }
@@ -299,7 +298,7 @@ public abstract class AbstractSerialization {
     serializedClassifierInstance.setID(annotationInstance.getID());
     serializedClassifierInstance.setParentNodeID(annotationInstance.getParent().getID());
     serializedClassifierInstance.setClassifier(
-        MetaPointer.from(annotationInstance.getAnnotationDefinition()));
+        annotationInstance.getAnnotationDefinition().toMetaPointer());
     serializeProperties(annotationInstance, serializedClassifierInstance, serializationStatus);
     serializeContainments(annotationInstance, serializedClassifierInstance, serializationStatus);
     serializeReferences(
@@ -352,7 +351,7 @@ public abstract class AbstractSerialization {
                       .collect(Collectors.toList());
               if (serializeEmptyFeatures || !entries.isEmpty()) {
                 MetaPointer metaPointer =
-                    MetaPointer.from(
+                    MetaPointers.of(
                         reference, ((LanguageEntity<?>) reference.getContainer()).getLanguage());
                 SerializedReferenceValue referenceValue =
                     new SerializedReferenceValue(metaPointer, entries);
@@ -377,7 +376,7 @@ public abstract class AbstractSerialization {
               // We can avoid serializing empty values
               if (serializeEmptyFeatures || !value.isEmpty()) {
                 MetaPointer metaPointer =
-                    MetaPointer.from(
+                    MetaPointers.of(
                         containment,
                         ((LanguageEntity<?>) containment.getContainer()).getLanguage());
                 SerializedContainmentValue containmentValue =
@@ -399,7 +398,7 @@ public abstract class AbstractSerialization {
               if (serializeEmptyFeatures || propertyValue != null) {
                 SerializedPropertyValue serializedValue =
                     SerializedPropertyValue.get(
-                        MetaPointer.from(
+                        MetaPointers.of(
                             property, ((LanguageEntity<?>) property.getContainer()).getLanguage()),
                         serializePropertyValue(property.getType(), propertyValue));
                 serializedClassifierInstance.unsafeAppendPropertyValue(serializedValue);

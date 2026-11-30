@@ -1,9 +1,5 @@
 package io.lionweb.serialization.data;
 
-import io.lionweb.language.Feature;
-import io.lionweb.language.IKeyed;
-import io.lionweb.language.Language;
-import io.lionweb.language.LanguageEntity;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -64,25 +60,6 @@ public final class MetaPointer {
     this.key = key;
     this.version = version;
     this.language = language;
-  }
-
-  public static MetaPointer from(Feature<?> feature) {
-    return from(feature, feature.getDeclaringLanguage());
-  }
-
-  public static MetaPointer from(LanguageEntity<?> languageEntity) {
-    return MetaPointer.get(
-        languageEntity.getLanguage().getKey(),
-        languageEntity.getLanguage().getVersion(),
-        languageEntity.getKey());
-  }
-
-  public static MetaPointer from(IKeyed<?> elementWithKey, Language language) {
-
-    return MetaPointer.get(
-        language == null ? null : language.getKey(),
-        language == null ? null : language.getVersion(),
-        elementWithKey.getKey());
   }
 
   public String getLanguage() {
