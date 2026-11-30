@@ -51,6 +51,30 @@ public class LanguageValidatorTest {
   }
 
   @Test
+  public void ensureIsValidThrowsInvalidLanguageException() {
+    Language language =
+        new Language("MyLanguage").setID("myM3ID").setKey("myM3key").setVersion("1");
+    Annotation annotation =
+        new Annotation(language, "MyAnnotation", "annotation-id").setKey("annotation-key");
+    language.addElement(annotation);
+
+    InvalidLanguageException e =
+        assertThrows(
+            InvalidLanguageException.class, () -> LanguageValidator.ensureIsValid(language));
+    assertSame(language, e.getLanguage());
+    assertFalse(e.getValidationResult().isSuccessful());
+    assertEquals(1, e.getValidationResult().getIssues().size());
+    assertTrue(e.getMessage().startsWith("Invalid language: "));
+  }
+
+  @Test
+  public void ensureIsValidAcceptsAValidLanguage() {
+    Language language =
+        new Language("MyLanguage").setID("myM3ID").setKey("myM3key").setVersion("1");
+    assertDoesNotThrow(() -> LanguageValidator.ensureIsValid(language));
+  }
+
+  @Test
   public void anAnnotationCanBeValid() {
     Language language =
         new Language("MyLanguage").setID("myM3ID").setKey("myM3key").setVersion("1");
