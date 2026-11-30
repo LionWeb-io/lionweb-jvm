@@ -2,7 +2,6 @@ package io.lionweb.model;
 
 import io.lionweb.language.Annotation;
 import io.lionweb.language.Classifier;
-import io.lionweb.model.impl.ProxyNode;
 import java.util.Collection;
 import java.util.List;
 import javax.annotation.Nonnull;
@@ -51,6 +50,16 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
 
   T getClassifier();
 
+  /**
+   * Returns true if this instance is a proxy, i.e., a placeholder for a node that has not been
+   * loaded. Proxies know little more than their ID and most operations on them are not supported.
+   * There may be several kinds of proxy nodes, so code must use this method instead of checking for
+   * a specific class.
+   */
+  default boolean isProxy() {
+    return false;
+  }
+
   /** The immediate parent of the Node. This should be null only for root nodes. */
   @Nullable
   ClassifierInstance<?> getParent();
@@ -65,7 +74,7 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
       }
     }
     for (Node child : ClassifierInstanceUtils.getChildren(self)) {
-      if (!(child instanceof ProxyNode)) {
+      if (!(child.isProxy())) {
         collectSelfAndDescendants((T) child, includeAnnotations, result);
       }
     }
@@ -90,7 +99,7 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
       }
     }
     for (Node child : ClassifierInstanceUtils.getChildren(self)) {
-      if (!(child instanceof ProxyNode)) {
+      if (!(child.isProxy())) {
         res += countSelfAndDescendants(child, includeAnnotations);
       }
     }
