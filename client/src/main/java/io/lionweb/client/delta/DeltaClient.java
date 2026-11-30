@@ -53,6 +53,7 @@ import io.lionweb.model.*;
 import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.DataTypesValuesSerialization;
+import io.lionweb.serialization.MetaPointerUtils;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.UnavailableNodePolicy;
 import io.lionweb.serialization.data.MetaPointer;

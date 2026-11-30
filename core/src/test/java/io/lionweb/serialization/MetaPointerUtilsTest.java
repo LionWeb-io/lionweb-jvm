@@ -1,4 +1,4 @@
-package io.lionweb.client.delta;
+package io.lionweb.serialization;
 
 import static org.junit.jupiter.api.Assertions.*;
 

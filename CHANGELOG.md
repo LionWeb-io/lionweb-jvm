@@ -18,7 +18,7 @@ Breaking changes:
 * `io.lionweb.utils.ModelComparator` is moved to `io.lionweb.model.ModelComparator`: it compares models rather than validating them
 * `io.lionweb.utils.ImplicitDependencies` is moved to `io.lionweb.lioncore.ImplicitDependencies`
 * `Language.isValid()` and `Language.validate()` are removed: use `new LanguageValidator().isValid(language)` and `new LanguageValidator().validate(language)`
-* Remove `ClassifierInstanceUtils.setPropertyValueByMetaPointer`, so that the package `io.lionweb.model` no longer depends on `io.lionweb.serialization.data` (issue #539). Resolve the property with `classifier.getPropertyByMetaPointer(metaPointer)` and then call `instance.setPropertyValue(property, value)`
+* `ClassifierInstanceUtils.setPropertyValueByMetaPointer` is moved to `io.lionweb.serialization.MetaPointerUtils.setPropertyValueByMetaPointer`, so that the package `io.lionweb.model` no longer depends on `io.lionweb.serialization.data` (issue #539)
 
 Other changes:
 

@@ -1,21 +1,21 @@
-package io.lionweb.client.delta;
+package io.lionweb.serialization;
 
 import io.lionweb.language.Classifier;
 import io.lionweb.language.Property;
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.serialization.data.MetaPointer;
 import java.util.Objects;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
- * Operations on nodes based on {@link MetaPointer}s, as received in delta messages.
+ * Operations on nodes based on {@link MetaPointer}s, for example when applying changes expressed
+ * with the serialization format (as in delta messages).
  *
- * <p>This is a package-private implementation detail of the delta client. It used to be part of
- * {@code ClassifierInstanceUtils} in core, but it was removed from there so that the model does not
+ * <p>These operations live here, and not in {@code io.lionweb.model}, so that the model does not
  * depend on the serialization data classes.
  */
-final class MetaPointerUtils {
+public final class MetaPointerUtils {
 
   private MetaPointerUtils() {}
 
@@ -28,9 +28,9 @@ final class MetaPointerUtils {
    * @throws IllegalArgumentException if the classifier has no property with the given {@link
    *     MetaPointer}.
    */
-  static void setPropertyValueByMetaPointer(
-      @NotNull ClassifierInstance<?> instance,
-      @NotNull MetaPointer propertyMetaPointer,
+  public static void setPropertyValueByMetaPointer(
+      @Nonnull ClassifierInstance<?> instance,
+      @Nonnull MetaPointer propertyMetaPointer,
       @Nullable Object value) {
     Objects.requireNonNull(instance, "instance should not be null");
     Objects.requireNonNull(propertyMetaPointer, "propertyMetaPointer should not be null");
