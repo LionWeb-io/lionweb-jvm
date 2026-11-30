@@ -2,6 +2,7 @@ package io.lionweb.language;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.model.impl.M3Node;
+import io.lionweb.serialization.data.MetaPointer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import org.jspecify.annotations.NonNull;
@@ -65,14 +66,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
 
   @Override
   public @Nullable NamespaceProvider getContainer() {
-    if (this.getParent() == null) {
-      return null;
-    }
-    if (this.getParent() instanceof NamespaceProvider) {
-      return (NamespaceProvider) this.getParent();
-    } else {
-      throw new IllegalStateException("The parent is not a NamespaceProvider");
-    }
+    return NamespacedEntitySupport.containerOf(this);
   }
 
   @Override
@@ -89,5 +83,14 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
   @Override
   public String toString() {
     return super.toString() + "{" + "qualifiedName=" + DebugUtils.qualifiedName(this) + "}";
+  }
+
+  /**
+   * The {@link MetaPointer} identifying this language entity.
+   *
+   * @throws NullPointerException if this entity does not belong to a language
+   */
+  public MetaPointer toMetaPointer() {
+    return MetaPointer.get(getLanguage().getKey(), getLanguage().getVersion(), getKey());
   }
 }

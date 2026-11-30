@@ -337,21 +337,7 @@ public class SerializedClassifierInstance {
    */
   public void addReferenceValue(
       @Nonnull MetaPointer metaPointer, @Nonnull SerializedReferenceValue.Entry referenceValue) {
-    Objects.requireNonNull(metaPointer, "metaPointer should not be null");
-    Objects.requireNonNull(referenceValue, "referenceValue should not be null");
-    initReferences();
-    Optional<SerializedReferenceValue> entry =
-        this.references.stream().filter(c -> c.getMetaPointer().equals(metaPointer)).findFirst();
-    if (entry.isPresent()) {
-      List<SerializedReferenceValue.Entry> currValue = entry.get().getValue();
-      List<SerializedReferenceValue.Entry> newValue = new ArrayList<>(currValue.size() + 1);
-      newValue.addAll(currValue);
-      newValue.add(referenceValue);
-      entry.get().setValue(newValue);
-    } else {
-      unsafeAppendReferenceValue(
-          new SerializedReferenceValue(metaPointer, Arrays.asList(referenceValue)));
-    }
+    insertReferenceValue(metaPointer, APPEND_INDEX, referenceValue);
   }
 
   /**
@@ -377,6 +363,16 @@ public class SerializedClassifierInstance {
     if (index < 0) {
       throw new IllegalArgumentException("Index must be greater than or equal to zero");
     }
+    insertReferenceValue(metaPointer, index, referenceValue);
+  }
+
+  private static final int APPEND_INDEX = -1;
+
+  /** Inserts at the given index, or appends when the index is {@link #APPEND_INDEX}. */
+  private void insertReferenceValue(
+      @Nonnull MetaPointer metaPointer,
+      int index,
+      @Nonnull SerializedReferenceValue.Entry referenceValue) {
     Objects.requireNonNull(metaPointer, "metaPointer should not be null");
     Objects.requireNonNull(referenceValue, "referenceValue should not be null");
     initReferences();
@@ -386,11 +382,15 @@ public class SerializedClassifierInstance {
       List<SerializedReferenceValue.Entry> currValue = entry.get().getValue();
       List<SerializedReferenceValue.Entry> newValue = new ArrayList<>(currValue.size() + 1);
       newValue.addAll(currValue);
-      if (index > newValue.size()) {
-        throw new IllegalStateException(
-            "Index 0.." + newValue.size() + " expected, but got " + index);
+      if (index == APPEND_INDEX) {
+        newValue.add(referenceValue);
+      } else {
+        if (index > newValue.size()) {
+          throw new IllegalStateException(
+              "Index 0.." + newValue.size() + " expected, but got " + index);
+        }
+        newValue.add(index, referenceValue);
       }
-      newValue.add(index, referenceValue);
       entry.get().setValue(newValue);
     } else {
       if (index > 0) {

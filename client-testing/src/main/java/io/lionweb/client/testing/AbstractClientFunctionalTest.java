@@ -1,8 +1,8 @@
 package io.lionweb.client.testing;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.model.ModelComparator;
 import io.lionweb.model.Node;
-import io.lionweb.utils.ModelComparator;
 import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNull;

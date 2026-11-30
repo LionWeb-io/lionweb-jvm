@@ -2,7 +2,6 @@ package io.lionweb.model.impl;
 
 import static io.lionweb.model.ClassifierInstanceUtils.shallowAnnotationsEquality;
 import static io.lionweb.model.ClassifierInstanceUtils.shallowClassifierInstanceEquality;
-import static io.lionweb.model.impl.AbstractNode.contains;
 
 import io.lionweb.language.*;
 import io.lionweb.model.*;
@@ -46,40 +45,26 @@ public class DynamicNode extends DynamicClassifierInstance<Concept>
 
   @Override
   public boolean registerPartitionObserver(@Nonnull PartitionObserver observer) {
-    Objects.requireNonNull(observer, "observer should not be null");
-    if (!this.isRoot()) {
-      throw new UnsupportedOperationException(
-          "Cannot register a partition observer on a node which is not root");
-    }
-    if (contains(this.observer, observer)) {
-      return false;
-    }
-    if (this.observer == null) {
-      this.observer = observer;
-    } else {
-      this.observer = CompositePartitionObserver.combine(this.observer, observer);
-    }
-    this.partitionObserverRegistered(this.observer);
-    return true;
+    return PartitionObserverSupport.register(
+        this.isRoot(),
+        this.observer,
+        observer,
+        updated -> {
+          this.observer = updated;
+          this.partitionObserverRegistered(updated);
+        });
   }
 
   @Override
   public void unregisterPartitionObserver(@Nonnull PartitionObserver observer) {
-    if (!this.isRoot()) {
-      throw new UnsupportedOperationException(
-          "Cannot unregister a partition observer on a node which is not root");
-    }
-    if (this.observer == observer) {
-      this.observer = null;
-      partitionObserverRegistered(this.observer);
-      return;
-    }
-    if (this.observer instanceof CompositePartitionObserver) {
-      this.observer = ((CompositePartitionObserver) this.observer).remove(observer);
-      partitionObserverRegistered(this.observer);
-    } else {
-      throw new IllegalArgumentException("Observer not registered: " + observer);
-    }
+    PartitionObserverSupport.unregister(
+        this.isRoot(),
+        this.observer,
+        observer,
+        updated -> {
+          this.observer = updated;
+          this.partitionObserverRegistered(updated);
+        });
   }
 
   /**

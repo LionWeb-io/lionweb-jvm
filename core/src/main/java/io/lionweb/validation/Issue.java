@@ -1,4 +1,4 @@
-package io.lionweb.utils;
+package io.lionweb.validation;
 
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.model.impl.ProxyNode;

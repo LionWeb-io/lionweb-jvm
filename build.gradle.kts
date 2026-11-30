@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.dokka) apply (false)
     alias(libs.plugins.versioncheck)
     alias(libs.plugins.spotless)
+    alias(libs.plugins.cpd)
     alias(libs.plugins.vt.publish) apply (false)
     id("java")
 }
@@ -55,6 +56,41 @@ allprojects {
         mavenLocal()
         mavenCentral()
     }
+}
+
+cpd {
+    toolVersion = libs.versions.pmdVersion.get()
+    minimumTokenCount = 100
+}
+
+fun mainSources(extension: String) =
+    fileTree(rootDir) {
+        include("*/src/main/**/*.$extension")
+        exclude("**/build/**", "**/src-gen/**", "buildSrc/**")
+    }
+
+tasks.named<de.aaschmid.gradle.plugins.cpd.Cpd>("cpdCheck") {
+    language = "java"
+    source = mainSources("java")
+    reports {
+        text.required.set(true)
+        xml.required.set(true)
+    }
+}
+
+val cpdKotlinCheck =
+    tasks.register<de.aaschmid.gradle.plugins.cpd.Cpd>("cpdKotlinCheck") {
+        description = "Runs PMD CPD on Kotlin sources"
+        language = "kotlin"
+        source = mainSources("kt")
+        reports {
+            text.required.set(true)
+            xml.required.set(true)
+        }
+    }
+
+tasks.named("check") {
+    dependsOn("cpdCheck", cpdKotlinCheck)
 }
 
 release {

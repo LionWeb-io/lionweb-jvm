@@ -8,7 +8,7 @@ import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import io.lionweb.serialization.data.SerializedContainmentValue;
 import io.lionweb.utils.IdUtils;
-import io.lionweb.utils.ValidationResult;
+import io.lionweb.validation.ValidationResult;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReadWriteLock;

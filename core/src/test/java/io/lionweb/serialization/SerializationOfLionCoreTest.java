@@ -183,7 +183,7 @@ public class SerializationOfLionCoreTest extends SerializationTest {
 
     SerializedClassifierInstance lioncore = serializationChunk.getInstanceByID("-id-LionCore-M3");
     assertEquals(
-        MetaPointer.from(LionCore.getLanguage(LionWebVersion.v2023_1)), lioncore.getClassifier());
+        LionCore.getLanguage(LionWebVersion.v2023_1).toMetaPointer(), lioncore.getClassifier());
     assertEquals("-id-LionCore-M3", lioncore.getID());
     assertEquals("LionCore_M3", lioncore.getPropertyValue("LionCore-builtins-INamed-name"));
     assertEquals(16, lioncore.getChildren().size());
