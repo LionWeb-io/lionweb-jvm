@@ -4,8 +4,6 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.ClassifierInstanceUtils;
 import io.lionweb.model.impl.M3Node;
-import io.lionweb.utils.LanguageValidator;
-import io.lionweb.utils.ValidationResult;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -417,14 +415,6 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
         .filter(e -> e instanceof PrimitiveType)
         .map(e -> (PrimitiveType) e)
         .collect(Collectors.toList());
-  }
-
-  public boolean isValid() {
-    return new LanguageValidator().isValid(this);
-  }
-
-  public @Nonnull ValidationResult validate() {
-    return new LanguageValidator().validate(this);
   }
 
   /**

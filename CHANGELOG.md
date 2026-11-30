@@ -8,8 +8,15 @@ Generic `RuntimeException`s are replaced by more specific exceptions. Unless not
 * `DataTypesValuesSerialization`: an unknown enumeration literal is reported with an `IllegalArgumentException`; a Java enum whose `Enumeration` is not registered, or a failure invoking `valueOf`, with an `IllegalStateException`
 * `DeserializationException`: the `(String, DeserializationException)` constructor is replaced by `(String, Throwable)`. Source compatible, but code compiled against a previous version that calls the removed constructor must be recompiled
 * `SerializedJsonComparisonUtils.assertEquivalentLionWebJson`: when the `actual` object does not have exactly the keys `serializationFormatVersion`, `nodes` and `languages`, an `AssertionError` is thrown, like for every other mismatch reported by this class; when the `expected` object does not, an `IllegalArgumentException`. Note that `AssertionError` is not a `RuntimeException`
-* `LanguageValidator.ensureIsValid`: an invalid language is reported with the new `InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
+* `io.lionweb.validation.LanguageValidator.ensureIsValid`: an invalid language is reported with the new `io.lionweb.validation.InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
 * `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
+
+Breaking changes:
+
+* The validators are moved from `io.lionweb.utils` to the new package `io.lionweb.validation`, so that `io.lionweb.utils` no longer depends on any other `io.lionweb` package (issue #539): `Validator`, `ValidationResult`, `Issue`, `IssueSeverity`, `LanguageValidator`, `InvalidLanguageException`, `NodeTreeValidator`, `ChunkValidator` and `PartitionChunkValidator`
+* `io.lionweb.utils.ModelComparator` is moved to `io.lionweb.model.ModelComparator`: it compares models rather than validating them
+* `io.lionweb.utils.ImplicitDependencies` is moved to `io.lionweb.lioncore.ImplicitDependencies`
+* `Language.isValid()` and `Language.validate()` are removed: use `new LanguageValidator().isValid(language)` and `new LanguageValidator().validate(language)`
 
 Other changes:
 
