@@ -9,15 +9,15 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Sets property values identified by a {@link MetaPointer}, as received in delta messages.
+ * Operations on nodes based on {@link MetaPointer}s, as received in delta messages.
  *
  * <p>This is a package-private implementation detail of the delta client. It used to be part of
  * {@code ClassifierInstanceUtils} in core, but it was removed from there so that the model does not
  * depend on the serialization data classes.
  */
-final class PropertyValueSetter {
+final class MetaPointerUtils {
 
-  private PropertyValueSetter() {}
+  private MetaPointerUtils() {}
 
   /**
    * Resolves the property identified by the given {@link MetaPointer} in the classifier of the

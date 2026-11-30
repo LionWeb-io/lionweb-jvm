@@ -698,7 +698,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            PropertyValueSetter.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
@@ -787,15 +787,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            PropertyValueSetter.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
     forEachNode(
         event.node,
-        instance ->
-            PropertyValueSetter.setPropertyValueByMetaPointer(instance, event.property, null));
+        instance -> MetaPointerUtils.setPropertyValueByMetaPointer(instance, event.property, null));
   }
 
   private void onReferenceChanged(@NotNull ReferenceChanged event) {
