@@ -128,7 +128,7 @@ class SerializationChunkUtilsTest {
                 classifier = MetaPointer.get("TestLanguage", "1.0", "TestConcept")
                 unsafeAppendReferenceValue(
                     SerializedReferenceValue(
-                        MetaPointer.from(concept.getReferenceByName("testReference")),
+                        concept.getReferenceByName("testReference")!!.toMetaPointer(),
                         listOf(
                             SerializedReferenceValue.Entry("target1", "resolveInfo1"),
                             SerializedReferenceValue.Entry("target2", "resolveInfo2"),
@@ -155,7 +155,7 @@ class SerializationChunkUtilsTest {
                 classifier = MetaPointer.get("TestLanguage", "1.0", "TestConcept")
                 unsafeAppendReferenceValue(
                     SerializedReferenceValue(
-                        MetaPointer.from(concept.getReferenceByName("testReference")),
+                        concept.getReferenceByName("testReference")!!.toMetaPointer(),
                         listOf(
                             SerializedReferenceValue.Entry("target1", "resolveInfo1"),
                             SerializedReferenceValue.Entry("target2", "resolveInfo2"),
@@ -187,7 +187,7 @@ class SerializationChunkUtilsTest {
                         classifier = MetaPointer.get("TestLanguage", "1.0", "TestConcept")
                         parentNodeID = null
                         addReferenceValue(
-                            MetaPointer.from(concept.getReferenceByName("testReference")),
+                            concept.getReferenceByName("testReference")!!.toMetaPointer(),
                             SerializedReferenceValue.Entry("target1", "resolveInfo1"),
                         )
                     }
@@ -216,7 +216,7 @@ class SerializationChunkUtilsTest {
                         parentNodeID = null
                         unsafeAppendReferenceValue(
                             SerializedReferenceValue(
-                                MetaPointer.from(concept.getReferenceByName("testReference")),
+                                concept.getReferenceByName("testReference")!!.toMetaPointer(),
                                 listOf(
                                     SerializedReferenceValue.Entry("target1", "resolveInfo1"),
                                     SerializedReferenceValue.Entry(null, "resolveInfo2"),

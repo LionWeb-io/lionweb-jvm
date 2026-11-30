@@ -108,7 +108,7 @@ public class BulkImport {
       Objects.requireNonNull(containment, "containment cannot be null");
       Objects.requireNonNull(rootId, "rootId cannot be null");
       this.container = container;
-      this.containment = MetaPointer.from(containment);
+      this.containment = containment.toMetaPointer();
       this.rootId = rootId;
     }
 

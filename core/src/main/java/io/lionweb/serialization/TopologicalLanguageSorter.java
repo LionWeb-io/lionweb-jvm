@@ -83,7 +83,7 @@ public class TopologicalLanguageSorter {
 
   private Set<String> deps(SerializedClassifierInstance languageNode) {
     Concept languageConcept = LionCore.getLanguage(lionWebVersion);
-    MetaPointer dependsOnPtr = MetaPointer.from(languageConcept.getReferenceByName("dependsOn"));
+    MetaPointer dependsOnPtr = languageConcept.getReferenceByName("dependsOn").toMetaPointer();
     List<SerializedReferenceValue.Entry> usedLanguages =
         languageNode.getReferenceValues(dependsOnPtr);
 
@@ -129,7 +129,7 @@ public class TopologicalLanguageSorter {
 
   /** Extract the single "language" node from a chunk. */
   private SerializedClassifierInstance extractLanguageNode(SerializationChunk chunk) {
-    MetaPointer languageClassifier = MetaPointer.from(LionCore.getLanguage(lionWebVersion));
+    MetaPointer languageClassifier = LionCore.getLanguage(lionWebVersion).toMetaPointer();
 
     List<SerializedClassifierInstance> matches = new ArrayList<>();
     for (SerializedClassifierInstance sci : chunk.getClassifierInstances()) {

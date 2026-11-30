@@ -68,10 +68,10 @@ public class ClassifierResolver {
   }
 
   private void registerConcept(Concept concept) {
-    registeredConcepts.put(MetaPointer.from(concept), concept);
+    registeredConcepts.put(concept.toMetaPointer(), concept);
   }
 
   private void registerAnnotation(Annotation annotation) {
-    registeredAnnotations.put(MetaPointer.from(annotation), annotation);
+    registeredAnnotations.put(annotation.toMetaPointer(), annotation);
   }
 }
