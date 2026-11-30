@@ -387,49 +387,20 @@ class RepositoryData {
   // Transactional commands of the bulk API.
   //
   // Each command first validates the whole request against the current content, without touching
-  // it, and builds a plan of what has to change. Only when the request is valid the plan is
-  // applied, and applying it cannot fail. A rejected command thus leaves nodes, partitions and
-  // indexes exactly as they were.
+  // it, and works out what has to change. Only when the request is valid the changes are applied,
+  // and applying them cannot fail. A rejected command thus leaves nodes, partitions and indexes
+  // exactly as they were.
   //
 
   /** Read-write lock used by {@link InMemoryServer} to serialize the bulk commands. */
   final ReadWriteLock lock = new ReentrantReadWriteLock();
-
-  private static final class StorePlan {
-    /** The nodes of the request, in the order of the request, without duplicates. */
-    final List<SerializedClassifierInstance> nodes;
-
-    /** The nodes of the request by id. */
-    final Map<String, SerializedClassifierInstance> requested;
-
-    final Set<String> newPartitions = new LinkedHashSet<>();
-
-    /** Nodes not in the request which are moved under a node in the request. */
-    final Map<String, String> implicitlyMovedTo = new LinkedHashMap<>();
-
-    /** Nodes not in the request which stop being contained by their old parent. */
-    final List<String[]> implicitlyRemovedFrom = new ArrayList<>();
-
-    /** Nodes to delete, including descendants. */
-    final Set<String> removed = new LinkedHashSet<>();
-
-    StorePlan(List<SerializedClassifierInstance> nodes) {
-      this.nodes = nodes;
-      this.requested = new HashMap<>(capacityFor(nodes.size()));
-    }
-  }
-
-  /** The initial capacity of a hash map or set expected to hold the given number of entries. */
-  private static int capacityFor(int expectedSize) {
-    return (int) Math.min((long) expectedSize * 4 / 3 + 1, Integer.MAX_VALUE);
-  }
 
   /**
    * Stores the nodes, as the {@code store} command of the bulk API does. If the request would lead
    * to a malformed tree a {@link BulkCommandException} is thrown, and nothing is changed.
    */
   void storeTransactional(List<SerializedClassifierInstance> nodes) {
-    apply(plan(nodes, false));
+    new StoreCommand(nodes, false).validate().apply();
   }
 
   /**
@@ -439,7 +410,7 @@ class RepositoryData {
    * and nothing is changed.
    */
   void createPartitionsTransactional(List<SerializedClassifierInstance> nodes) {
-    apply(plan(nodes, true));
+    new StoreCommand(nodes, true).validate().apply();
   }
 
   /**
@@ -487,310 +458,973 @@ class RepositoryData {
     }
   }
 
+  /** Removes from the classifier index nodes which have been deleted. */
+  private void indexRemoveAll(List<SerializedClassifierInstance> deleted) {
+    if (!materializeClassifierIndex || deleted.isEmpty()) return;
+    if (deleted.size() == 1) {
+      indexRemove(deleted.get(0));
+      return;
+    }
+    // Removing an id from a list of the index scans the list, and shifts part of it: when several
+    // nodes of a classifier are deleted the list is gone through once for all of them instead
+    Map<MetaPointer, List<String>> idsByClassifier = new HashMap<>();
+    for (int i = 0, n = deleted.size(); i < n; i++) {
+      SerializedClassifierInstance node = deleted.get(i);
+      idsByClassifier
+          .computeIfAbsent(node.getClassifier(), k -> new ArrayList<>())
+          .add(node.getID());
+    }
+    for (Map.Entry<MetaPointer, List<String>> entry : idsByClassifier.entrySet()) {
+      MetaPointer classifier = entry.getKey();
+      ClassifierKey key = new ClassifierKey(classifier.getLanguage(), classifier.getKey());
+      List<String> removedIds = entry.getValue();
+      List<String> ids = classifierIndex.get(key);
+      if (ids == null) {
+        continue;
+      }
+      if (removedIds.size() < 4) {
+        ids.removeAll(removedIds);
+      } else {
+        ids.removeAll(new HashSet<>(removedIds));
+      }
+      if (ids.isEmpty()) {
+        classifierIndex.remove(key);
+      }
+    }
+  }
+
   private static BulkCommandException parentMissing(String nodeId, String message) {
     return BulkCommandException.of(BulkMessageKind.PARENT_MISSING, message, "nodeId", nodeId);
   }
 
-  private StorePlan plan(List<SerializedClassifierInstance> nodes, boolean creatingPartitions) {
-    if (nodes == null) {
-      throw BulkCommandException.of(BulkMessageKind.NULL_CHUNK, "Chunk missing");
+  /** A stored node, not in the request, which a node in the request takes from its parent. */
+  private static final class Move {
+    /** Position, in the request, of the node which now contains the moved node. */
+    final int newParent;
+
+    /** The moved node, as it is stored. */
+    final SerializedClassifierInstance node;
+
+    /** Position, in the request, of the parent the node is taken from, or -1 if not there. */
+    int oldParent = -1;
+
+    /** Whether the old parent is in the request, and it does not list the node any more. */
+    boolean released;
+
+    /** Whether the node has to be removed from the old parent, which is not in the request. */
+    boolean removeFromOldParent;
+
+    Move(int newParent, SerializedClassifierInstance node) {
+      this.newParent = newParent;
+      this.node = node;
     }
-    StorePlan plan = new StorePlan(nodes);
-    for (SerializedClassifierInstance n : nodes) {
-      if (plan.requested.put(n.getID(), n) != null) {
-        throw BulkCommandException.of(
-            BulkMessageKind.DUPLICATE_NODE_ID,
-            "Node " + n.getID() + " is sent more than once",
-            "nodeId",
-            n.getID());
+  }
+
+  /**
+   * A {@code store} or {@code createPartitions} command: {@link #validate()} checks the request and
+   * works out what has to change, without changing anything, and {@link #apply()} changes the
+   * repository.
+   *
+   * <p>The validation is designed to cost little more than the store itself. In particular:
+   *
+   * <ul>
+   *   <li>The nodes of the request are indexed by id in one array (an open addressing hash table
+   *       holding positions in the request), and all that is tracked per node is held in arrays
+   *       indexed by position. No object is allocated per node.
+   *   <li>Reading the nodes from memory is most of the cost, for large requests: the nodes are gone
+   *       through once to index them and once to check them, and they are not read again to apply
+   *       the command.
+   *   <li>For a node in the request contained in another node in the request, the container is
+   *       recorded while going through the containments: checking the parent, and looking for
+   *       cycles, is then done on arrays, without looking up ids. A contained node which, in the
+   *       request, comes right after the previous one or right after its container is found without
+   *       looking up its id either.
+   *   <li>Nodes which are stored and are not in the request are looked at only when a node in the
+   *       request takes them from their parent, or stops containing them. Children which stay where
+   *       they are, in the same order, are recognized by comparing the list of children with the
+   *       stored one.
+   *   <li>The stored tree is known to be valid. Ancestors which are not in the request are thus
+   *       walked only starting from stored nodes which change parent, as only such nodes can close
+   *       a cycle.
+   * </ul>
+   */
+  private final class StoreCommand {
+    private final boolean creatingPartitions;
+
+    /** The nodes of the request, in the order of the request. */
+    private final SerializedClassifierInstance[] nodes;
+
+    private final int size;
+
+    /** The ids of the nodes of the request. */
+    private final String[] ids;
+
+    /**
+     * Hash table of the ids of the nodes of the request: each slot is zero if it is free, otherwise
+     * it holds the hash code of an id (in the upper half) and the position of its node plus one (in
+     * the lower half). Collisions are solved by using the next slot.
+     */
+    private final long[] slots;
+
+    private final int slotShift;
+
+    /**
+     * Where the next contained node is expected to be in the request: right after the previous one.
+     * Nodes are usually sent in an order in which this is often the case, and then the node is
+     * found without looking it up in the hash table.
+     */
+    private int expectedPosition;
+
+    /**
+     * For each node of the request the position, in the request, of the node containing it, or -1
+     * if no node of the request contains it.
+     */
+    private final int[] container;
+
+    /** For each node of the request the stored node with the same id. Null if they are all new. */
+    private final @Nullable SerializedClassifierInstance[] stored;
+
+    private final List<String> newPartitions = new ArrayList<>();
+
+    /** Stored nodes, not in the request, which are taken from their parent, by id. */
+    private @Nullable Map<String, Move> moves;
+
+    /** Positions of the nodes of the request which are stored under a different parent. */
+    private int[] reparented = NO_POSITIONS;
+
+    private int reparentedCount;
+
+    /**
+     * Positions of the nodes of the request whose parent has to be checked after all the nodes have
+     * been visited: the ones whose parent was not found to be right when they were visited, as it
+     * happens when the parent comes later in the request, and the ones found to be contained in a
+     * node after they were visited.
+     */
+    private int[] parentsToCheck = NO_POSITIONS;
+
+    private int parentsToCheckCount;
+
+    /** Whether a node of the request is contained in a node which comes later in the request. */
+    private boolean containedLate;
+
+    /**
+     * The ids to add to the classifier index, by classifier (MetaPointers are unique instances).
+     * Null if the index is not kept.
+     */
+    private final @Nullable Map<MetaPointer, ArrayList<String>> toIndex =
+        materializeClassifierIndex ? new HashMap<>() : null;
+
+    /** Positions of the nodes of the request which are stored with a different classifier. */
+    private int[] reclassified = NO_POSITIONS;
+
+    private int reclassifiedCount;
+
+    /**
+     * Stored nodes which the node having their id as parent, which is in the request, does not
+     * contain any more.
+     */
+    private final ArrayList<String> dropped = new ArrayList<>();
+
+    /** Nodes to delete. */
+    private final List<SerializedClassifierInstance> removed = new ArrayList<>();
+
+    // State used while going through what a node contains
+
+    /** What the stored version of the node contains. */
+    private final ArrayList<String> storedContents = new ArrayList<>();
+
+    /** How many elements of storedContents have been found in the node, in the same order. */
+    private int storedContentsMatched;
+
+    /** False once what the node keeps is found not to be in the order of storedContents. */
+    private boolean sameOrder;
+
+    StoreCommand(
+        @Nullable List<SerializedClassifierInstance> requested, boolean creatingPartitions) {
+      if (requested == null) {
+        throw BulkCommandException.of(BulkMessageKind.NULL_CHUNK, "Chunk missing");
       }
+      this.creatingPartitions = creatingPartitions;
+      this.nodes = requested.toArray(new SerializedClassifierInstance[0]);
+      this.size = nodes.length;
+      // At most half of the slots are used
+      int bits = Math.max(2, 33 - Integer.numberOfLeadingZeros(Math.max(size, 1) - 1));
+      if (bits > 30) {
+        throw new IllegalArgumentException("Too many nodes: " + size);
+      }
+      this.ids = new String[size];
+      this.slots = new long[1 << bits];
+      this.slotShift = 32 - bits;
+      this.container = new int[size];
+      Arrays.fill(container, -1);
+      this.stored = creatingPartitions ? null : new SerializedClassifierInstance[size];
     }
-    Set<String> newPartitions = plan.newPartitions;
-    java.util.function.Predicate<String> partitions =
-        id -> partitionIDs.contains(id) || newPartitions.contains(id);
-    if (creatingPartitions) {
-      for (SerializedClassifierInstance n : nodes) {
-        String id = n.getID();
-        if (n.getParentNodeID() == null) {
-          if (nodesByID.containsKey(id) || partitionIDs.contains(id)) {
+
+    /** The position in the request of the node with the given id, or -1. */
+    private int positionOf(String id) {
+      long[] slots = this.slots;
+      int mask = slots.length - 1;
+      int hash = id.hashCode();
+      // String hash codes of similar ids are close to each other: the multiplication spreads them
+      int slot = (hash * 0x9E3779B9) >>> slotShift;
+      long entry;
+      while ((entry = slots[slot]) != 0) {
+        if ((int) (entry >>> 32) == hash && ids[(int) entry - 1].equals(id)) {
+          return (int) entry - 1;
+        }
+        slot = (slot + 1) & mask;
+      }
+      return -1;
+    }
+
+    private void indexRequest() {
+      long[] slots = this.slots;
+      int mask = slots.length - 1;
+      for (int i = 0; i < size; i++) {
+        String id = nodes[i].getID();
+        ids[i] = id;
+        int hash = id.hashCode();
+        int slot = (hash * 0x9E3779B9) >>> slotShift;
+        long entry;
+        while ((entry = slots[slot]) != 0) {
+          if ((int) (entry >>> 32) == hash && ids[(int) entry - 1].equals(id)) {
             throw BulkCommandException.of(
-                BulkMessageKind.PARTITION_ALREADY_EXISTS,
-                "Partition " + id + " already exists",
+                BulkMessageKind.DUPLICATE_NODE_ID,
+                "Node " + id + " is sent more than once",
                 "nodeId",
                 id);
           }
-          plan.newPartitions.add(id);
+          slot = (slot + 1) & mask;
+        }
+        slots[slot] = ((long) hash << 32) | (i + 1);
+      }
+    }
+
+    private boolean isPartition(String id) {
+      return partitionIDs.contains(id);
+    }
+
+    StoreCommand validate() {
+      indexRequest();
+      visitNodes();
+      checkMovesAndDropped();
+      checkParentsLeft();
+      checkMovedPartitions();
+      checkCycles();
+      collectRemoved();
+      return this;
+    }
+
+    /**
+     * Goes through the nodes of the request, once: for each node it records what it contains, it
+     * checks its parent and it notes how the classifier index has to change. Each node is looked at
+     * only here, so that its data is read from memory once.
+     */
+    private void visitNodes() {
+      for (int i = 0; i < size; i++) {
+        SerializedClassifierInstance node = nodes[i];
+        String id = ids[i];
+        SerializedClassifierInstance current = nodesByID.get(id);
+        if (creatingPartitions) {
+          checkIsNew(node, current);
         } else {
-          if (!plan.requested.containsKey(n.getParentNodeID())) {
-            throw BulkCommandException.of(
-                BulkMessageKind.PARTITION_HAS_PARENT,
-                "Partition " + id + " has parent " + n.getParentNodeID(),
-                "nodeId",
-                id);
+          stored[i] = current;
+        }
+        visitParent(i, node, current);
+        if (toIndex != null) {
+          visitClassifier(i, node, current);
+        }
+
+        storedContents.clear();
+        if (current != null) {
+          addContents(current, storedContents);
+        }
+        storedContentsMatched = 0;
+        sameOrder = true;
+        int droppedBefore = dropped.size();
+        if (expectedPosition <= i) {
+          // When a node is followed by its descendants, its first child comes right after it
+          expectedPosition = i + 1;
+        }
+
+        List<SerializedContainmentValue> containments = node.getContainments();
+        for (int c = 0, n = containments.size(); c < n; c++) {
+          List<String> children = containments.get(c).getChildrenIds();
+          for (int k = 0, m = children.size(); k < m; k++) {
+            contains(i, id, current, children.get(k));
           }
-          if (nodesByID.containsKey(id)) {
-            throw BulkCommandException.of(
-                BulkMessageKind.NODE_ALREADY_EXISTS,
-                "Node " + id + " already exists",
-                "nodeId",
-                id);
+        }
+        List<String> annotations = node.getAnnotations();
+        for (int k = 0, m = annotations.size(); k < m; k++) {
+          contains(i, id, current, annotations.get(k));
+        }
+
+        if (current != null) {
+          if (sameOrder) {
+            for (int k = storedContentsMatched, m = storedContents.size(); k < m; k++) {
+              dropped.add(storedContents.get(k));
+            }
+          } else {
+            dropped.subList(droppedBefore, dropped.size()).clear();
+            collectDroppedOfReorderedNode(node);
           }
         }
       }
     }
-    Map<String, SerializedClassifierInstance> requested = plan.requested;
 
-    // Who contains what, according to the nodes in the request
-    Map<String, String> claimedBy = new HashMap<>(capacityFor(nodes.size()));
-    for (SerializedClassifierInstance n : nodes) {
-      for (SerializedContainmentValue containment : n.getContainments()) {
-        for (String id : containment.getChildrenIds()) {
-          claim(claimedBy, requested, n, id);
-        }
-      }
-      for (String id : n.getAnnotations()) {
-        claim(claimedBy, requested, n, id);
-      }
-    }
-
-    // Parents of the nodes in the request: they must exist and agree with the containers
-    for (SerializedClassifierInstance n : nodes) {
-      String id = n.getID();
-      String parent = n.getParentNodeID();
-      String claimant = claimedBy.get(id);
+    /**
+     * Checks the parent of a node of the request with what is known when visiting it. This is
+     * enough in the usual cases: the node is contained in a node which precedes it in the request,
+     * or it stays in a stored parent which is not in the request. In the other cases the parent is
+     * checked after all the nodes have been visited, which is also when it is reported if wrong.
+     */
+    private void visitParent(
+        int i, SerializedClassifierInstance node, @Nullable SerializedClassifierInstance current) {
+      String parent = node.getParentNodeID();
+      int containerPosition = container[i];
+      String currentParent = current == null ? null : current.getParentNodeID();
+      boolean right;
       if (parent == null) {
-        if (claimant != null) {
-          throw partitionOrMismatch(partitions.test(id), id, claimant, null);
+        right = containerPosition < 0 && (creatingPartitions || isPartition(ids[i]));
+      } else if (containerPosition >= 0) {
+        // A stored node without parent is a partition
+        right = ids[containerPosition].equals(parent) && (current == null || currentParent != null);
+        if (right && current != null && !parent.equals(currentParent)) {
+          reparented = append(reparented, reparentedCount++, i);
         }
-        if (!partitions.test(id)) {
-          throw parentMissing(id, "Node " + id + " has no parent and is not a partition");
-        }
-        continue;
+      } else {
+        right = parent.equals(currentParent) && positionOf(parent) < 0;
       }
-      if (partitions.test(id)) {
-        throw BulkCommandException.of(
-            BulkMessageKind.PARTITION_HAS_PARENT,
-            "Partition " + id + " has parent " + parent,
-            "nodeId",
-            id,
-            "parentNodeId",
-            parent);
-      }
-      if (!requested.containsKey(parent) && !nodesByID.containsKey(parent)) {
-        throw parentMissing(id, "Parent " + parent + " of node " + id + " is unknown");
-      }
-      boolean parentListsIt =
-          claimant != null
-              ? claimant.equals(parent)
-              : !requested.containsKey(parent) && isStoredChildOf(id, parent);
-      if (!parentListsIt) {
-        throw partitionOrMismatch(false, id, claimant, parent);
+      if (!right) {
+        parentsToCheck = append(parentsToCheck, parentsToCheckCount++, i);
       }
     }
 
-    // Nodes contained by nodes in the request, without being in the request, change parent
-    for (Map.Entry<String, String> claim : claimedBy.entrySet()) {
-      String id = claim.getKey();
-      if (requested.containsKey(id)) {
-        continue;
+    /** Notes how the classifier index has to change for a node of the request. */
+    private void visitClassifier(
+        int i, SerializedClassifierInstance node, @Nullable SerializedClassifierInstance current) {
+      MetaPointer classifier = node.getClassifier();
+      if (current != null) {
+        if (current.getClassifier() == classifier
+            || classifierKeyOf(current).equals(classifierKeyOf(node))) {
+          return;
+        }
+        reclassified = append(reclassified, reclassifiedCount++, i);
+      }
+      ArrayList<String> ids = toIndex.get(classifier);
+      if (ids == null) {
+        ids = new ArrayList<>();
+        toIndex.put(classifier, ids);
+      }
+      ids.add(this.ids[i]);
+    }
+
+    private void checkIsNew(
+        SerializedClassifierInstance node, SerializedClassifierInstance current) {
+      String id = node.getID();
+      String parent = node.getParentNodeID();
+      if (parent == null) {
+        if (current != null || partitionIDs.contains(id)) {
+          throw BulkCommandException.of(
+              BulkMessageKind.PARTITION_ALREADY_EXISTS,
+              "Partition " + id + " already exists",
+              "nodeId",
+              id);
+        }
+        newPartitions.add(id);
+      } else if (current != null) {
+        if (positionOf(parent) < 0) {
+          throw partitionHasParentOutsideRequest(id, parent);
+        }
+        throw BulkCommandException.of(
+            BulkMessageKind.NODE_ALREADY_EXISTS, "Node " + id + " already exists", "nodeId", id);
+      }
+    }
+
+    private BulkCommandException partitionHasParentOutsideRequest(String id, String parent) {
+      return BulkCommandException.of(
+          BulkMessageKind.PARTITION_HAS_PARENT,
+          "Partition " + id + " has parent " + parent,
+          "nodeId",
+          id);
+    }
+
+    /**
+     * Records that the node at position {@code i} of the request, with the given id and stored as
+     * {@code current}, contains {@code containedId}.
+     */
+    private void contains(
+        int i, String id, @Nullable SerializedClassifierInstance current, String containedId) {
+      int position = expectedPosition;
+      if (position >= size || !ids[position].equals(containedId)) {
+        position = positionOf(containedId);
+      }
+      if (position >= 0) {
+        expectedPosition = position + 1;
+        if (position == i) {
+          throw BulkCommandException.of(
+              BulkMessageKind.TREE_CYCLE,
+              "Node " + containedId + " contains itself",
+              "nodeId",
+              containedId);
+        }
+        int previous = container[position];
+        if (previous >= 0) {
+          throw containedTwice(containedId, previous, i);
+        }
+        container[position] = i;
+        if (position < i) {
+          // It has been visited already, as if it were not contained in a node of the request
+          containedLate = true;
+          parentsToCheck = append(parentsToCheck, parentsToCheckCount++, position);
+        }
+        if (sameOrder
+            && storedContentsMatched < storedContents.size()
+            && storedContents.get(storedContentsMatched).equals(containedId)) {
+          // It is where it was: noting it avoids considering it among the nodes dropped
+          storedContentsMatched++;
+        }
+        return;
+      }
+      // The contained node is not in the request
+      ArrayList<String> storedContents = this.storedContents;
+      int matched = storedContentsMatched;
+      if (sameOrder
+          && matched < storedContents.size()
+          && storedContents.get(matched).equals(containedId)) {
+        // It is where it was: as the stored tree is valid there is nothing to check
+        storedContentsMatched = matched + 1;
+        return;
+      }
+      SerializedClassifierInstance contained = nodesByID.get(containedId);
+      if (contained == null) {
+        throw parentMissing(
+            containedId,
+            "Node " + containedId + ", contained in " + id + ", is unknown (ParentMissing)");
       }
       if (creatingPartitions) {
         throw BulkCommandException.of(
             BulkMessageKind.NODE_ALREADY_EXISTS,
-            "Node " + id + " already exists and cannot be moved while creating partitions",
+            "Node " + containedId + " already exists and cannot be moved while creating partitions",
             "nodeId",
-            id);
+            containedId);
       }
-      if (partitions.test(id)) {
-        throw BulkCommandException.of(
-            BulkMessageKind.PARTITION_HAS_PARENT,
-            "Partition " + id + " cannot be contained in " + claim.getValue(),
-            "nodeId",
-            id,
-            "parentNodeId",
-            claim.getValue());
-      }
-      plan.implicitlyMovedTo.put(id, claim.getValue());
-      String oldParent = nodesByID.get(id).getParentNodeID();
-      if (oldParent != null && !oldParent.equals(claim.getValue())) {
-        if (!requested.containsKey(oldParent) && nodesByID.containsKey(oldParent)) {
-          plan.implicitlyRemovedFrom.add(new String[] {oldParent, id});
+      if (current != null && id.equals(contained.getParentNodeID())) {
+        // It was already contained in this node, in another position
+        if (sameOrder) {
+          int found = matched;
+          int end = storedContents.size();
+          while (found < end && !storedContents.get(found).equals(containedId)) {
+            found++;
+          }
+          if (found < end) {
+            // What has been skipped is not contained any more
+            for (int k = matched; k < found; k++) {
+              dropped.add(storedContents.get(k));
+            }
+            storedContentsMatched = found + 1;
+          } else {
+            // Either the order changed or the node is listed twice
+            sameOrder = false;
+          }
         }
+        return;
+      }
+      // It is taken from another parent
+      if (moves == null) {
+        moves = new LinkedHashMap<>();
+      }
+      Move previous = moves.put(containedId, new Move(i, contained));
+      if (previous != null) {
+        throw containedTwice(containedId, previous.newParent, i);
       }
     }
 
-    // Nodes dropped by a node in the request are deleted, unless they are moved elsewhere
-    Deque<String> pending = new ArrayDeque<>();
-    // (what a node in the request keeps is in claimedBy, as all it contains is)
-    for (SerializedClassifierInstance n : nodes) {
-      SerializedClassifierInstance current = nodesByID.get(n.getID());
-      if (current == null) {
-        continue;
-      }
-      for (SerializedContainmentValue containment : current.getContainments()) {
-        for (String id : containment.getChildrenIds()) {
-          if (!claimedBy.containsKey(id)) {
-            pending.add(id);
-          }
-        }
-      }
-      for (String id : current.getAnnotations()) {
-        if (!claimedBy.containsKey(id)) {
-          pending.add(id);
-        }
-      }
-    }
-    while (!pending.isEmpty()) {
-      String id = pending.poll();
-      SerializedClassifierInstance node = nodesByID.get(id);
-      if (node == null || claimedBy.containsKey(id) || !plan.removed.add(id)) {
-        continue;
-      }
-      pending.addAll(node.getChildren());
-      pending.addAll(node.getAnnotations());
-    }
-
-    // Every node must end up in a partition, without loops
-    // visited: TRUE for the nodes already verified, FALSE for the nodes on the current walk (a
-    // failing walk throws). Meeting a node of the current walk again is a cycle.
-    Map<String, Boolean> visited =
-        new HashMap<>(capacityFor(nodes.size() + plan.implicitlyMovedTo.size()));
-    List<String> path = new ArrayList<>();
-    for (Iterator<String> it =
-            new ConcatIterator(
-                new IdIterator(nodes.iterator()), plan.implicitlyMovedTo.keySet().iterator());
-        it.hasNext(); ) {
-      String start = it.next();
-      String current = start;
-      path.clear();
-      while (true) {
-        Boolean previous = visited.putIfAbsent(current, Boolean.FALSE);
-        if (previous != null) {
-          if (!previous) {
-            throw BulkCommandException.of(
-                BulkMessageKind.TREE_CYCLE,
-                "Node " + start + " would be among its own ancestors",
-                "nodeId",
-                start);
-          }
-          break;
-        }
-        if (plan.removed.contains(current)) {
-          throw parentMissing(start, "Node " + start + " is placed under a deleted node");
-        }
-        path.add(current);
-        String parent = claimedBy.get(current);
-        if (parent == null) {
-          SerializedClassifierInstance requestedNode = requested.get(current);
-          parent =
-              requestedNode != null
-                  ? requestedNode.getParentNodeID()
-                  : nodesByID.get(current).getParentNodeID();
-        }
-        if (parent == null) {
-          if (!partitions.test(current)) {
-            throw parentMissing(current, "Node " + current + " is not contained in a partition");
-          }
-          break;
-        }
-        if (!requested.containsKey(parent) && !nodesByID.containsKey(parent)) {
-          throw parentMissing(current, "Parent " + parent + " of node " + current + " is unknown");
-        }
-        current = parent;
-      }
-      for (String verified : path) {
-        visited.put(verified, Boolean.TRUE);
-      }
-    }
-    return plan;
-  }
-
-  /** Records that {@code container} (a node in the request) contains {@code id}. */
-  private void claim(
-      Map<String, String> claimedBy,
-      Map<String, SerializedClassifierInstance> requested,
-      SerializedClassifierInstance n,
-      String id) {
-    if (!requested.containsKey(id) && !nodesByID.containsKey(id)) {
-      throw parentMissing(
-          id, "Node " + id + ", contained in " + n.getID() + ", is unknown (ParentMissing)");
-    }
-    String previous = claimedBy.put(id, n.getID());
-    if (id.equals(n.getID())) {
-      throw BulkCommandException.of(
-          BulkMessageKind.TREE_CYCLE, "Node " + id + " contains itself", "nodeId", id);
-    }
-    if (previous != null) {
-      if (previous.equals(n.getID())) {
-        throw BulkCommandException.of(
+    private BulkCommandException containedTwice(
+        String id, int firstContainer, int secondContainer) {
+      String first = nodes[firstContainer].getID();
+      String second = nodes[secondContainer].getID();
+      if (firstContainer == secondContainer) {
+        return BulkCommandException.of(
             BulkMessageKind.NODE_LISTED_MORE_THAN_ONCE,
-            "Node " + id + " is contained more than once in " + n.getID(),
+            "Node " + id + " is contained more than once in " + first,
             "nodeId",
             id,
             "parentNodeId",
-            n.getID());
+            first);
       }
-      throw BulkCommandException.of(
+      return BulkCommandException.of(
           BulkMessageKind.NODE_HAS_MULTIPLE_PARENTS,
-          "Node " + id + " is contained in both " + previous + " and " + n.getID(),
+          "Node " + id + " is contained in both " + first + " and " + second,
           "nodeId",
           id,
           "parentNodeId",
-          previous,
+          first,
           "otherParentNodeId",
-          n.getID());
+          second);
+    }
+
+    /**
+     * Finds what a node of the request does not contain any more, when what it keeps is not in the
+     * same order as in the stored node. Here the nodes it keeps are collected in a set.
+     */
+    private void collectDroppedOfReorderedNode(SerializedClassifierInstance node) {
+      String id = node.getID();
+      List<String> contents = new ArrayList<>();
+      addContents(node, contents);
+      Set<String> kept = new HashSet<>();
+      for (String containedId : contents) {
+        SerializedClassifierInstance contained = nodesByID.get(containedId);
+        if (positionOf(containedId) < 0
+            && contained != null
+            && id.equals(contained.getParentNodeID())
+            && !kept.add(containedId)) {
+          throw BulkCommandException.of(
+              BulkMessageKind.NODE_LISTED_MORE_THAN_ONCE,
+              "Node " + containedId + " is contained more than once in " + id,
+              "nodeId",
+              containedId,
+              "parentNodeId",
+              id);
+        }
+      }
+      for (String containedId : storedContents) {
+        if (!kept.contains(containedId)) {
+          dropped.add(containedId);
+        }
+      }
+    }
+
+    /**
+     * Checks that the stored nodes taken from their parent are not kept by it, and finds which of
+     * the stored nodes that nodes of the request do not contain any more have to be deleted. On
+     * return {@link #dropped} holds only the latter.
+     */
+    private void checkMovesAndDropped() {
+      int toRelease = 0;
+      if (moves != null) {
+        for (Map.Entry<String, Move> entry : moves.entrySet()) {
+          Move move = entry.getValue();
+          String newParent = ids[move.newParent];
+          String oldParent = move.node.getParentNodeID();
+          if (oldParent != null && !oldParent.equals(newParent)) {
+            move.oldParent = positionOf(oldParent);
+            if (move.oldParent >= 0) {
+              toRelease++;
+            } else {
+              move.removeFromOldParent = nodesByID.containsKey(oldParent);
+            }
+          }
+        }
+      }
+      int kept = 0;
+      for (int k = 0, n = dropped.size(); k < n; k++) {
+        String id = dropped.get(k);
+        if (positionOf(id) >= 0) {
+          // In the request: its parent is checked with the others
+          continue;
+        }
+        Move move = moves == null ? null : moves.get(id);
+        if (move != null) {
+          if (!move.released && move.oldParent >= 0) {
+            move.released = true;
+            toRelease--;
+          }
+          continue;
+        }
+        dropped.set(kept++, id);
+      }
+      dropped.subList(kept, dropped.size()).clear();
+      if (toRelease != 0) {
+        // The old parent of a moved node is in the request, and it still contains the node
+        for (Map.Entry<String, Move> entry : moves.entrySet()) {
+          Move move = entry.getValue();
+          if (move.oldParent >= 0
+              && !move.released
+              && nodes[move.oldParent].contains(entry.getKey())) {
+            throw containedTwice(
+                entry.getKey(),
+                Math.min(move.oldParent, move.newParent),
+                Math.max(move.oldParent, move.newParent));
+          }
+        }
+      }
+    }
+
+    /** Checks that no partition is taken as a child or annotation by a node of the request. */
+    private void checkMovedPartitions() {
+      if (moves == null) {
+        return;
+      }
+      for (Map.Entry<String, Move> entry : moves.entrySet()) {
+        String id = entry.getKey();
+        if (entry.getValue().node.getParentNodeID() == null && isPartition(id)) {
+          String newParent = ids[entry.getValue().newParent];
+          throw BulkCommandException.of(
+              BulkMessageKind.PARTITION_HAS_PARENT,
+              "Partition " + id + " cannot be contained in " + newParent,
+              "nodeId",
+              id,
+              "parentNodeId",
+              newParent);
+        }
+      }
+    }
+
+    /** Checks the parents which could not be checked while visiting the nodes. */
+    private void checkParentsLeft() {
+      if (parentsToCheckCount == 0) {
+        return;
+      }
+      // In the order of the request, so that the first node with a wrong parent is reported
+      Arrays.sort(parentsToCheck, 0, parentsToCheckCount);
+      int previous = -1;
+      for (int k = 0; k < parentsToCheckCount; k++) {
+        int i = parentsToCheck[k];
+        if (i != previous) {
+          checkParent(i, nodes[i], stored == null ? null : stored[i]);
+          previous = i;
+        }
+      }
+    }
+
+    /** Checks that the parent of a node of the request is the node containing it. */
+    private void checkParent(
+        int i, SerializedClassifierInstance node, @Nullable SerializedClassifierInstance current) {
+      String id = ids[i];
+      String parent = node.getParentNodeID();
+      int containerPosition = container[i];
+      if (parent == null) {
+        if (containerPosition >= 0) {
+          throw partitionOrMismatch(
+              creatingPartitions || isPartition(id), id, ids[containerPosition], null);
+        }
+        if (!creatingPartitions && !isPartition(id)) {
+          throw parentMissing(id, "Node " + id + " has no parent and is not a partition");
+        }
+        return;
+      }
+      String currentParent = null;
+      if (current != null) {
+        currentParent = current.getParentNodeID();
+        if (currentParent == null && isPartition(id)) {
+          throw BulkCommandException.of(
+              BulkMessageKind.PARTITION_HAS_PARENT,
+              "Partition " + id + " has parent " + parent,
+              "nodeId",
+              id,
+              "parentNodeId",
+              parent);
+        }
+      }
+      boolean sameParent = parent.equals(currentParent);
+      if (containerPosition >= 0) {
+        if (!ids[containerPosition].equals(parent)) {
+          throw wrongParent(id, parent, ids[containerPosition]);
+        }
+      } else {
+        // No node in the request contains it: it must already be in its parent, which must not
+        // be in the request
+        if (creatingPartitions || positionOf(parent) >= 0) {
+          throw wrongParent(id, parent, null);
+        }
+        if (!sameParent) {
+          SerializedClassifierInstance storedParent = nodesByID.get(parent);
+          if (storedParent == null || !storedParent.contains(id)) {
+            throw wrongParent(id, parent, null);
+          }
+        }
+      }
+      if (current != null && !sameParent) {
+        reparented = append(reparented, reparentedCount++, i);
+      }
+    }
+
+    private BulkCommandException wrongParent(String id, String parent, @Nullable String container) {
+      boolean parentInRequest = positionOf(parent) >= 0;
+      if (creatingPartitions && !parentInRequest) {
+        return partitionHasParentOutsideRequest(id, parent);
+      }
+      if (!parentInRequest && !nodesByID.containsKey(parent)) {
+        return parentMissing(id, "Parent " + parent + " of node " + id + " is unknown");
+      }
+      return partitionOrMismatch(false, id, container, parent);
+    }
+
+    /**
+     * Checks that no node ends up among its own ancestors.
+     *
+     * <p>As the parents have been checked, and the stored tree has no cycles, a cycle either is
+     * made only of new nodes, each one contained in another node of the request, or it goes through
+     * a stored node which changes parent. The ancestors which are not in the request are thus
+     * walked only starting from the latter nodes.
+     */
+    private void checkCycles() {
+      boolean walkOutsideRequest = reparentedCount > 0 || moves != null;
+      if (!containedLate && !walkOutsideRequest) {
+        // Each node contained in a node of the request comes after it: there cannot be a cycle
+        return;
+      }
+      // For each node of the request the number of the last walk which went through it
+      int[] walked = new int[size];
+      int walk = 0;
+      if (walkOutsideRequest) {
+        Map<String, Integer> walkedOutsideRequest = new HashMap<>();
+        for (int k = 0; k < reparentedCount; k++) {
+          walkUp(reparented[k], ++walk, walked, walkedOutsideRequest);
+        }
+        if (moves != null) {
+          for (Map.Entry<String, Move> entry : moves.entrySet()) {
+            walk++;
+            if (walkedOutsideRequest.put(entry.getKey(), walk) == null) {
+              walkUp(entry.getValue().newParent, walk, walked, walkedOutsideRequest);
+            }
+          }
+        }
+      }
+      for (int i = 0; i < size; i++) {
+        if (walked[i] == 0 && container[i] >= 0) {
+          walkUp(i, ++walk, walked, null);
+        }
+      }
+    }
+
+    /**
+     * Walks from a node of the request towards the root, stopping at the first node which another
+     * walk went through: such node was found to have no cycles above it.
+     *
+     * @param walkedOutsideRequest the number of the last walk which went through each node which is
+     *     not in the request, or null to stop at the first of such nodes
+     */
+    private void walkUp(
+        int start, int walk, int[] walked, @Nullable Map<String, Integer> walkedOutsideRequest) {
+      int position = start;
+      while (true) {
+        int previousWalk = walked[position];
+        if (previousWalk == walk) {
+          // Met twice by this walk: it is on a cycle
+          throw treeCycle(nodes[position].getID());
+        }
+        if (previousWalk != 0) {
+          return;
+        }
+        walked[position] = walk;
+        if (container[position] >= 0) {
+          position = container[position];
+          continue;
+        }
+        if (walkedOutsideRequest == null) {
+          return;
+        }
+        // The parent, if any, is not in the request: go up until a node in the request is met
+        String id = nodes[position].getParentNodeID();
+        position = -1;
+        while (id != null) {
+          position = positionOf(id);
+          if (position >= 0) {
+            break;
+          }
+          Integer previous = walkedOutsideRequest.put(id, walk);
+          if (previous != null) {
+            if (previous == walk) {
+              throw treeCycle(id);
+            }
+            return;
+          }
+          Move move = moves == null ? null : moves.get(id);
+          if (move != null) {
+            position = move.newParent;
+            break;
+          }
+          SerializedClassifierInstance node = nodesByID.get(id);
+          id = node == null ? null : node.getParentNodeID();
+        }
+        if (position < 0) {
+          return;
+        }
+      }
+    }
+
+    private BulkCommandException treeCycle(String id) {
+      return BulkCommandException.of(
+          BulkMessageKind.TREE_CYCLE,
+          "Node " + id + " would be among its own ancestors",
+          "nodeId",
+          id);
+    }
+
+    /**
+     * Collects the nodes to delete: the nodes which are not contained any more by a node of the
+     * request, with all they contain, apart from what is moved elsewhere.
+     */
+    private void collectRemoved() {
+      for (int k = 0, n = dropped.size(); k < n; k++) {
+        SerializedClassifierInstance node = nodesByID.get(dropped.get(k));
+        if (node != null) {
+          removed.add(node);
+        }
+      }
+      // The part of the list from next on is the queue of the nodes whose contents are to be
+      // deleted
+      int next = 0;
+      ArrayList<String> contents = storedContents;
+      while (next < removed.size()) {
+        SerializedClassifierInstance node = removed.get(next++);
+        contents.clear();
+        addContents(node, contents);
+        for (int k = 0, n = contents.size(); k < n; k++) {
+          String id = contents.get(k);
+          int position = positionOf(id);
+          if (position >= 0) {
+            if (container[position] >= 0) {
+              // Moved elsewhere
+              continue;
+            }
+            throw parentMissing(id, "Node " + id + " is placed under a deleted node");
+          }
+          if (moves != null && moves.containsKey(id)) {
+            continue;
+          }
+          SerializedClassifierInstance contained = nodesByID.get(id);
+          if (contained != null) {
+            removed.add(contained);
+          }
+        }
+      }
+    }
+
+    /** Applies the validated command. This is not expected to fail. */
+    void apply() {
+      if (moves != null) {
+        for (Map.Entry<String, Move> entry : moves.entrySet()) {
+          Move move = entry.getValue();
+          if (move.removeFromOldParent) {
+            removeContainedNode(move.node.getParentNodeID(), entry.getKey());
+          }
+          move.node.setParentNodeID(nodes[move.newParent].getID());
+        }
+      }
+      if (toIndex != null) {
+        for (int k = 0; k < reclassifiedCount; k++) {
+          indexRemove(stored[reclassified[k]]);
+        }
+        for (Map.Entry<MetaPointer, ArrayList<String>> entry : toIndex.entrySet()) {
+          MetaPointer classifier = entry.getKey();
+          ClassifierKey key = new ClassifierKey(classifier.getLanguage(), classifier.getKey());
+          List<String> indexed = classifierIndex.get(key);
+          if (indexed == null) {
+            classifierIndex.put(key, entry.getValue());
+          } else {
+            indexed.addAll(entry.getValue());
+          }
+        }
+      }
+      // putAll sizes the map once for all the nodes, instead of growing it one step at a time
+      nodesByID.putAll(new NodesById(ids, nodes));
+      partitionIDs.addAll(newPartitions);
+      for (int i = 0, n = removed.size(); i < n; i++) {
+        nodesByID.remove(removed.get(i).getID());
+      }
+      indexRemoveAll(removed);
     }
   }
 
-  private static final class IdIterator implements Iterator<String> {
-    private final Iterator<SerializedClassifierInstance> nodes;
+  private static final int[] NO_POSITIONS = new int[0];
 
-    IdIterator(Iterator<SerializedClassifierInstance> nodes) {
+  /** Sets the element at the given index of the array, which is replaced if it is too small. */
+  private static int[] append(int[] array, int index, int value) {
+    if (index == array.length) {
+      array = Arrays.copyOf(array, Math.max(8, index * 2));
+    }
+    array[index] = value;
+    return array;
+  }
+
+  /**
+   * Nodes seen as a map from their ids. It can only be iterated, which is what is needed to pass it
+   * to {@link Map#putAll}, and the entries it returns are valid only until the next one is asked
+   * for.
+   */
+  private static final class NodesById extends AbstractMap<String, SerializedClassifierInstance> {
+    private final String[] ids;
+    private final SerializedClassifierInstance[] nodes;
+
+    NodesById(String[] ids, SerializedClassifierInstance[] nodes) {
+      this.ids = ids;
+      this.nodes = nodes;
+    }
+
+    @Override
+    public int size() {
+      return nodes.length;
+    }
+
+    @Override
+    public Set<Entry<String, SerializedClassifierInstance>> entrySet() {
+      return new AbstractSet<Entry<String, SerializedClassifierInstance>>() {
+        @Override
+        public int size() {
+          return nodes.length;
+        }
+
+        @Override
+        public Iterator<Entry<String, SerializedClassifierInstance>> iterator() {
+          return new NodeEntries(ids, nodes);
+        }
+      };
+    }
+  }
+
+  /** Iterates over nodes as map entries: the iterator itself is the current entry. */
+  private static final class NodeEntries
+      implements Iterator<Map.Entry<String, SerializedClassifierInstance>>,
+          Map.Entry<String, SerializedClassifierInstance> {
+    private final String[] ids;
+    private final SerializedClassifierInstance[] nodes;
+    private int next;
+
+    NodeEntries(String[] ids, SerializedClassifierInstance[] nodes) {
+      this.ids = ids;
       this.nodes = nodes;
     }
 
     @Override
     public boolean hasNext() {
-      return nodes.hasNext();
+      return next < nodes.length;
     }
 
     @Override
-    public String next() {
-      return nodes.next().getID();
+    public Map.Entry<String, SerializedClassifierInstance> next() {
+      if (next >= nodes.length) {
+        throw new NoSuchElementException();
+      }
+      next++;
+      return this;
+    }
+
+    @Override
+    public String getKey() {
+      return ids[next - 1];
+    }
+
+    @Override
+    public SerializedClassifierInstance getValue() {
+      return nodes[next - 1];
+    }
+
+    @Override
+    public SerializedClassifierInstance setValue(SerializedClassifierInstance value) {
+      throw new UnsupportedOperationException();
     }
   }
 
-  private static final class ConcatIterator implements Iterator<String> {
-    private final Iterator<String> first;
-    private final Iterator<String> second;
-
-    ConcatIterator(Iterator<String> first, Iterator<String> second) {
-      this.first = first;
-      this.second = second;
+  /** Adds to the list the ids of the children and of the annotations of the node. */
+  private static void addContents(SerializedClassifierInstance node, List<String> contents) {
+    List<SerializedContainmentValue> containments = node.getContainments();
+    for (int c = 0, n = containments.size(); c < n; c++) {
+      contents.addAll(containments.get(c).getChildrenIds());
     }
-
-    @Override
-    public boolean hasNext() {
-      return first.hasNext() || second.hasNext();
-    }
-
-    @Override
-    public String next() {
-      return first.hasNext() ? first.next() : second.next();
-    }
-  }
-
-  /**
-   * Whether the stored node {@code parent} contains {@code id}. As the repository keeps parent
-   * pointers and containments in sync, a stored node pointing to {@code parent} is contained by it,
-   * and the children of the parent do not need to be scanned.
-   */
-  private boolean isStoredChildOf(String id, String parent) {
-    SerializedClassifierInstance stored = nodesByID.get(id);
-    if (stored != null && parent.equals(stored.getParentNodeID())) {
-      return true;
-    }
-    return nodesByID.get(parent).contains(id);
+    contents.addAll(node.getAnnotations());
   }
 
   private static BulkCommandException partitionOrMismatch(
@@ -819,28 +1453,6 @@ class RepositoryData {
         String.valueOf(parent),
         "containerNodeId",
         String.valueOf(container));
-  }
-
-  /** Applies a validated plan. This is not expected to fail. */
-  private void apply(StorePlan plan) {
-    for (SerializedClassifierInstance updatedNode : plan.nodes) {
-      SerializedClassifierInstance existing = nodesByID.get(updatedNode.getID());
-      if (existing == null) {
-        indexAdd(updatedNode);
-      } else if (!classifierKeyOf(existing).equals(classifierKeyOf(updatedNode))) {
-        indexRemove(existing);
-        indexAdd(updatedNode);
-      }
-    }
-    for (String[] oldParentAndChild : plan.implicitlyRemovedFrom) {
-      removeContainedNode(oldParentAndChild[0], oldParentAndChild[1]);
-    }
-    plan.implicitlyMovedTo.forEach((id, parent) -> nodesByID.get(id).setParentNodeID(parent));
-    for (SerializedClassifierInstance node : plan.nodes) {
-      nodesByID.put(node.getID(), node);
-    }
-    partitionIDs.addAll(plan.newPartitions);
-    plan.removed.forEach(this::removeFromIndexAndNodes);
   }
 
   /**

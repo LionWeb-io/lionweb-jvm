@@ -286,6 +286,93 @@ public class TransactionalBulkCommandsTest {
   }
 
   @Test
+  public void storeReorderingChildrenKeepsThem() {
+    String classifiersBefore = server.nodesByClassifier(REPO).toString();
+    store(node("p1", null, "c2", "c1"));
+    RepositoryData data = server.getRepository(REPO);
+    assertEquals(List.of("c2", "c1"), data.nodesByID.get("p1").getChildren());
+    assertEquals(7, data.nodesByID.size());
+    assertEquals(classifiersBefore, server.nodesByClassifier(REPO).toString());
+    assertTrue(server.checkConsistency().isSuccessful(), server.checkConsistency().toString());
+  }
+
+  @Test
+  public void storeReorderingChildrenAndDroppingOneDeletesIt() {
+    server.store(REPO, Arrays.asList(node("p1", null, "c1", "c2", "c3"), node("c3", "p1")));
+    store(node("p1", null, "c3", "c1"));
+    RepositoryData data = server.getRepository(REPO);
+    assertEquals(List.of("c3", "c1"), data.nodesByID.get("p1").getChildren());
+    assertEquals(
+        new TreeSet<>(List.of("p1", "c1", "c3", "g1", "a1", "p2", "d1")),
+        new TreeSet<>(data.nodesByID.keySet()));
+    assertTrue(server.checkConsistency().isSuccessful(), server.checkConsistency().toString());
+  }
+
+  @Test
+  public void storeOfStoredChildListedTwiceIsRejectedAndNothingChanges() {
+    // c1 and c2 are not sent
+    assertRejectedAndUnchanged(
+        BulkMessageKind.NODE_LISTED_MORE_THAN_ONCE,
+        () -> store(node("p1", null, "c1", "c2", "c1")),
+        "nodeId",
+        "c1",
+        "parentNodeId",
+        "p1");
+    assertRejectedAndUnchanged(
+        BulkMessageKind.NODE_LISTED_MORE_THAN_ONCE,
+        () -> store(node("p1", null, "c2", "c1", "c2")),
+        "nodeId",
+        "c2",
+        "parentNodeId",
+        "p1");
+  }
+
+  @Test
+  public void storeOfStoredNodeTakenWhileItsParentKeepsItIsRejectedAndNothingChanges() {
+    // g1 is not sent: c2 takes it, but c1 still lists it
+    assertRejectedAndUnchanged(
+        BulkMessageKind.NODE_HAS_MULTIPLE_PARENTS,
+        () -> store(node("c2", "p1", "g1"), node("c1", "p1", "g1")),
+        "nodeId",
+        "g1",
+        "parentNodeId",
+        "c2",
+        "otherParentNodeId",
+        "c1");
+  }
+
+  @Test
+  public void storeOfNodeLeftUnderADeletedNodeIsRejectedAndNothingChanges() {
+    // p1 drops c1, but g1 is sent as still being a child of c1
+    assertRejectedAndUnchanged(
+        BulkMessageKind.PARENT_MISSING,
+        () -> store(node("p1", null, "c2"), node("g1", "c1")),
+        "nodeId",
+        "g1");
+  }
+
+  @Test
+  public void storeMovingNodesOutOfADeletedNodeKeepsThem() {
+    // p1 drops c1, whose child g1 goes under c2: a1 is deleted with c1
+    store(node("p1", null, "c2"), node("c2", "p1", "g1"));
+    RepositoryData data = server.getRepository(REPO);
+    assertEquals(
+        new TreeSet<>(List.of("p1", "c2", "g1", "p2", "d1")),
+        new TreeSet<>(data.nodesByID.keySet()));
+    assertEquals("c2", data.nodesByID.get("g1").getParentNodeID());
+    assertTrue(server.checkConsistency().isSuccessful(), server.checkConsistency().toString());
+  }
+
+  @Test
+  public void storeOfCycleThroughNodeWhichIsNotSentIsRejectedAndNothingChanges() {
+    store(node("g1", "c1", "h1"), node("h1", "g1"));
+    // c1 would go under h1, which is under g1 (not sent), which is under c1
+    assertRejectedAndUnchanged(BulkMessageKind.TREE_CYCLE, () -> store(node("h1", "g1", "c1")));
+    assertRejectedAndUnchanged(
+        BulkMessageKind.TREE_CYCLE, () -> store(node("h1", "g1", "c1"), node("c1", "h1", "g1")));
+  }
+
+  @Test
   public void storeDroppingAChildDeletesItWithItsDescendants() {
     store(node("p1", null, "c2"));
     RepositoryData data = server.getRepository(REPO);
