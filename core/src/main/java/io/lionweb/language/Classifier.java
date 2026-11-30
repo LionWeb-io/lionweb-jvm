@@ -395,21 +395,21 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   public @Nullable Property getPropertyByMetaPointer(MetaPointer metaPointer) {
 
     return this.allProperties().stream()
-        .filter(p -> (p).toMetaPointer().equals(metaPointer))
+        .filter(p -> p.toMetaPointer().equals(metaPointer))
         .findFirst()
         .orElse(null);
   }
 
   public @Nullable Containment getContainmentByMetaPointer(MetaPointer metaPointer) {
     return this.allContainments().stream()
-        .filter(p -> (p).toMetaPointer().equals(metaPointer))
+        .filter(p -> p.toMetaPointer().equals(metaPointer))
         .findFirst()
         .orElse(null);
   }
 
   public @Nullable Reference getReferenceByMetaPointer(MetaPointer metaPointer) {
     return this.allReferences().stream()
-        .filter(p -> (p).toMetaPointer().equals(metaPointer))
+        .filter(p -> p.toMetaPointer().equals(metaPointer))
         .findFirst()
         .orElse(null);
   }
@@ -417,10 +417,10 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   protected void combineFeatures(List<Feature<?>> featuresA, List<Feature<?>> featuresB) {
     Set<MetaPointer> existingMetapointers = new HashSet<>();
     for (Feature<?> f : featuresA) {
-      existingMetapointers.add((f).toMetaPointer());
+      existingMetapointers.add(f.toMetaPointer());
     }
     for (Feature<?> f : featuresB) {
-      MetaPointer metaPointer = (f).toMetaPointer();
+      MetaPointer metaPointer = f.toMetaPointer();
       if (!existingMetapointers.contains(metaPointer)) {
         existingMetapointers.add(metaPointer);
         featuresA.add(f);
