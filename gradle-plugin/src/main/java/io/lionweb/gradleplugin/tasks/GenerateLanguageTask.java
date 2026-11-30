@@ -90,7 +90,6 @@ public abstract class GenerateLanguageTask extends AbstractGenerationTask {
     List<SerializationChunk> sortedChunks =
         sortedChunksForVersion(lionWebVersion, projectChunks, dependenciesChunks);
     JsonSerialization serialization = createSerialization(lionWebVersion);
-    serialization.enableDynamicNodes();
     Set<Language> languagesLoadedFromProjectChunks = new HashSet<>();
     List<Language> languages =
         sortedChunks.stream()
