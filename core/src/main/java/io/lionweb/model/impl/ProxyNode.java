@@ -22,6 +22,11 @@ public class ProxyNode extends AbstractNode {
   }
 
   @Override
+  public boolean isProxy() {
+    return true;
+  }
+
+  @Override
   public Node getParent() {
     throw cannotDoBecauseProxy();
   }

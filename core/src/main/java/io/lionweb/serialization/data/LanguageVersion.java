@@ -1,6 +1,5 @@
 package io.lionweb.serialization.data;
 
-import io.lionweb.language.Language;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
@@ -48,13 +47,6 @@ public class LanguageVersion {
   private LanguageVersion(@Nullable String key, @Nullable String version) {
     this.key = key;
     this.version = version;
-  }
-
-  public static LanguageVersion fromLanguage(@Nonnull Language language) {
-    Objects.requireNonNull(language, "Language parameter should not be null");
-    Objects.requireNonNull(language.getVersion(), "Language version should not be null");
-    Objects.requireNonNull(language.getKey(), "Language key should not be null");
-    return of(language.getKey(), language.getVersion());
   }
 
   public static LanguageVersion fromMetaPointer(@Nonnull MetaPointer metaPointer) {
