@@ -47,13 +47,17 @@ public class ArchitectureTest {
               "io.lionweb.lioncore..",
               "io.lionweb.model..",
               "io.lionweb.serialization.data..",
-              "io.lionweb.utils..")
+              "io.lionweb.utils..",
+              "io.lionweb.validation..")
           .should()
           .dependOnClassesThat()
           .resideInAPackage("io.lionweb.serialization")
           .because("the serialization layer must be built on top of the model, not the other way");
 
-  /** The serialization data classes are plain data structures, independent of the node model. */
+  /**
+   * The serialization data classes are plain data structures, independent of the metamodel and of
+   * the node model.
+   */
   @ArchTest
   static final ArchRule serializationDataIsIndependentFromTheModel =
       noClasses()
@@ -63,10 +67,23 @@ public class ArchitectureTest {
           .dependOnClassesThat()
           .resideInAnyPackage(
               "io.lionweb.api..",
-              "io.lionweb.model..",
+              "io.lionweb.language..",
               "io.lionweb.lioncore..",
-              "io.lionweb.utils..")
-          .because("serialization data classes should be usable without the node model");
+              "io.lionweb.model..",
+              "io.lionweb.utils..",
+              "io.lionweb.validation..")
+          .because(
+              "serialization data classes should be usable without the metamodel and the node model");
+
+  /** The model interfaces do not depend on their implementations. */
+  @ArchTest
+  static final ArchRule modelDoesNotDependOnItsImplementation =
+      noClasses()
+          .that()
+          .resideInAPackage("io.lionweb.model")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("io.lionweb.model.impl..", "io.lionweb.serialization..");
 
   /** The repository API is used only by serialization, and only uses the model. */
   @ArchTest
@@ -96,11 +113,43 @@ public class ArchitectureTest {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * The dependencies currently allowed between the packages of core. Some of them form cycles
-   * (e.g., language and model depend on each other): this list documents them and prevents new ones
-   * from appearing. Moving code between classes never breaks this rule, while any new dependency
-   * between packages does. When a new dependency is intended, add it here; when one is removed,
-   * remove it from here too.
+   * The dependencies currently allowed between the packages of core. Moving code between classes
+   * never breaks this rule, while any new dependency between packages does. When a new dependency
+   * is intended, add it here; when one is removed, remove it from here too.
+   *
+   * <p>The packages {@code utils}, {@code serialization.data}, {@code api}, {@code validation} and
+   * {@code serialization} are not part of any cycle: {@code utils} and {@code serialization.data}
+   * depend on no other package (except {@code io.lionweb} for the latter), and nothing below {@code
+   * validation} and {@code serialization} depends on them.
+   *
+   * <p>The remaining cycles all involve {@code language}, {@code lioncore}, {@code model} and
+   * {@code model.impl}. They come from the fact that LionWeb is metacircular: the metamodel
+   * elements are themselves nodes, and they are defined by LionCore, which is a language.
+   *
+   * <ul>
+   *   <li><b>{@code language} &harr; {@code lioncore}: tolerated, intrinsic.</b> {@code LionCore}
+   *       defines the M3 concepts using the classes of {@code language} (e.g., {@code Concept},
+   *       {@code Property}), and every element of {@code language} returns its concept from {@code
+   *       LionCore} in {@code getClassifier()}. LionCore is the definition of the metamodel itself,
+   *       so this cannot be avoided.
+   *   <li><b>{@code language} &harr; {@code model}: tolerated, intrinsic.</b> The metamodel
+   *       elements are nodes ({@code Classifier}, {@code Concept} and the others implement {@code
+   *       Node} and use {@code ReferenceValue}), and every node has a classifier ({@code
+   *       ClassifierInstance.getClassifier()} returns a {@code Classifier}). The model and the
+   *       metamodel are defined in terms of each other by the LionWeb specification.
+   *   <li><b>{@code language} &harr; {@code model.impl}, {@code lioncore} &rarr; {@code
+   *       model.impl}: could be removed.</b> All the metamodel elements extend {@code M3Node},
+   *       which lives in {@code model.impl}, while the dynamic nodes of {@code model.impl} ({@code
+   *       DynamicNode}, {@code DynamicClassifierInstance}, ...) use {@code Classifier}, {@code
+   *       Property}, etc. {@code M3Node} is only the base class of the metamodel elements: moving
+   *       it to {@code language} would remove the dependencies of {@code language} and {@code
+   *       lioncore} on {@code model.impl}, and with them this cycle. It is a breaking change,
+   *       because {@code M3Node} is public.
+   * </ul>
+   *
+   * <p>{@code model.impl} &rarr; {@code model} and {@code language.assigners} &rarr; {@code
+   * language}/{@code model} are not cycles on their own: implementations depend on their
+   * interfaces, and the assigners work on languages and nodes.
    */
   static final Map<String, Set<String>> ALLOWED_PACKAGE_DEPENDENCIES = new HashMap<>();
 
@@ -110,8 +159,11 @@ public class ArchitectureTest {
     allow(
         "io.lionweb.language",
         "io.lionweb",
+        // Cycle, intrinsic: LionCore defines the metamodel with the classes of language
         "io.lionweb.lioncore",
+        // Cycle, intrinsic: metamodel elements are nodes, and nodes have a classifier
         "io.lionweb.model",
+        // Cycle, could be removed by moving M3Node to language
         "io.lionweb.model.impl",
         "io.lionweb.serialization.data",
         "io.lionweb.utils");
@@ -123,17 +175,23 @@ public class ArchitectureTest {
     allow(
         "io.lionweb.lioncore",
         "io.lionweb",
+        // Cycle, intrinsic: LionCore defines the metamodel with the classes of language
         "io.lionweb.language",
+        // Could be removed by moving M3Node to language
         "io.lionweb.model.impl",
         "io.lionweb.utils");
     allow(
         "io.lionweb.model",
         "io.lionweb",
+        // Cycle, intrinsic: nodes have a classifier, and metamodel elements are nodes
         "io.lionweb.language",
-        "io.lionweb.model.impl",
-        "io.lionweb.serialization.data",
         "io.lionweb.utils");
-    allow("io.lionweb.model.impl", "io.lionweb", "io.lionweb.language", "io.lionweb.model");
+    allow(
+        "io.lionweb.model.impl",
+        "io.lionweb",
+        // Cycle, could be removed by moving M3Node to language
+        "io.lionweb.language",
+        "io.lionweb.model");
     allow(
         "io.lionweb.serialization",
         "io.lionweb",
@@ -144,15 +202,17 @@ public class ArchitectureTest {
         "io.lionweb.model.impl",
         "io.lionweb.serialization.data",
         "io.lionweb.utils");
-    allow("io.lionweb.serialization.data", "io.lionweb", "io.lionweb.language");
+    allow("io.lionweb.serialization.data", "io.lionweb");
+    allow("io.lionweb.utils");
     allow(
-        "io.lionweb.utils",
+        "io.lionweb.validation",
         "io.lionweb",
         "io.lionweb.language",
         "io.lionweb.lioncore",
         "io.lionweb.model",
         "io.lionweb.model.impl",
-        "io.lionweb.serialization.data");
+        "io.lionweb.serialization.data",
+        "io.lionweb.utils");
   }
 
   private static void allow(String origin, String... targets) {
