@@ -353,15 +353,15 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
    * Retrieves a {@link PrimitiveType} by its name from the list of elements.
    *
    * <p>If an element with the specified name exists and is an instance of {@link PrimitiveType}, it
-   * is returned. Otherwise, a {@link RuntimeException} is thrown if the element exists but is not a
-   * {@link PrimitiveType}. If no element with the specified name exists, null is returned.
+   * is returned. Otherwise, an {@link IllegalArgumentException} is thrown if the element exists but
+   * is not a {@link PrimitiveType}. If no element with the specified name exists, null is returned.
    *
    * @param name the name of the desired {@link PrimitiveType}; must not be null
    * @return the {@link PrimitiveType} with the specified name if found and valid, or null if no
    *     such element exists
    * @throws NullPointerException if the name is null
-   * @throws RuntimeException if an element with the specified name exists but is not a {@link
-   *     PrimitiveType}
+   * @throws IllegalArgumentException if an element with the specified name exists but is not a
+   *     {@link PrimitiveType}
    */
   public @Nullable PrimitiveType getPrimitiveTypeByName(@Nonnull String name) {
     Objects.requireNonNull(name, "name should not be null");
@@ -372,22 +372,22 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     if (element instanceof PrimitiveType) {
       return (PrimitiveType) element;
     } else {
-      throw new RuntimeException("Element " + name + " is not a PrimitiveType");
+      throw new IllegalArgumentException("Element " + name + " is not a PrimitiveType");
     }
   }
 
   /**
    * Retrieves a {@link DataType} by its name from the list of elements. If an element with the
    * specified name exists and is an instance of {@link DataType}, it is returned. If the element
-   * exists but is not a {@link DataType}, a {@link RuntimeException} is thrown. If no element with
-   * the specified name exists, null is returned.
+   * exists but is not a {@link DataType}, an {@link IllegalArgumentException} is thrown. If no
+   * element with the specified name exists, null is returned.
    *
    * @param name the name of the desired {@link DataType}; must not be null
    * @return the {@link DataType} with the specified name if found and valid, or null if no such
    *     element exists
    * @throws NullPointerException if the name is null
-   * @throws RuntimeException if an element with the specified name exists but is not a {@link
-   *     DataType}
+   * @throws IllegalArgumentException if an element with the specified name exists but is not a
+   *     {@link DataType}
    */
   public @Nullable DataType<?> getDataTypeByName(@Nonnull String name) {
     Objects.requireNonNull(name, "name should not be null");
@@ -398,7 +398,7 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     if (element instanceof DataType) {
       return (DataType<?>) element;
     } else {
-      throw new RuntimeException("Element " + name + " is not a DataType");
+      throw new IllegalArgumentException("Element " + name + " is not a DataType");
     }
   }
 

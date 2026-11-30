@@ -53,8 +53,9 @@ public abstract class AbstractSerialization {
         @Override
         public void handleMissingClassifier(
             @NonNull MetaPointer serializedClassifier, @NonNull String id) {
-          throw new RuntimeException(
-              "No metaPointer available for " + serializedClassifier + " for node " + id);
+          throw new UnresolvedClassifierException(
+              serializedClassifier,
+              "No classifier available for " + serializedClassifier + " for node " + id);
         }
       };
 

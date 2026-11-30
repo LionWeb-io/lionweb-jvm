@@ -86,14 +86,7 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
   /** The container is always the parent. It is just casted for convenience. */
   @Override
   public @Nullable NamespaceProvider getContainer() {
-    if (this.getParent() == null) {
-      return null;
-    }
-    if (this.getParent() instanceof NamespaceProvider) {
-      return (NamespaceProvider) this.getParent();
-    } else {
-      throw new IllegalStateException("The parent is not a NamespaceProvider");
-    }
+    return NamespacedEntitySupport.containerOf(this);
   }
 
   @Override

@@ -21,10 +21,15 @@ import javax.annotation.Nullable;
  */
 public class LanguageValidator extends Validator<Language> {
 
+  /**
+   * Validates the given language.
+   *
+   * @throws InvalidLanguageException if the validation reports errors
+   */
   public static void ensureIsValid(Language language) {
     ValidationResult vr = new LanguageValidator().validate(language);
     if (!vr.isSuccessful()) {
-      throw new RuntimeException("Invalid language: " + vr.getIssues());
+      throw new InvalidLanguageException(language, vr);
     }
   }
 
