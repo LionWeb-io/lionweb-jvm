@@ -45,6 +45,7 @@ import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartiti
 import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartitionContentsResponse;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsRequest;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsResponse;
+import io.lionweb.language.Classifier;
 import io.lionweb.language.Containment;
 import io.lionweb.language.Language;
 import io.lionweb.language.Property;
@@ -694,12 +695,34 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         .originCommands.stream().anyMatch(src -> src.participationId.equals(this.participationId));
   }
 
+  private static void setPropertyValueByMetaPointer(
+      @NotNull ClassifierInstance<?> instance,
+      @NotNull MetaPointer propertyMetaPointer,
+      @Nullable Object value) {
+    Classifier<?> classifier = instance.getClassifier();
+    if (classifier == null) {
+      throw new IllegalStateException(
+          "Classifier should not be null for "
+              + instance
+              + " (class "
+              + instance.getClass().getCanonicalName()
+              + ")");
+    }
+    Property property = classifier.getPropertyByMetaPointer(propertyMetaPointer);
+    if (property == null) {
+      throw new IllegalArgumentException(
+          "Concept "
+              + classifier.qualifiedName()
+              + " does not contained a property with MetaPointer "
+              + propertyMetaPointer);
+    }
+    instance.setPropertyValue(property, value);
+  }
+
   private void onPropertyChanged(@NotNull PropertyChanged event) {
     forEachNode(
         event.node,
-        instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+        instance -> setPropertyValueByMetaPointer(instance, event.property, event.newValue));
   }
 
   /**
@@ -786,16 +809,12 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   private void onPropertyAdded(@NotNull PropertyAdded event) {
     forEachNode(
         event.node,
-        instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+        instance -> setPropertyValueByMetaPointer(instance, event.property, event.newValue));
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
     forEachNode(
-        event.node,
-        instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(instance, event.property, null));
+        event.node, instance -> setPropertyValueByMetaPointer(instance, event.property, null));
   }
 
   private void onReferenceChanged(@NotNull ReferenceChanged event) {

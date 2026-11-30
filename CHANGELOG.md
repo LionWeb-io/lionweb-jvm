@@ -11,6 +11,10 @@ Generic `RuntimeException`s are replaced by more specific exceptions. Unless not
 * `LanguageValidator.ensureIsValid`: an invalid language is reported with the new `InvalidLanguageException`, a subclass of `IllegalArgumentException` exposing the language and the `ValidationResult`, instead of a `RuntimeException`. The message is unchanged
 * `JsonSerialization.deserializeToNodes(URL)` and `NetworkUtils.getStringFromUrl`: network failures are thrown as the `IOException` both methods already declare, instead of a `RuntimeException` wrapping it. Only `IOException`s are retried
 
+Breaking changes:
+
+* Remove `ClassifierInstanceUtils.setPropertyValueByMetaPointer`, so that the package `io.lionweb.model` no longer depends on `io.lionweb.serialization.data` (issue #539). Resolve the property with `classifier.getPropertyByMetaPointer(metaPointer)` and then call `instance.setPropertyValue(property, value)`
+
 Other changes:
 
 * Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`), in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), in the M3 elements (`Feature`, `LanguageEntity`), in the Gradle plugin tasks (`GenerateLanguageTask`, `GenerateNodeClassesTask`) and in the server web UIs (`WebUIServer`, `DemoClientWebServer`), without changes to behavior or public API
