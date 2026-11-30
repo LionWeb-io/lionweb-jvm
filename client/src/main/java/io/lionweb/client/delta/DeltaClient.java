@@ -53,6 +53,7 @@ import io.lionweb.model.*;
 import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.DataTypesValuesSerialization;
+import io.lionweb.serialization.MetaPointerUtils;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.UnavailableNodePolicy;
 import io.lionweb.serialization.data.MetaPointer;
@@ -698,7 +699,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
@@ -787,15 +788,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.node,
         instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(
+            MetaPointerUtils.setPropertyValueByMetaPointer(
                 instance, event.property, event.newValue));
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
     forEachNode(
         event.node,
-        instance ->
-            ClassifierInstanceUtils.setPropertyValueByMetaPointer(instance, event.property, null));
+        instance -> MetaPointerUtils.setPropertyValueByMetaPointer(instance, event.property, null));
   }
 
   private void onReferenceChanged(@NotNull ReferenceChanged event) {
