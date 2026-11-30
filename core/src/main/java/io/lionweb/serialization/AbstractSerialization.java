@@ -8,7 +8,6 @@ import io.lionweb.api.LocalClassifierInstanceResolver;
 import io.lionweb.language.*;
 import io.lionweb.model.*;
 import io.lionweb.model.impl.AbstractClassifierInstance;
-import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.data.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -590,14 +589,14 @@ public abstract class AbstractSerialization {
             annotatedNodes.add(node);
           }
           ClassifierInstance<?> parent = classifierInstanceResolver.resolve(node.getParentNodeID());
-          if (parent instanceof ProxyNode
+          if (parent != null
+              && parent.isProxy()
               && unavailableParentPolicy == UnavailableNodePolicy.PROXY_NODES) {
             // For real parents, the parent is not set directly, but it is set indirectly
             // when adding the child to the parent. For proxy nodes instead we need to set
             // the parent explicitly
-            ProxyNode proxyParent = (ProxyNode) parent;
             if (classifierInstance instanceof HasSettableParent) {
-              ((HasSettableParent) classifierInstance).setParent(proxyParent);
+              ((HasSettableParent) classifierInstance).setParent(parent);
             } else {
               throw new UnsupportedOperationException(
                   "We do not know how to set explicitly the parent of " + classifierInstance);
