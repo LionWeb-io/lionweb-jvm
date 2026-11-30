@@ -1,4 +1,0 @@
-Method <io.lionweb.serialization.SerializedJsonComparisonUtils.assertEquivalentLionWebJson(com.google.gson.JsonObject, com.google.gson.JsonObject)> calls constructor <java.lang.RuntimeException.<init>(java.lang.String)> in (SerializedJsonComparisonUtils.java:28)
-Method <io.lionweb.serialization.SerializedJsonComparisonUtils.assertEquivalentLionWebJson(com.google.gson.JsonObject, com.google.gson.JsonObject)> calls constructor <java.lang.RuntimeException.<init>(java.lang.String)> in (SerializedJsonComparisonUtils.java:31)
-Method <io.lionweb.utils.LanguageValidator.ensureIsValid(io.lionweb.language.Language)> calls constructor <java.lang.RuntimeException.<init>(java.lang.String)> in (LanguageValidator.java:27)
-Method <io.lionweb.utils.NetworkUtils.attemptUrlToInputStream(java.net.URL, java.util.Map)> calls constructor <java.lang.RuntimeException.<init>(java.lang.Throwable)> in (NetworkUtils.java:114)

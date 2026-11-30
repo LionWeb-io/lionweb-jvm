@@ -13,7 +13,6 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
-import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -24,11 +23,8 @@ import java.util.Set;
 /**
  * Architecture rules for the core module.
  *
- * <p>Rules that the code base already satisfies are enforced strictly. The dependencies between
- * packages are checked against an explicit allow-list ({@link #ALLOWED_PACKAGE_DEPENDENCIES}).
- * Rules that are currently violated (generic exceptions) are frozen: existing violations are
- * recorded in {@code src/test/resources/archunit_store} and only new violations make the build
- * fail. When a frozen violation is fixed, it is automatically removed from the store.
+ * <p>The dependencies between packages are checked against an explicit allow-list ({@link
+ * #ALLOWED_PACKAGE_DEPENDENCIES}).
  */
 @AnalyzeClasses(
     packages = "io.lionweb",
@@ -221,7 +217,7 @@ public class ArchitectureTest {
 
   @ArchTest
   static final ArchRule noGenericExceptions =
-      FreezingArchRule.freeze(GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS);
+      GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
 
   @ArchTest
   static final ArchRule noJavaUtilLogging =
