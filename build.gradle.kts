@@ -58,10 +58,8 @@ allprojects {
     }
 }
 
-// Copy-paste detection (PMD CPD) on production sources of all modules.
-// The build fails when duplications are found; reports are written to build/reports/cpd.
 cpd {
-    toolVersion = "7.30.0"
+    toolVersion = libs.versions.pmdVersion.get()
     minimumTokenCount = 100
 }
 

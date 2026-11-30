@@ -13,8 +13,9 @@ Generic `RuntimeException`s are replaced by more specific exceptions. Unless not
 
 Other changes:
 
-* Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`) and in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), without changes to behavior or public API
-* Bump dependencies: guava 33.8.0, json-schema-validator 3.0.9, javapoet 0.23.0, clikt 5.2.1, kotest 6.2.7, Gradle 9.9.2, dokka 2.3.0 and `io.github.ben-manes.versions` 0.67.0
+* Remove duplicated code in the client (`ClientForBulkAPIs`, `ClientForHistoryAPIs`, `ClientForJSONLevelBulkAPIs`, `ClientForDBAdminAPIs`), in the node implementations (`AbstractNode`, `DynamicNode`, `DynamicClassifierInstance`, `M3Node`, `SerializedClassifierInstance`), in the M3 elements (`Feature`, `LanguageEntity`), in the Gradle plugin tasks (`GenerateLanguageTask`, `GenerateNodeClassesTask`) and in the server web UIs (`WebUIServer`, `DemoClientWebServer`), without changes to behavior or public API
+* The build checks for duplicated code with PMD CPD (`cpdCheck` for Java, `cpdKotlinCheck` for Kotlin, both part of `check`): duplications of at least 100 tokens in production sources make the build fail
+* Bump dependencies: guava 33.8.0, json-schema-validator 3.0.9, javapoet 0.23.0, clikt 5.2.1, kotest 6.2.7, EMF Common 2.47.0, EMF Ecore 2.44.0, Gradle 9.9.2, dokka 2.3.0 and `io.github.ben-manes.versions` 0.67.0
 
 ### Version 1.4.8
 
