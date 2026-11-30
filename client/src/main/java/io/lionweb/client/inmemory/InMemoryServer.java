@@ -88,12 +88,18 @@ public class InMemoryServer {
     deltaChannels.remove(repositoryName);
   }
 
+  /**
+   * The ids of the partitions of the repository, in the order in which they were created.
+   *
+   * @return a list which cannot be modified, and which is not affected by later changes to the
+   *     repository
+   */
   public @NotNull List<String> listPartitionIDs(@NotNull String repositoryName) {
     Objects.requireNonNull(repositoryName, "RepositoryName should not be null");
     RepositoryData repositoryData = getRepository(repositoryName);
     repositoryData.lock.readLock().lock();
     try {
-      return repositoryData.partitionIDs.copy();
+      return repositoryData.partitionIDs.unmodifiableSnapshot();
     } finally {
       repositoryData.lock.readLock().unlock();
     }

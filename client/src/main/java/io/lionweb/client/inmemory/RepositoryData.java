@@ -38,8 +38,8 @@ class RepositoryData {
 
   /**
    * The ids of the partitions, in creation order. Membership checks, additions and removals are
-   * O(1) (a linked hash set). Listing the partitions copies a cached array, rebuilt only after the
-   * partitions changed, so that repeated listings are a plain array copy.
+   * O(1) (a linked hash set). Listing the partitions returns a cached list, rebuilt only after the
+   * partitions changed, so that repeated listings cost nothing.
    */
   static final class PartitionIDs extends AbstractSet<String> {
     private final Set<String> ids = new LinkedHashSet<>();
@@ -106,9 +106,13 @@ class RepositoryData {
       return current;
     }
 
-    /** A copy of the ids, in creation order: a single array copy, unless the partitions changed. */
-    List<String> copy() {
-      return new ArrayList<>(snapshot());
+    /**
+     * The ids at the time of the call, in creation order, as a list which cannot be modified and
+     * which is not affected by later changes to the partitions. Nothing is copied, unless the
+     * partitions changed since the last call.
+     */
+    List<String> unmodifiableSnapshot() {
+      return Collections.unmodifiableList(snapshot());
     }
 
     @Override
