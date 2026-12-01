@@ -26,6 +26,7 @@ For visibility on the future plans regarding this project refer to the [Roadmap]
 This library supports versions 2023.1 and 2024.1 of the specification.
 Known divergences from 2024.1 are tracked in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458),
 and support for 2026.1 in [#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450).
+Deviations we chose not to fix, and why, are documented in [SPEC_DEVIATIONS.md](SPEC_DEVIATIONS.md).
 
 ## Using the library
 

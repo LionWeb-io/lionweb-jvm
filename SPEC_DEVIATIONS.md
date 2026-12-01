@@ -1,0 +1,60 @@
+# Intentional deviations from the specification
+
+This document lists places where LionWeb JVM knowingly does not follow the
+[LionWeb specification](https://lionweb.io/specification/), and explains why.
+
+These are deliberate choices, not bugs. Divergences that we still intend to fix are tracked in
+[#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458).
+
+## The JSON deserializer does not enforce the full chunk structure
+
+Decided in [#463](https://github.com/LionWeb-io/lionweb-jvm/issues/463) after evaluating
+[PR #526](https://github.com/LionWeb-io/lionweb-jvm/pull/526).
+
+### What the specification asks
+
+The [serialization specification](https://lionweb.io/specification/2024.1/serialization/serialization.html)
+says a chunk must be rejected when:
+
+- it contains members that the specification does not define, anywhere in the chunk;
+- it contains duplicate JSON keys (this one is a SHOULD);
+- node ids, meta-pointer keys or language keys are not valid identifiers, or language versions are empty;
+- the `languages` list does not contain every language used in the chunk, or contains duplicates.
+
+### What LionWeb JVM does
+
+`LowLevelJsonSerialization` and `JsonSerialization` stay tolerant on read:
+
+- Unspecified members are rejected only at the chunk root and inside `languages`. Elsewhere they
+  are ignored, and the legacy `children` member of nodes is still accepted.
+- With duplicate JSON keys, the last value wins silently.
+- Ids, keys and versions are not validated while reading.
+- Languages missing from the `languages` list are added automatically, and duplicates are dropped.
+
+### Why
+
+Deserialization is the hottest path of the library, and these checks are not free:
+
+- As implemented in PR #526, they made the default deserialization path 9–40% slower end to end,
+  and up to 1.47x slower in the low-level stage.
+- A rewrite that did all the checks in a single pass still cost about 7% end to end, and 11–20% in
+  the low-level stage. Most of what remains is likely the validation of identifier characters,
+  which requires scanning every id, parent, child and reference-target string of every node.
+
+The checks for unspecified members and for the `languages` list could be made nearly free. But
+they bring the rest of the cost: a strict default rejects chunks that load fine today, so it breaks
+existing users and stored data.
+
+We also do not want two modes, one strict and one tolerant. That doubles the behaviour to test,
+document and maintain, and the benefit is small: these are minor details of the format, and chunks
+produced by this library already conform to the specification.
+
+### If you need strict checking
+
+Run `io.lionweb.validation.ChunkValidator` explicitly on the deserialized `SerializationChunk`. It
+checks node ids, reference targets, meta-pointers, declared languages and duplicate node ids, and
+you pay its cost only when you ask for it.
+
+It cannot detect unspecified members or duplicate JSON keys, because these are lost when the JSON
+is parsed. For the same reason it cannot see the languages that were added automatically or
+dropped while reading.
