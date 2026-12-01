@@ -344,6 +344,14 @@ public class LionCore {
       }
 
       checkIDs(instance, versionIDSuffix);
+      // LionCore is never modified after being built, and its classifiers are used continuously
+      // when accessing M3 elements reflectively (e.g., while deserializing languages), so we
+      // prevent their features from being recomputed whenever any M3 element is modified.
+      for (LanguageEntity<?> element : instance.getElements()) {
+        if (element instanceof Classifier<?>) {
+          ((Classifier<?>) element).freezeFeaturesCache();
+        }
+      }
       INSTANCES.put(lionWebVersion, instance);
     }
     return INSTANCES.get(lionWebVersion);

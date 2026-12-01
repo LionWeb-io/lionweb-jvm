@@ -1,8 +1,6 @@
 package io.lionweb.language;
 
 import io.lionweb.LionWebVersion;
-import io.lionweb.model.Node;
-import io.lionweb.model.ReferenceValue;
 import io.lionweb.model.impl.M3Node;
 import io.lionweb.serialization.data.MetaPointer;
 import java.util.*;
@@ -26,6 +24,15 @@ import javax.annotation.Nullable;
 public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     implements NamespaceProvider {
 
+  /*
+   * Caches for allFeatures() and its filtered variants. They depend not only on this classifier
+   * but also on its ancestors (and on the keys of the features and of their languages), so they
+   * are validated against a global counter of M3 modifications (see
+   * M3Node#m3ModificationCount()). When the counter differs from the one recorded when the caches
+   * were filled, all of them are discarded.
+   */
+  private long cachesModificationCount = -1;
+  private boolean featuresCacheFrozen = false;
   private List<Feature<?>> cachedAllFeatures = null;
   private List<Property> cachedAllProperties = null;
   private List<Containment> cachedAllContainments = null;
@@ -101,7 +108,20 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     return result;
   }
 
+  /**
+   * Verify the caches are still valid, discarding them if any M3 element has been modified since
+   * they were computed. On the hit path this costs a single long comparison.
+   */
+  private void validateCaches() {
+    long current = m3ModificationCount();
+    if (cachesModificationCount != current && !featuresCacheFrozen) {
+      invalidateFeaturesCache();
+      cachesModificationCount = current;
+    }
+  }
+
   public @Nonnull List<Feature<?>> allFeatures() {
+    validateCaches();
     if (cachedAllFeatures == null) {
       // TODO Should this return features which are overriden?
       // TODO Should features be returned in a particular order?
@@ -115,7 +135,22 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
 
   public abstract @Nonnull List<Feature<?>> inheritedFeatures();
 
+  /**
+   * Declare that neither this classifier nor its ancestors will be modified anymore, so that the
+   * results of {@link #allFeatures()} and related methods can be cached permanently, instead of
+   * being recomputed after any modification to any M3 element. This is used for classifiers which
+   * are effectively immutable, such as the ones of LionCore, whose features are accessed
+   * continuously while building or deserializing languages.
+   *
+   * <p>Modifying a classifier with a frozen features cache, or one of its ancestors, leads to stale
+   * results, unless {@link #invalidateFeaturesCache()} is called explicitly.
+   */
+  public void freezeFeaturesCache() {
+    this.featuresCacheFrozen = true;
+  }
+
   public @Nonnull List<Property> allProperties() {
+    validateCaches();
     if (cachedAllProperties == null) {
       cachedAllProperties = filterFeatures(Property.class);
     }
@@ -123,6 +158,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   }
 
   public @Nonnull List<Containment> allContainments() {
+    validateCaches();
     if (cachedAllContainments == null) {
       cachedAllContainments = filterFeatures(Containment.class);
     }
@@ -130,6 +166,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   }
 
   public @Nonnull List<Reference> allReferences() {
+    validateCaches();
     if (cachedAllReferences == null) {
       cachedAllReferences = filterFeatures(Reference.class);
     }
@@ -137,6 +174,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   }
 
   public @Nonnull List<Link<?>> allLinks() {
+    validateCaches();
     if (cachedAllLinks == null) {
       cachedAllLinks = (List<Link<?>>) (List<?>) filterFeatures(Link.class);
     }
@@ -429,8 +467,9 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   }
 
   /**
-   * Call this method whenever a feature is added/removed, or when the superclass/implemented
-   * interfaces change.
+   * Discard the cached features of this classifier. Note that it is normally not necessary to call
+   * this method, as caches are automatically invalidated whenever any M3 element is modified
+   * through the M3Node API.
    */
   protected void invalidateFeaturesCache() {
     this.cachedAllFeatures = null;
@@ -438,79 +477,6 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     this.cachedAllContainments = null;
     this.cachedAllReferences = null;
     this.cachedAllLinks = null;
-  }
-
-  private final Set<String> featuresRelevantForCaching =
-      Set.of("extends", "implements", "features");
-
-  private void considerClearingCaches(@Nonnull String linkName) {
-    if (featuresRelevantForCaching.contains(linkName)) {
-      invalidateFeaturesCache();
-    }
-  }
-
-  @Override
-  public int addReferenceValue(
-      @Nonnull Reference reference, @Nullable ReferenceValue referenceValue) {
-    considerClearingCaches(reference.getName());
-    int result = super.addReferenceValue(reference, referenceValue);
-    considerClearingCaches(reference.getName());
-    return result;
-  }
-
-  @Override
-  public int addReferenceValue(
-      @Nonnull Reference reference, int index, @Nullable ReferenceValue referenceValue) {
-    int result = super.addReferenceValue(reference, index, referenceValue);
-    considerClearingCaches(reference.getName());
-    return result;
-  }
-
-  @Override
-  public void setReferenceValues(
-      @Nonnull Reference reference, @Nonnull List<? extends ReferenceValue> values) {
-    super.setReferenceValues(reference, values);
-    considerClearingCaches(reference.getName());
-  }
-
-  @Override
-  public void setReferred(@Nonnull Reference reference, int index, @Nullable Node referredNode) {
-    super.setReferred(reference, index, referredNode);
-    considerClearingCaches(reference.getName());
-  }
-
-  @Override
-  protected int addReferenceMultipleValue(String linkName, ReferenceValue value) {
-    int result = super.addReferenceMultipleValue(linkName, value);
-    considerClearingCaches(linkName);
-    return result;
-  }
-
-  @Override
-  protected int addReferenceMultipleValue(String linkName, int index, ReferenceValue value) {
-    int result = super.addReferenceMultipleValue(linkName, index, value);
-    considerClearingCaches(linkName);
-    return result;
-  }
-
-  @Override
-  protected void setReferenceSingleValue(@Nonnull String linkName, @Nullable ReferenceValue value) {
-    super.setReferenceSingleValue(linkName, value);
-    considerClearingCaches(linkName);
-  }
-
-  @Override
-  protected boolean addContainmentMultipleValue(@Nonnull String linkName, Node value) {
-    boolean result = super.addContainmentMultipleValue(linkName, value);
-    considerClearingCaches(linkName);
-    return result;
-  }
-
-  @Override
-  protected boolean addContainmentMultipleValue(@Nonnull String linkName, Node value, int index) {
-    boolean result = super.addContainmentMultipleValue(linkName, value, index);
-    considerClearingCaches(linkName);
-    return result;
   }
 
   private <T extends Feature<?>> List<T> filterFeatures(Class<T> featureClass) {
