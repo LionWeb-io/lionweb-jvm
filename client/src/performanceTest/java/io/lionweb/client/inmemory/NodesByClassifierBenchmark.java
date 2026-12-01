@@ -79,7 +79,7 @@ public class NodesByClassifierBenchmark {
 
     // Store the first node as partition root; the rest as flat children of root
     repo.partitionIDs.add("node-0");
-    repo.store(nodes);
+    repo.storeTransactional(nodes);
     return repo;
   }
 

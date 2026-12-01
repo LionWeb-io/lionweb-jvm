@@ -27,7 +27,7 @@ public class RepositoryDataTest {
         new SerializedClassifierInstance("n1", MetaPointer.get("l1", "1.0", "c1"));
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Collections.singletonList(n1));
+    repositoryData.storeTransactional(Collections.singletonList(n1));
     assertEquals(new HashSet<>(Collections.singletonList("n1")), repositoryData.nodesByID.keySet());
   }
 
@@ -53,7 +53,7 @@ public class RepositoryDataTest {
     n4.setParentNodeID("n2");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2, n3, n4));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3, n4));
     assertEquals(
         new HashSet<>(Arrays.asList("n1", "n2", "n3", "n4")), repositoryData.nodesByID.keySet());
   }
@@ -80,7 +80,7 @@ public class RepositoryDataTest {
     n4.setParentNodeID("n2");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2, n3, n4));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3, n4));
     assertEquals(
         new HashSet<>(Arrays.asList("n1", "n2", "n3", "n4")), repositoryData.nodesByID.keySet());
 
@@ -94,7 +94,7 @@ public class RepositoryDataTest {
         MetaPointer.get("l1", "1.0", "containmentA"), Arrays.asList("n3", "n5"));
     n3b.setParentNodeID("n1");
     n5b.setParentNodeID("n1");
-    repositoryData.store(Arrays.asList(n1b, n3b, n5b));
+    repositoryData.storeTransactional(Arrays.asList(n1b, n3b, n5b));
 
     // n2 is not anymore a child of n1, so it should be removed
     // n2 has two children: n3 and n4. n3 has been replaced under n1
@@ -110,7 +110,7 @@ public class RepositoryDataTest {
     assertEquals(Collections.singletonList("id-1"), repoData.ids(1));
     // If I store a node with id-2, the system should not assign me such id later on
     repoData.partitionIDs.add("id-2");
-    repoData.store(
+    repoData.storeTransactional(
         Collections.singletonList(
             new SerializedClassifierInstance(
                 "id-2", LionCoreBuiltins.getNode(LionWebVersion.v2023_1).toMetaPointer())));
@@ -133,7 +133,7 @@ public class RepositoryDataTest {
     MetaPointer mp = MetaPointer.get("l1", "1.0", "c1");
     SerializedClassifierInstance n1 = new SerializedClassifierInstance("n1", mp);
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Collections.singletonList(n1));
+    repositoryData.storeTransactional(Collections.singletonList(n1));
 
     ClassifierKey key = new ClassifierKey("l1", "c1");
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(null);
@@ -153,11 +153,11 @@ public class RepositoryDataTest {
     n2.setParentNodeID("n1");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2));
 
     // Delete n2 by updating n1 to have no children
     SerializedClassifierInstance n1b = new SerializedClassifierInstance("n1", mp);
-    repositoryData.store(Collections.singletonList(n1b));
+    repositoryData.storeTransactional(Collections.singletonList(n1b));
 
     ClassifierKey key = new ClassifierKey("l1", "c1");
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(null);
@@ -172,11 +172,9 @@ public class RepositoryDataTest {
     MetaPointer mp = MetaPointer.get("l1", "1.0", "c1");
     SerializedClassifierInstance n1 = new SerializedClassifierInstance("n1", mp);
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Collections.singletonList(n1));
+    repositoryData.storeTransactional(Collections.singletonList(n1));
 
-    // Delete n1 by storing a version with no children (n1 is a partition root; removing partition)
-    repositoryData.partitionIDs.remove("n1");
-    repositoryData.deleteNodeAndDescendant("n1");
+    repositoryData.deletePartitionsTransactional(Collections.singletonList("n1"));
 
     ClassifierKey key = new ClassifierKey("l1", "c1");
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(null);
@@ -196,7 +194,7 @@ public class RepositoryDataTest {
     n3.setParentNodeID("n1");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2, n3));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3));
 
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(null);
     assertEquals(2, result.size());
@@ -216,7 +214,7 @@ public class RepositoryDataTest {
     n3.setParentNodeID("n1");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2, n3));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3));
 
     ClassifierKey key = new ClassifierKey("l1", "c1");
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(2);
@@ -234,11 +232,11 @@ public class RepositoryDataTest {
     MetaPointer mp2 = MetaPointer.get("l1", "1.0", "c2");
     SerializedClassifierInstance n1 = new SerializedClassifierInstance("n1", mp1);
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Collections.singletonList(n1));
+    repositoryData.storeTransactional(Collections.singletonList(n1));
 
     // Re-store n1 with a different classifier
     SerializedClassifierInstance n1b = new SerializedClassifierInstance("n1", mp2);
-    repositoryData.store(Collections.singletonList(n1b));
+    repositoryData.storeTransactional(Collections.singletonList(n1b));
 
     Map<ClassifierKey, ClassifierResult> result = repositoryData.nodesByClassifier(null);
     assertFalse(result.containsKey(new ClassifierKey("l1", "c1")));
@@ -268,12 +266,12 @@ public class RepositoryDataTest {
     n4.setParentNodeID("n2");
 
     repositoryData.partitionIDs.add("n1");
-    repositoryData.store(Arrays.asList(n1, n2, n3, n4));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3, n4));
     SerializedClassifierInstance ann1 =
         new SerializedClassifierInstance("ann1", MetaPointer.get("lAnnotations", "1.0", "a1"));
     ann1.setParentNodeID("n1");
     n1.addAnnotation("ann1");
-    repositoryData.store(Arrays.asList(n1, n2, n3, n4, ann1));
+    repositoryData.storeTransactional(Arrays.asList(n1, n2, n3, n4, ann1));
 
     assertEquals(
         new HashSet<>(Arrays.asList("n1", "n2", "n3", "n4", "ann1")),

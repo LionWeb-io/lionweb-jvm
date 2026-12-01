@@ -20,5 +20,11 @@ public final class CustomErrorCode {
    */
   public static final String NOT_IMPLEMENTED = "Custom_notImplemented";
 
+  /**
+   * A command would lead to a malformed tree, in a way not covered by the standard error codes: for
+   * example, the chunk of a new child or annotation does not contain exactly one tree.
+   */
+  public static final String INVALID_TREE = "Custom_invalidTree";
+
   private CustomErrorCode() {}
 }
