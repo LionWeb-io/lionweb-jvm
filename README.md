@@ -55,6 +55,19 @@ Contains LionCore (M2) and LionWeb (M1) implementations in Java, including (de-)
 ## Emf
 Contains im/exporters to convert models between LionCore &harr; Ecore and LionWeb &harr; EMF.
 
+`EMFModelImporter` and `EMFModelExporter` support EAttributes of type `EInt`, `EString` and `EBoolean` out of the box; for other types the import fails with an `UnsupportedOperationException`. To support other EDataTypes (e.g., `EDouble`, `EDate` or your own EDataTypes), register an `EAttributeTypeHandler`, which converts the values in both directions:
+
+```java
+EAttributeTypeHandlerRegistry handlers =
+    new EAttributeTypeHandlerRegistry()
+        // represent EDouble values as strings in LionWeb, using the EFactory of the EDataType
+        .register(EAttributeTypeHandler.asString(EcorePackage.eINSTANCE.getEDouble()))
+        // or define the conversions explicitly
+        .register(EAttributeTypeHandler.of(myEDataType, emfValue -> ..., lionWebValue -> ...));
+importer.setAttributeTypeHandlers(handlers);
+exporter.setAttributeTypeHandlers(handlers);
+```
+
 ## Emf-cli
 A command line tool (`lionweb-emf`) exposing the im/exporters of the _emf_ sub-project.
 
@@ -121,6 +134,16 @@ plugins {
 ```
 
 The plugin exposes tasks `generateLWLanguages` and `generateLWNodeClasses`, and a `lionweb { }` extension block for configuring input/output directories, package names, primitive type mappings, and more.
+
+For each language, `generateLWNodeClasses` also generates a `<Language>Serialization` class (e.g., `LibrarySerialization` for a language named `Library`). It registers the language, the generated concept classes and the generated enumerations on a serialization, so that nodes are deserialized into instances of the generated classes:
+
+```java
+JsonSerialization serialization = SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
+LibrarySerialization.register(serialization);
+List<Node> nodes = serialization.deserializeToNodes(json); // instances of the generated classes
+```
+
+Languages the generated language depends on must be registered separately.
 
 ## Server
 A standalone LionWeb repository server backed by an in-memory store. It exposes two protocols simultaneously:

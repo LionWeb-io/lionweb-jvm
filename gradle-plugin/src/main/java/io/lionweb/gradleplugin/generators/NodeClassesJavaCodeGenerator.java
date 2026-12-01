@@ -114,12 +114,14 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
   private void generate(@Nonnull Language language, @Nonnull GenerationContext generationContext) {
     Objects.requireNonNull(language, "language should not be null");
     Objects.requireNonNull(generationContext, "languageContext should not be null");
+    List<Concept> generatedConcepts = new ArrayList<>();
     language
         .getConcepts()
         .forEach(
             concept -> {
               try {
                 generateConcept(concept, generationContext);
+                generatedConcepts.add(concept);
               } catch (Throwable t) {
                 if (logger != null) {
                   logger.error("Failed to generate concept " + concept.getName(), t);
@@ -136,6 +138,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     language
         .getEnumerations()
         .forEach(enumeration -> generateEnumeration(enumeration, generationContext));
+    new SerializationRegistrationGenerator(destinationDir)
+        .generate(language, generatedConcepts, generationContext);
   }
 
   private void generateEnumeration(

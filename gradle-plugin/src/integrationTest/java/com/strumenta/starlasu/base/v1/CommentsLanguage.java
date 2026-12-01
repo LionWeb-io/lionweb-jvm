@@ -46,6 +46,8 @@ public class CommentsLanguage {
           new LowLevelJsonSerialization().deserializeSerializationBlock(json);
       JsonSerialization ser =
           SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+      // The comments language depends on StarLasu
+      ser.registerLanguage(ASTLanguageV1.getLanguage());
       Language lang =
           (Language)
               ser.deserializeSerializationChunk(chunk).stream()
