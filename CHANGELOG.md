@@ -3,6 +3,7 @@
 ### Version 1.5.1
 
 * EMF: allow registering handlers for additional EAttribute types. `EMFModelImporter` and `EMFModelExporter` now convert attribute values through an `EAttributeTypeHandlerRegistry` (package `io.lionweb.emf.mapping`), configurable with `setAttributeTypeHandlers` or `registerAttributeTypeHandler`. An `EAttributeTypeHandler` defines, for some EDataTypes, how values are converted from EMF to LionWeb and back; `EAttributeTypeHandler.of`, `identity` and `asString` create handlers for a single EDataType. EInt, EString and EBoolean remain supported by default and other types still fail on import with an `UnsupportedOperationException`, so nothing changes for existing users (issue #477)
+* Gradle plugin: `generateLWNodeClasses` also generates, for each language, a `<Language>Serialization` class whose `register(AbstractSerialization)` method registers the language, an instantiator for each concrete generated concept class and a serializer/deserializer for each generated enumeration, so that nodes are deserialized into the generated classes without wiring each concept by hand (issue #299)
 
 ### Version 1.5.0
 

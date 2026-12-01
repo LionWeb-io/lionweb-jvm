@@ -135,6 +135,16 @@ plugins {
 
 The plugin exposes tasks `generateLWLanguages` and `generateLWNodeClasses`, and a `lionweb { }` extension block for configuring input/output directories, package names, primitive type mappings, and more.
 
+For each language, `generateLWNodeClasses` also generates a `<Language>Serialization` class (e.g., `LibrarySerialization` for a language named `Library`). It registers the language, the generated concept classes and the generated enumerations on a serialization, so that nodes are deserialized into instances of the generated classes:
+
+```java
+JsonSerialization serialization = SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
+LibrarySerialization.register(serialization);
+List<Node> nodes = serialization.deserializeToNodes(json); // instances of the generated classes
+```
+
+Languages the generated language depends on must be registered separately.
+
 ## Server
 A standalone LionWeb repository server backed by an in-memory store. It exposes two protocols simultaneously:
 
