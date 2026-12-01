@@ -283,8 +283,12 @@ public class ChunkValidator extends Validator<SerializationChunk> {
         MetaPointer containment = containmentValue.getMetaPointer();
         checkFeatureMetaPointer(node, containment);
         List<String> childrenIds = containmentValue.getChildrenIds();
-        for (int j = 0; j < childrenIds.size(); j++) {
-          checkContained(node, false, containment, childrenIds.get(j));
+        if (!childrenIds.isEmpty()) {
+          // Shared by all the children of the containment, to keep memory usage low
+          Placement placement = new Placement(id, false, containment);
+          for (int j = 0; j < childrenIds.size(); j++) {
+            checkContained(placement, childrenIds.get(j));
+          }
         }
       }
       List<SerializedReferenceValue> references = node.getReferences();
@@ -305,8 +309,11 @@ public class ChunkValidator extends Validator<SerializationChunk> {
         checkFeatureMetaPointer(node, properties.get(i).getMetaPointer());
       }
       List<String> annotations = node.getAnnotations();
-      for (int i = 0; i < annotations.size(); i++) {
-        checkContained(node, true, null, annotations.get(i));
+      if (!annotations.isEmpty()) {
+        Placement placement = new Placement(id, true, null);
+        for (int i = 0; i < annotations.size(); i++) {
+          checkContained(placement, annotations.get(i));
+        }
       }
       checkParentID(node, validationResult);
       return this;
@@ -403,29 +410,24 @@ public class ChunkValidator extends Validator<SerializationChunk> {
       }
     }
 
-    private void checkContained(
-        @Nonnull SerializedClassifierInstance container,
-        boolean asAnnotation,
-        @Nullable MetaPointer containment,
-        @Nullable String containedId) {
-      String containerId = container.getID();
+    private void checkContained(@Nonnull Placement placement, @Nullable String containedId) {
       if (!IdUtils.isValidID(containedId)) {
         validationResult.addError(
             "Node "
-                + containerId
+                + placement.containerId
                 + " has an invalid "
-                + (asAnnotation ? "annotation" : "child")
+                + (placement.asAnnotation ? "annotation" : "child")
                 + " id: "
                 + containedId,
-            containerId);
+            placement.containerId);
       }
       // Verifying nodes do not appear in multiple containments or annotations
-      Placement placement = new Placement(containerId, asAnnotation, containment);
       placements.register(containedId, placement, validationResult);
       // Ensuring that containments and annotations are the inverse of parent relationships. If the
       // contained node has not been examined yet, this is checked when it is
-      if (parents.containsKey(containedId)) {
-        placement.checkIsParentOf(containedId, parents.get(containedId), validationResult);
+      String parentID = parents.get(containedId);
+      if (parentID != null || parents.containsKey(containedId)) {
+        placement.checkIsParentOf(containedId, parentID, validationResult);
       }
     }
 
