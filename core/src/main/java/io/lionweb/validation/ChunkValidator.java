@@ -59,7 +59,7 @@ public class ChunkValidator extends Validator<SerializationChunk> {
   public @Nonnull ValidationResult validate(@Nonnull SerializationChunk chunk) {
     Objects.requireNonNull(chunk, "chunk should not be null");
     List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
-    Session session = new Session(nodes.size());
+    Session session = new Session(nodes.size(), chunk);
     session.setSerializationFormatVersion(chunk.getSerializationFormatVersion());
     for (LanguageVersion language : chunk.getLanguages()) {
       session.addLanguage(language);
@@ -80,19 +80,92 @@ public class ChunkValidator extends Validator<SerializationChunk> {
    * ID of its parent and where it is listed as child or annotation, which is what the checks
    * involving more than one node need. The issues found are the same ones {@link
    * #validate(SerializationChunk)} reports for a chunk with the same content.
+   *
+   * @throws UnsupportedOperationException if this validator overrides the deprecated {@link
+   *     #additionalChecks(SerializationChunk, Map, ValidationResult)}, which needs the whole chunk:
+   *     such a validator can only be used with {@link #validate(SerializationChunk)}.
    */
   public @Nonnull Session startValidation() {
-    return new Session(0);
+    if (overridesLegacyAdditionalChecks()) {
+      throw new UnsupportedOperationException(
+          getClass().getName()
+              + " overrides additionalChecks(SerializationChunk, Map, ValidationResult), which needs"
+              + " the whole chunk: it can only validate chunks with validate(SerializationChunk)."
+              + " Override additionalChecks(ChunkValidator.Session, ValidationResult) instead to"
+              + " validate chunks one node at a time");
+    }
+    return new Session(0, null);
   }
 
   /**
    * Hook for subclasses to perform further checks, after the ones done by this class. It is invoked
    * by {@link Session#finish()}, when all the nodes have been examined.
    *
+   * <p>For compatibility, when the chunk is validated with {@link #validate(SerializationChunk)}
+   * and a subclass overrides the deprecated {@link #additionalChecks(SerializationChunk, Map,
+   * ValidationResult)}, the default implementation invokes it.
+   *
    * @param session the session being finished, which can be queried about the nodes it examined.
    */
   protected void additionalChecks(
-      @Nonnull Session session, @Nonnull ValidationResult validationResult) {}
+      @Nonnull Session session, @Nonnull ValidationResult validationResult) {
+    if (session.chunk != null && overridesLegacyAdditionalChecks()) {
+      additionalChecks(session.chunk, nodesByID(session.chunk), validationResult);
+    }
+  }
+
+  /**
+   * Hook for subclasses to perform further checks, after the ones done by this class. It is invoked
+   * only when the chunk is validated with {@link #validate(SerializationChunk)}, and only if a
+   * subclass overrides it; validators overriding it cannot be used with {@link #startValidation()}.
+   *
+   * @param nodesByID the nodes of the chunk, indexed by ID (the first node is kept for duplicate
+   *     IDs). It should not be modified.
+   * @deprecated override {@link #additionalChecks(Session, ValidationResult)}, which does not need
+   *     the whole chunk to be in memory.
+   */
+  @Deprecated
+  protected void additionalChecks(
+      @Nonnull SerializationChunk chunk,
+      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
+      @Nonnull ValidationResult validationResult) {}
+
+  /**
+   * Whether the deprecated {@link #additionalChecks(SerializationChunk, Map, ValidationResult)} is
+   * overridden by a class other than the validators of this package.
+   */
+  final boolean overridesLegacyAdditionalChecks() {
+    return OVERRIDES_LEGACY_ADDITIONAL_CHECKS.get(getClass());
+  }
+
+  private static final ClassValue<Boolean> OVERRIDES_LEGACY_ADDITIONAL_CHECKS =
+      new ClassValue<Boolean>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+          for (Class<?> c = type;
+              c != ChunkValidator.class && c != PartitionChunkValidator.class;
+              c = c.getSuperclass()) {
+            try {
+              c.getDeclaredMethod(
+                  "additionalChecks", SerializationChunk.class, Map.class, ValidationResult.class);
+              return true;
+            } catch (NoSuchMethodException e) {
+              // Not declared here: look in the superclass
+            }
+          }
+          return false;
+        }
+      };
+
+  private static @Nonnull Map<String, SerializedClassifierInstance> nodesByID(
+      @Nonnull SerializationChunk chunk) {
+    List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
+    Map<String, SerializedClassifierInstance> nodesByID = new HashMap<>(capacityFor(nodes.size()));
+    for (SerializedClassifierInstance node : nodes) {
+      nodesByID.putIfAbsent(node.getID(), node);
+    }
+    return nodesByID;
+  }
 
   /**
    * The validation of a chunk whose content is passed piece by piece. Obtained from {@link
@@ -118,11 +191,22 @@ public class ChunkValidator extends Validator<SerializationChunk> {
     private final Placements placements;
     private final List<LanguageVersion> declaredLanguages = new ArrayList<>();
     private final Set<LanguageVersion> usedLanguages = new HashSet<>();
-    private final Set<MetaPointer> featureMetaPointers = new HashSet<>();
+    private @Nullable String lastUsedLanguage;
+    private @Nullable String lastUsedVersion;
+    private boolean anyLanguageUsed = false;
+
+    /** The feature metapointers of the node being examined: the first featureCount elements. */
+    private MetaPointer[] features = new MetaPointer[8];
+
+    private int featureCount = 0;
     private boolean serializationFormatVersionSet = false;
     private boolean finished = false;
 
-    private Session(int expectedSize) {
+    /** The chunk validated, when validating with {@link #validate(SerializationChunk)}. */
+    private final @Nullable SerializationChunk chunk;
+
+    private Session(int expectedSize, @Nullable SerializationChunk chunk) {
+      this.chunk = chunk;
       parents = new LinkedHashMap<>(capacityFor(expectedSize));
       placements = new Placements(expectedSize);
     }
@@ -190,44 +274,95 @@ public class ChunkValidator extends Validator<SerializationChunk> {
         roots.add(id);
       }
 
-      checkClassifier(node, usedLanguages, validationResult);
-      featureMetaPointers.clear();
-      for (SerializedContainmentValue containmentValue : node.getContainments()) {
+      checkClassifier(node);
+      // Indexed loops: they do not allocate iterators, which matters as this runs for every node
+      featureCount = 0;
+      List<SerializedContainmentValue> containments = node.getContainments();
+      for (int i = 0; i < containments.size(); i++) {
+        SerializedContainmentValue containmentValue = containments.get(i);
         MetaPointer containment = containmentValue.getMetaPointer();
-        checkFeatureMetaPointer(
-            node, containment, usedLanguages, featureMetaPointers, validationResult);
-        for (String childId : containmentValue.getChildrenIds()) {
-          checkContained(node, false, containment, childId);
+        checkFeatureMetaPointer(node, containment);
+        List<String> childrenIds = containmentValue.getChildrenIds();
+        for (int j = 0; j < childrenIds.size(); j++) {
+          checkContained(node, false, containment, childrenIds.get(j));
         }
       }
-      for (SerializedReferenceValue referenceValue : node.getReferences()) {
-        checkFeatureMetaPointer(
-            node,
-            referenceValue.getMetaPointer(),
-            usedLanguages,
-            featureMetaPointers,
-            validationResult);
-        for (SerializedReferenceValue.Entry entry : referenceValue.getValue()) {
-          String target = entry.getReference();
+      List<SerializedReferenceValue> references = node.getReferences();
+      for (int i = 0; i < references.size(); i++) {
+        SerializedReferenceValue referenceValue = references.get(i);
+        checkFeatureMetaPointer(node, referenceValue.getMetaPointer());
+        List<SerializedReferenceValue.Entry> entries = referenceValue.getValue();
+        for (int j = 0; j < entries.size(); j++) {
+          String target = entries.get(j).getReference();
           if (target != null && !IdUtils.isValidID(target)) {
             validationResult.addError(
                 "Node " + id + " has an invalid reference target id: " + target, id);
           }
         }
       }
-      for (SerializedPropertyValue propertyValue : node.getProperties()) {
-        checkFeatureMetaPointer(
-            node,
-            propertyValue.getMetaPointer(),
-            usedLanguages,
-            featureMetaPointers,
-            validationResult);
+      List<SerializedPropertyValue> properties = node.getProperties();
+      for (int i = 0; i < properties.size(); i++) {
+        checkFeatureMetaPointer(node, properties.get(i).getMetaPointer());
       }
-      for (String annotationId : node.getAnnotations()) {
-        checkContained(node, true, null, annotationId);
+      List<String> annotations = node.getAnnotations();
+      for (int i = 0; i < annotations.size(); i++) {
+        checkContained(node, true, null, annotations.get(i));
       }
       checkParentID(node, validationResult);
       return this;
+    }
+
+    private void checkClassifier(@Nonnull SerializedClassifierInstance node) {
+      MetaPointer classifier = node.getClassifier();
+      if (classifier == null) {
+        validationResult.addError("Node " + node.getID() + " has no classifier", node.getID());
+      } else {
+        checkMetaPointer(node, classifier, "classifier", validationResult);
+        registerUsedLanguage(classifier);
+      }
+    }
+
+    private void checkFeatureMetaPointer(
+        @Nonnull SerializedClassifierInstance node, @Nullable MetaPointer metaPointer) {
+      if (metaPointer == null) {
+        validationResult.addError(
+            "Node " + node.getID() + " has a feature without metapointer", node.getID());
+        return;
+      }
+      checkMetaPointer(node, metaPointer, "feature", validationResult);
+      registerUsedLanguage(metaPointer);
+      // Nodes have few features: a linear scan of an array is cheaper than a set, and allocates
+      // nothing
+      for (int i = 0; i < featureCount; i++) {
+        if (features[i].equals(metaPointer)) {
+          validationResult.addError(
+              "Node " + node.getID() + " has duplicate feature metapointer: " + metaPointer,
+              node.getID());
+          return;
+        }
+      }
+      if (featureCount == features.length) {
+        features = Arrays.copyOf(features, featureCount * 2);
+      }
+      features[featureCount++] = metaPointer;
+    }
+
+    /**
+     * Record the language of a metapointer. Consecutive metapointers usually belong to the same
+     * language, so we avoid creating a LanguageVersion when it is the same as the previous one.
+     */
+    private void registerUsedLanguage(@Nonnull MetaPointer metaPointer) {
+      String language = metaPointer.getLanguage();
+      String version = metaPointer.getVersion();
+      if (anyLanguageUsed
+          && Objects.equals(language, lastUsedLanguage)
+          && Objects.equals(version, lastUsedVersion)) {
+        return;
+      }
+      usedLanguages.add(metaPointer.getLanguageVersion());
+      anyLanguageUsed = true;
+      lastUsedLanguage = language;
+      lastUsedVersion = version;
     }
 
     /**
@@ -375,39 +510,6 @@ public class ChunkValidator extends Validator<SerializationChunk> {
         }
         explored.addAll(path);
       }
-    }
-  }
-
-  private static void checkClassifier(
-      @Nonnull SerializedClassifierInstance node,
-      @Nonnull Set<LanguageVersion> usedLanguages,
-      @Nonnull ValidationResult validationResult) {
-    MetaPointer classifier = node.getClassifier();
-    if (classifier == null) {
-      validationResult.addError("Node " + node.getID() + " has no classifier", node.getID());
-    } else {
-      checkMetaPointer(node, classifier, "classifier", validationResult);
-      usedLanguages.add(classifier.getLanguageVersion());
-    }
-  }
-
-  private static void checkFeatureMetaPointer(
-      @Nonnull SerializedClassifierInstance node,
-      @Nullable MetaPointer metaPointer,
-      @Nonnull Set<LanguageVersion> usedLanguages,
-      @Nonnull Set<MetaPointer> featureMetaPointers,
-      @Nonnull ValidationResult validationResult) {
-    if (metaPointer == null) {
-      validationResult.addError(
-          "Node " + node.getID() + " has a feature without metapointer", node.getID());
-      return;
-    }
-    checkMetaPointer(node, metaPointer, "feature", validationResult);
-    usedLanguages.add(metaPointer.getLanguageVersion());
-    if (!featureMetaPointers.add(metaPointer)) {
-      validationResult.addError(
-          "Node " + node.getID() + " has duplicate feature metapointer: " + metaPointer,
-          node.getID());
     }
   }
 
