@@ -3,6 +3,11 @@ package io.lionweb.gradleplugin;
 import static org.gradle.testkit.runner.TaskOutcome.SUCCESS;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.lionweb.LionWebVersion;
+import io.lionweb.model.Node;
+import io.lionweb.serialization.AbstractSerialization;
+import io.lionweb.serialization.JsonSerialization;
+import io.lionweb.serialization.SerializationProvider;
 import java.io.*;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -255,6 +260,81 @@ public class Db2SqlCodeGenerationIntegrationTest {
     assertEquals(2, stmts.size());
     assertSame(c0, stmts.get(0));
     assertSame(c2, stmts.get(1));
+  }
+
+  /**
+   * Deserializes a chunk into the generated classes, configuring the serialization only through the
+   * generated {@code Db2sqlSerialization.register}.
+   */
+  @Test
+  public void testDeserializeUsingGeneratedSerializationRegistration() throws Exception {
+    JsonSerialization serialization =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    cls("Db2sqlSerialization")
+        .getMethod("register", AbstractSerialization.class)
+        .invoke(null, serialization);
+
+    String json =
+        "{\n"
+            + "  \"serializationFormatVersion\": \"2023.1\",\n"
+            + "  \"languages\": [{\"key\": \"language-db2sql-key\", \"version\": \"1\"}],\n"
+            + "  \"nodes\": [\n"
+            + "    {\n"
+            + "      \"id\": \"script-1\",\n"
+            + "      \"classifier\": "
+            + metaPointer("db2sql-DB2SQLScript-key")
+            + ",\n"
+            + "      \"properties\": [],\n"
+            + "      \"containments\": [{\"containment\": "
+            + metaPointer("db2sql-DB2SQLScript-statements-key")
+            + ", \"children\": [\"select-1\", \"commit-1\"]}],\n"
+            + "      \"references\": [],\n"
+            + "      \"annotations\": [],\n"
+            + "      \"parent\": null\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"select-1\",\n"
+            + "      \"classifier\": "
+            + metaPointer("db2sql-DB2SQLSelectStatement-key")
+            + ",\n"
+            + "      \"properties\": [{\"property\": "
+            + metaPointer("db2sql-DB2SQLSelectStatement-distinct-key")
+            + ", \"value\": \"true\"}],\n"
+            + "      \"containments\": [],\n"
+            + "      \"references\": [],\n"
+            + "      \"annotations\": [],\n"
+            + "      \"parent\": \"script-1\"\n"
+            + "    },\n"
+            + "    {\n"
+            + "      \"id\": \"commit-1\",\n"
+            + "      \"classifier\": "
+            + metaPointer("db2sql-DB2SQLCommitStatement-key")
+            + ",\n"
+            + "      \"properties\": [],\n"
+            + "      \"containments\": [],\n"
+            + "      \"references\": [],\n"
+            + "      \"annotations\": [],\n"
+            + "      \"parent\": \"script-1\"\n"
+            + "    }\n"
+            + "  ]\n"
+            + "}";
+
+    List<Node> nodes = serialization.deserializeToNodes(json);
+    Node script = nodes.stream().filter(n -> n.getParent() == null).findFirst().get();
+    Class<?> scriptClass = cls("DB2SQLScript");
+    assertSame(scriptClass, script.getClass());
+    List<?> statements = getStatements(script, scriptClass);
+    assertEquals(2, statements.size());
+    assertSame(cls("DB2SQLSelectStatement"), statements.get(0).getClass());
+    assertSame(cls("DB2SQLCommitStatement"), statements.get(1).getClass());
+    assertEquals(
+        Boolean.TRUE,
+        cls("DB2SQLSelectStatement").getMethod("getDistinct").invoke(statements.get(0)));
+    assertSame(script, getParent(statements.get(0)));
+  }
+
+  private static String metaPointer(String key) {
+    return "{\"language\": \"language-db2sql-key\", \"version\": \"1\", \"key\": \"" + key + "\"}";
   }
 
   /** getID returns the id passed to the constructor. */

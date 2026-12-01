@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.5.1
+
+* Gradle plugin: `generateLWNodeClasses` also generates, for each language, a `<Language>Serialization` class whose `register(AbstractSerialization)` method registers the language, an instantiator for each concrete generated concept class and a serializer/deserializer for each generated enumeration, so that nodes are deserialized into the generated classes without wiring each concept by hand (issue #299)
+
 ### Version 1.5.0
 
 The in-memory repository's bulk commands are now transactional and enforce the tree invariants of the 2024.1 bulk API (issue #466, PR #525):
