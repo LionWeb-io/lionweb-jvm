@@ -5,8 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializedReferenceValue;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
 /** Collection of utility methods to simplify serialization and deserialization to JSON. */
@@ -31,7 +31,15 @@ class SerializationUtils {
    */
   @Nullable
   static String getStringOrNullProperty(JsonObject jsonObject, String propertyName) {
-    JsonElement value = jsonObject.get(propertyName);
+    return stringOrNull(jsonObject.get(propertyName), propertyName);
+  }
+
+  /**
+   * Returns the given member value, which must be either a JSON string or null. A missing member
+   * (null) is treated as null.
+   */
+  @Nullable
+  static String stringOrNull(@Nullable JsonElement value, String propertyName) {
     if (value == null || value.isJsonNull()) {
       return null;
     }
@@ -44,63 +52,69 @@ class SerializationUtils {
 
   @Nullable
   static MetaPointer tryToGetMetaPointerProperty(JsonObject jsonObject, String propertyName) {
-    if (!jsonObject.has(propertyName)) {
+    return metaPointerOrNull(jsonObject.get(propertyName));
+  }
+
+  /** Returns the meta-pointer represented by the given member value, or null if it is not one. */
+  @Nullable
+  static MetaPointer metaPointerOrNull(@Nullable JsonElement value) {
+    if (value == null || !value.isJsonObject()) {
       return null;
     }
-    JsonElement value = jsonObject.get(propertyName);
-    if (value.isJsonObject()) {
-      JsonObject valueJO = value.getAsJsonObject();
-      return MetaPointer.get(
-          getStringOrNullProperty(valueJO, "language"),
-          getStringOrNullProperty(valueJO, "version"),
-          getStringOrNullProperty(valueJO, "key"));
-    } else {
-      return null;
-    }
+    JsonObject valueJO = value.getAsJsonObject();
+    return MetaPointer.get(
+        getStringOrNullProperty(valueJO, "language"),
+        getStringOrNullProperty(valueJO, "version"),
+        getStringOrNullProperty(valueJO, "key"));
   }
 
   @Nullable
   static List<String> tryToGetArrayOfIDs(JsonObject jsonObject, String propertyName) {
-    if (!jsonObject.has(propertyName)) {
+    return arrayOfIDsOrNull(jsonObject.get(propertyName));
+  }
+
+  /** Returns the IDs in the given member value, or null if it is not an array. */
+  @Nullable
+  static List<String> arrayOfIDsOrNull(@Nullable JsonElement value) {
+    if (value == null || !value.isJsonArray()) {
       return null;
     }
-    JsonElement value = jsonObject.get(propertyName);
-    if (value.isJsonArray()) {
-      JsonArray valueJA = value.getAsJsonArray();
-      return valueJA.asList().stream()
-          .map(
-              e -> {
-                if (e.isJsonNull()) {
-                  throw new DeserializationException(
-                      "Unable to deserialize child identified by Null ID");
-                }
-                return e.getAsString();
-              })
-          .collect(Collectors.toList());
-    } else {
-      return null;
+    JsonArray valueJA = value.getAsJsonArray();
+    int size = valueJA.size();
+    List<String> result = new ArrayList<>(size);
+    for (int i = 0; i < size; i++) {
+      JsonElement e = valueJA.get(i);
+      if (e.isJsonNull()) {
+        throw new DeserializationException("Unable to deserialize child identified by Null ID");
+      }
+      result.add(e.getAsString());
     }
+    return result;
   }
 
   @Nullable
   static List<SerializedReferenceValue.Entry> tryToGetArrayOfReferencesProperty(
       JsonObject jsonObject, String propertyName) {
-    if (!jsonObject.has(propertyName)) {
+    return arrayOfReferencesOrNull(jsonObject.get(propertyName));
+  }
+
+  /** Returns the reference entries in the given member value, or null if it is not an array. */
+  @Nullable
+  static List<SerializedReferenceValue.Entry> arrayOfReferencesOrNull(@Nullable JsonElement value) {
+    if (value == null || !value.isJsonArray()) {
       return null;
     }
-    JsonElement value = jsonObject.get(propertyName);
-    if (value.isJsonArray()) {
-      JsonArray valueJA = value.getAsJsonArray();
-      return valueJA.asList().stream()
-          .map(
-              e ->
-                  new SerializedReferenceValue.Entry(
-                      getStringOrNullProperty(e.getAsJsonObject(), "reference"),
-                      getStringOrNullProperty(e.getAsJsonObject(), "resolveInfo")))
-          .collect(Collectors.toList());
-    } else {
-      return null;
+    JsonArray valueJA = value.getAsJsonArray();
+    int size = valueJA.size();
+    List<SerializedReferenceValue.Entry> result = new ArrayList<>(size);
+    for (int i = 0; i < size; i++) {
+      JsonObject entryJO = valueJA.get(i).getAsJsonObject();
+      result.add(
+          new SerializedReferenceValue.Entry(
+              getStringOrNullProperty(entryJO, "reference"),
+              getStringOrNullProperty(entryJO, "resolveInfo")));
     }
+    return result;
   }
 
   static JsonArray toJsonArray(List<String> stringList) {
