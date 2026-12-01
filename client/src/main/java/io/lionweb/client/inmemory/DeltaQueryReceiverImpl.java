@@ -16,6 +16,8 @@ import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.locks.Lock;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -65,15 +67,23 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
     } else if (query instanceof ListPartitionsRequest) {
       ListPartitionsRequest req = (ListPartitionsRequest) query;
       RepositoryData repositoryData = inMemoryServer.getRepository(repositoryName);
-      SerializationChunk chunk = buildPartitionRootsChunk(repositoryData);
+      SerializationChunk chunk =
+          readLocked(repositoryData, () -> buildPartitionRootsChunk(repositoryData));
       return new ListPartitionsResponse(req.queryId, chunk);
     } else if (query instanceof ListAndSubscribePartitionsRequest) {
       ListAndSubscribePartitionsRequest req = (ListAndSubscribePartitionsRequest) query;
       ErrorResponse error = checkParticipation(req.queryId);
       if (error != null) return error;
-      participationManager.subscribeToPartitionList(currentParticipationId);
       RepositoryData repositoryData = inMemoryServer.getRepository(repositoryName);
-      SerializationChunk chunk = buildPartitionRootsChunk(repositoryData);
+      // Subscribing while holding the lock, no partition can be created or deleted between the
+      // listing and the subscription without the participation being notified
+      SerializationChunk chunk =
+          readLocked(
+              repositoryData,
+              () -> {
+                participationManager.subscribeToPartitionList(currentParticipationId);
+                return buildPartitionRootsChunk(repositoryData);
+              });
       // The in-memory server never splits the response, so split is always false
       return new ListAndSubscribePartitionsResponse(req.queryId, chunk, false);
     } else if (query instanceof SubscribeToPartitionContentsRequest) {
@@ -81,15 +91,26 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
       ErrorResponse error = checkParticipation(req.queryId);
       if (error != null) return error;
       RepositoryData repositoryData = inMemoryServer.getRepository(repositoryName);
-      if (!repositoryData.partitionIDs.contains(req.partition)) {
+      // Subscribing while holding the lock, no change can be made to the partition between the
+      // retrieval and the subscription without the participation being notified
+      List<SerializedClassifierInstance> nodes =
+          readLocked(
+              repositoryData,
+              () -> {
+                if (!repositoryData.partitionIDs.contains(req.partition)) {
+                  return null;
+                }
+                List<SerializedClassifierInstance> retrieved = new ArrayList<>();
+                repositoryData.retrieve(req.partition, Integer.MAX_VALUE, retrieved);
+                participationManager.subscribeToPartition(currentParticipationId, req.partition);
+                return retrieved;
+              });
+      if (nodes == null) {
         error = new ErrorResponse(req.queryId);
         error.errorCode = StandardErrorCode.UNKNOWN_NODE.code;
         error.message = "Unknown partition: " + req.partition;
         return error;
       }
-      List<SerializedClassifierInstance> nodes = new ArrayList<>();
-      repositoryData.retrieve(req.partition, Integer.MAX_VALUE, nodes);
-      participationManager.subscribeToPartition(currentParticipationId, req.partition);
       LionWebVersion version = repositoryData.configuration.getLionWebVersion();
       SerializationChunk chunk = SerializationChunk.fromNodes(version, nodes);
       return new SubscribeToPartitionContentsResponse(req.queryId, chunk);
@@ -101,6 +122,18 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
       return new UnsubscribeFromPartitionContentsResponse(req.queryId);
     }
     return notImplemented(query);
+  }
+
+  /** Runs the given code while holding the read lock of the repository. */
+  private static <T> T readLocked(
+      @NotNull RepositoryData repositoryData, @NotNull Supplier<T> code) {
+    Lock lock = repositoryData.lock.readLock();
+    lock.lock();
+    try {
+      return code.get();
+    } finally {
+      lock.unlock();
+    }
   }
 
   /** Builds the error response for a recognized query that this server does not implement. */
