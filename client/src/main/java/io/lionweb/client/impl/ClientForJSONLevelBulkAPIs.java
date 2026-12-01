@@ -1,7 +1,5 @@
 package io.lionweb.client.impl;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
@@ -65,15 +63,8 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
     Request request = rq.post(gzipCompress(uncompressedBody)).build();
     return performCall(
         request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          return getRepoVersionFromResponse(responseBody);
-        });
+        (response, responseBody) ->
+            getRepoVersionFromResponse(parseSuccessfulResponse(request, response, responseBody)));
   }
 
   @NotNull
@@ -100,8 +91,8 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
         if (response.code() != HttpURLConnection.HTTP_OK) {
           throw new BulkRequestFailureException(url, response.code(), responseBody);
         } else {
-          ensureSuccess(request, response, responseBody);
-          return getRepoVersionFromResponse(responseBody);
+          return getRepoVersionFromResponse(
+              parseSuccessfulResponse(request, response, responseBody));
         }
       }
     } catch (ConnectException e) {

@@ -23,15 +23,18 @@ public class ExtendedLionWebClient extends LionWebBulkClient implements Addition
   public class Builder extends LionWebBulkClient.Builder {
     @Override
     public ExtendedLionWebClient build() {
-      return new ExtendedLionWebClient(
-          lionWebVersion,
-          hostname,
-          port,
-          authorizationToken,
-          clientID,
-          repository,
-          connectTimeoutInSeconds,
-          callTimeoutInSeconds);
+      ExtendedLionWebClient client =
+          new ExtendedLionWebClient(
+              lionWebVersion,
+              hostname,
+              port,
+              authorizationToken,
+              clientID,
+              repository,
+              connectTimeoutInSeconds,
+              callTimeoutInSeconds);
+      client.setResponseMessagesListener(responseMessagesListener);
+      return client;
     }
   }
 

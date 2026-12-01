@@ -9,11 +9,10 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 import javax.annotation.Nullable;
 
 /**
@@ -220,20 +219,20 @@ public class LowLevelJsonSerialization {
     if (!topLevel.has("nodes")) {
       throw new IllegalArgumentException("nodes not specified");
     }
-    if (topLevel.get("nodes").isJsonArray()) {
-      topLevel.get("nodes").getAsJsonArray().asList().stream()
-          .forEach(
-              element -> {
-                try {
-                  SerializedClassifierInstance instance = deserializeClassifierInstance(element);
-                  serializationChunk.addClassifierInstance(instance);
-                } catch (DeserializationException e) {
-                  throw new DeserializationException(
-                      "Issue while deserializing classifier instances", e);
-                } catch (Exception e) {
-                  throw new DeserializationException("Issue while deserializing " + element, e);
-                }
-              });
+    JsonElement nodes = topLevel.get("nodes");
+    if (nodes.isJsonArray()) {
+      JsonArray nodesJA = nodes.getAsJsonArray();
+      for (int i = 0, size = nodesJA.size(); i < size; i++) {
+        JsonElement element = nodesJA.get(i);
+        try {
+          SerializedClassifierInstance instance = deserializeClassifierInstance(element);
+          serializationChunk.addClassifierInstance(instance);
+        } catch (DeserializationException e) {
+          throw new DeserializationException("Issue while deserializing classifier instances", e);
+        } catch (Exception e) {
+          throw new DeserializationException("Issue while deserializing " + element, e);
+        }
+      }
     } else {
       throw new IllegalArgumentException(
           "We expected a Json Array, we got instead: " + topLevel.get("nodes"));
@@ -267,63 +266,57 @@ public class LowLevelJsonSerialization {
       SerializedClassifierInstance serializedClassifierInstance =
           new SerializedClassifierInstance();
       serializedClassifierInstance.setClassifier(
-          SerializationUtils.tryToGetMetaPointerProperty(jsonObject, "classifier"));
+          SerializationUtils.metaPointerOrNull(jsonObject.get("classifier")));
       serializedClassifierInstance.setParentNodeID(
-          SerializationUtils.getStringOrNullProperty(jsonObject, "parent"));
-
+          SerializationUtils.stringOrNull(jsonObject.get("parent"), "parent"));
       serializedClassifierInstance.setID(
-          SerializationUtils.getStringOrNullProperty(jsonObject, "id"));
+          SerializationUtils.stringOrNull(jsonObject.get("id"), "id"));
 
+      // Plain indexed loops and a single lookup per member: this is the hot path of deserialization
       JsonArray properties = jsonObject.get("properties").getAsJsonArray();
-      properties.forEach(
-          property -> {
-            JsonObject propertyJO = property.getAsJsonObject();
-            serializedClassifierInstance.unsafeAppendPropertyValue(
-                SerializedPropertyValue.get(
-                    SerializationUtils.tryToGetMetaPointerProperty(propertyJO, "property"),
-                    SerializationUtils.getStringOrNullProperty(propertyJO, "value")));
-          });
+      for (int i = 0, size = properties.size(); i < size; i++) {
+        JsonObject propertyJO = properties.get(i).getAsJsonObject();
+        serializedClassifierInstance.unsafeAppendPropertyValue(
+            SerializedPropertyValue.get(
+                SerializationUtils.metaPointerOrNull(propertyJO.get("property")),
+                SerializationUtils.stringOrNull(propertyJO.get("value"), "value")));
+      }
 
-      JsonArray containments;
-      if (jsonObject.has("children")) {
-        containments = jsonObject.get("children").getAsJsonArray();
-      } else if (jsonObject.has("containments")) {
-        containments = jsonObject.get("containments").getAsJsonArray();
-      } else {
+      JsonElement containmentsJE = jsonObject.get("children");
+      if (containmentsJE == null) {
+        containmentsJE = jsonObject.get("containments");
+      }
+      if (containmentsJE == null) {
         throw new UnsupportedOperationException(
             "Node is missing containments entry: " + jsonObject);
       }
-
-      containments.forEach(
-          containmentEntry -> {
-            JsonObject containmentJO = containmentEntry.getAsJsonObject();
-            serializedClassifierInstance.unsafeAppendContainmentValue(
-                new SerializedContainmentValue(
-                    SerializationUtils.tryToGetMetaPointerProperty(containmentJO, "containment"),
-                    SerializationUtils.tryToGetArrayOfIDs(containmentJO, "children")));
-          });
+      JsonArray containments = containmentsJE.getAsJsonArray();
+      for (int i = 0, size = containments.size(); i < size; i++) {
+        JsonObject containmentJO = containments.get(i).getAsJsonObject();
+        serializedClassifierInstance.unsafeAppendContainmentValue(
+            new SerializedContainmentValue(
+                SerializationUtils.metaPointerOrNull(containmentJO.get("containment")),
+                SerializationUtils.arrayOfIDsOrNull(containmentJO.get("children"))));
+      }
 
       JsonArray references = jsonObject.get("references").getAsJsonArray();
-      references.forEach(
-          referenceEntry -> {
-            JsonObject referenceJO = referenceEntry.getAsJsonObject();
-            serializedClassifierInstance.unsafeAppendReferenceValue(
-                new SerializedReferenceValue(
-                    SerializationUtils.tryToGetMetaPointerProperty(referenceJO, "reference"),
-                    SerializationUtils.tryToGetArrayOfReferencesProperty(referenceJO, "targets")));
-          });
+      for (int i = 0, size = references.size(); i < size; i++) {
+        JsonObject referenceJO = references.get(i).getAsJsonObject();
+        serializedClassifierInstance.unsafeAppendReferenceValue(
+            new SerializedReferenceValue(
+                SerializationUtils.metaPointerOrNull(referenceJO.get("reference")),
+                SerializationUtils.arrayOfReferencesOrNull(referenceJO.get("targets"))));
+      }
 
       JsonElement annotationsJE = jsonObject.get("annotations");
       if (annotationsJE != null) {
         JsonArray annotations = annotationsJE.getAsJsonArray();
-        serializedClassifierInstance.setAnnotations(
-            StreamSupport.stream(annotations.spliterator(), false)
-                .map(
-                    annotationEntry -> {
-                      JsonPrimitive annotationJP = annotationEntry.getAsJsonPrimitive();
-                      return annotationJP.getAsString();
-                    })
-                .collect(Collectors.toList()));
+        int size = annotations.size();
+        List<String> annotationIDs = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+          annotationIDs.add(annotations.get(i).getAsJsonPrimitive().getAsString());
+        }
+        serializedClassifierInstance.setAnnotations(annotationIDs);
       }
 
       return serializedClassifierInstance;

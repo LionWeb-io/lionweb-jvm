@@ -6,12 +6,15 @@ import com.sun.net.httpserver.HttpServer;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.LionWebBulkClient;
+import io.lionweb.client.api.ResponseMessage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,5 +108,89 @@ public class BulkClientRequestsTest {
         "{\"success\":true,\"messages\":[{\"kind\":\"RepoVersion\",\"message\":\"\","
             + "\"data\":{\"version\":7}}]}";
     assertEquals("7", client.deletePartitions(List.of("p1")).getToken());
+  }
+
+  @Test
+  public void retrieveExposesMessagesOfSuccessfulResponses() throws IOException {
+    responseBody =
+        "{\"success\":true,\"messages\":[{\"kind\":\"IdNotFound\",\"message\":\"not found\","
+            + "\"data\":{\"id\":\"n1\"}}],\"chunk\":{\"serializationFormatVersion\":\"2024.1\","
+            + "\"languages\":[],\"nodes\":[]}}";
+    List<String> urls = new ArrayList<>();
+    List<ResponseMessage> received = new ArrayList<>();
+    client.setResponseMessagesListener(
+        (url, messages) -> {
+          urls.add(url);
+          received.addAll(messages);
+        });
+
+    assertEquals(List.of(), client.retrieve(List.of("n1")));
+
+    assertEquals(1, urls.size());
+    assertTrue(urls.get(0).contains("/bulk/retrieve"), urls.get(0));
+    assertEquals(
+        List.of(new ResponseMessage("IdNotFound", "not found", Map.of("id", "n1"))), received);
+  }
+
+  @Test
+  public void storeExposesMessagesIncludingRepoVersion() throws IOException {
+    responseBody =
+        "{\"success\":true,\"messages\":[{\"kind\":\"RepoVersion\",\"message\":\"\","
+            + "\"data\":{\"version\":7}},{\"kind\":\"Warning\",\"message\":\"careful\"}]}";
+    List<ResponseMessage> received = new ArrayList<>();
+    client.setResponseMessagesListener((url, messages) -> received.addAll(messages));
+
+    assertEquals(
+        "7",
+        client
+            .rawStore("{\"serializationFormatVersion\":\"2024.1\",\"languages\":[],\"nodes\":[]}")
+            .getToken());
+    assertEquals(
+        List.of(
+            new ResponseMessage("RepoVersion", "", Map.of("version", "7")),
+            new ResponseMessage("Warning", "careful")),
+        received);
+  }
+
+  @Test
+  public void listenerIsNotCalledWithoutMessages() throws IOException {
+    responseBody = EMPTY_CHUNK_RESPONSE;
+    List<ResponseMessage> received = new ArrayList<>();
+    client.setResponseMessagesListener((url, messages) -> received.addAll(messages));
+
+    client.retrieve(List.of("n1"));
+    client.listPartitions();
+
+    assertTrue(received.isEmpty());
+  }
+
+  @Test
+  public void failureExposesMessages() {
+    responseBody = FAILURE_RESPONSE;
+    List<ResponseMessage> received = new ArrayList<>();
+    client.setResponseMessagesListener((url, messages) -> received.addAll(messages));
+
+    BulkRequestFailureException e =
+        assertThrows(BulkRequestFailureException.class, () -> client.retrieve(List.of("n1")));
+
+    assertEquals(List.of(new ResponseMessage("Error", "boom")), e.getMessages());
+    assertTrue(received.isEmpty());
+  }
+
+  @Test
+  public void builderSetsListener() throws IOException {
+    responseBody =
+        "{\"success\":true,\"messages\":[{\"kind\":\"IdNotFound\",\"message\":\"x\"}],"
+            + "\"ids\":[\"a\"]}";
+    List<ResponseMessage> received = new ArrayList<>();
+    LionWebBulkClient built =
+        new LionWebBulkClient.Builder()
+            .withVersion(LionWebVersion.v2024_1)
+            .withPort(server.getAddress().getPort())
+            .withResponseMessagesListener((url, messages) -> received.addAll(messages))
+            .build();
+
+    assertEquals(List.of("a"), built.ids(1));
+    assertEquals(List.of(new ResponseMessage("IdNotFound", "x")), received);
   }
 }

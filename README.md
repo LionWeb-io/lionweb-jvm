@@ -26,6 +26,7 @@ For visibility on the future plans regarding this project refer to the [Roadmap]
 This library supports versions 2023.1 and 2024.1 of the specification.
 Known divergences from 2024.1 are tracked in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458),
 and support for 2026.1 in [#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450).
+Deviations we chose not to fix, and why, are documented in [SPEC_DEVIATIONS.md](SPEC_DEVIATIONS.md).
 
 ## Using the library
 
@@ -53,6 +54,25 @@ Contains LionCore (M2) and LionWeb (M1) implementations in Java, including (de-)
 
 ## Emf
 Contains im/exporters to convert models between LionCore &harr; Ecore and LionWeb &harr; EMF.
+
+## Emf-cli
+A command line tool (`lionweb-emf`) exposing the im/exporters of the _emf_ sub-project.
+
+Build a fat JAR and run it:
+
+```
+./gradlew :emf-cli:shadowJar
+java -jar emf-cli/build/libs/lionweb-emf-cli-*-all.jar <command> [options]
+```
+
+| Command | Conversion |
+|---|---|
+| `import-metamodel <file.ecore>... [-o out.json] [-v 2023.1\|2024.1]` | Ecore &rarr; LionCore |
+| `export-metamodel <languages.json>... [-o out.ecore]` | LionCore &rarr; Ecore |
+| `import-model <model.xmi> -m <metamodel.ecore> [-o out.json] [-v 2023.1\|2024.1]` | EMF &rarr; LionWeb |
+| `export-model <model.json> -l <languages.json> [-o out.xmi]` | LionWeb &rarr; EMF |
+
+When `-o` is omitted, the result is printed on standard output. Use `--help` on any command for details.
 
 ## Emf-builtins
 Some of LionCore's built-in elements have no direct representation in Ecore.
