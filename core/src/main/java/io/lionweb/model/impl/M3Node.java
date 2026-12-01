@@ -6,6 +6,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
 import io.lionweb.model.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -34,6 +35,37 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   private final Map<String, Object> propertyValues = new HashMap<>();
   private final Map<String, List<Node>> containmentValues = new HashMap<>();
   private final Map<String, List<ReferenceValue>> referenceValues = new HashMap<>();
+
+  /**
+   * Global counter of the modifications to M3 elements which could affect derived information
+   * computed from them, such as the features of a Classifier, including the inherited ones (see
+   * {@link Classifier#allFeatures()}). Such derived information depends on other M3 elements (e.g.,
+   * ancestors), so it is cached together with the value of this counter at the time of computation,
+   * and considered stale as soon as the counter changes. Checking a cache therefore costs only a
+   * single comparison, and no observers or back-references need to be maintained.
+   *
+   * <p>Any change to containments or references of an M3 element, or to the properties which
+   * contribute to the identity of features (key and version), increments the counter. Other changes
+   * (e.g., names) do not.
+   */
+  private static final AtomicLong M3_MODIFICATION_COUNT = new AtomicLong();
+
+  /**
+   * Return the current value of the global M3 modification counter. Internal API: it is meant to be
+   * used to validate caches of information derived from M3 elements.
+   */
+  protected static long m3ModificationCount() {
+    return M3_MODIFICATION_COUNT.get();
+  }
+
+  /** Signal that an M3 element has been modified, invalidating all derived caches. */
+  protected static void m3Modified() {
+    M3_MODIFICATION_COUNT.incrementAndGet();
+  }
+
+  private static boolean isPropertyRelevantForCaches(String propertyName) {
+    return "key".equals(propertyName) || "version".equals(propertyName);
+  }
 
   protected M3Node() {
     this.lionWebVersion = LionWebVersion.currentVersion;
@@ -109,6 +141,9 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       oldValue = getPropertyValue(getClassifier().getPropertyByName(propertyName));
     }
     propertyValues.put(propertyName, value);
+    if (isPropertyRelevantForCaches(propertyName)) {
+      m3Modified();
+    }
     if (partitionObserverCache != null && !Objects.equals(oldValue, value)) {
       partitionObserverCache.propertyChanged(
           this, getClassifier().getPropertyByName(propertyName), oldValue, value);
@@ -183,6 +218,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     List<Node> children = containmentValues.get(containment.getName());
     int index = children.indexOf(child);
     children.remove(child);
+    m3Modified();
     if (child instanceof HasSettableParent) {
       ((HasSettableParent) child).setParent(null);
     }
@@ -262,6 +298,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       }
     }
     referenceValues.put(reference.getName(), (List<ReferenceValue>) values);
+    m3Modified();
     if (partitionObserverCache != null) {
       int i = 0;
       for (ReferenceValue value : values) {
@@ -283,6 +320,26 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   @Override
   public void setReferred(@Nonnull Reference reference, int index, @Nullable Node referredNode) {
     doSetReferred(reference, index, referredNode);
+    m3Modified();
+  }
+
+  @Override
+  public void removeChild(@Nonnull Containment containment, int index) {
+    super.removeChild(containment, index);
+    m3Modified();
+  }
+
+  @Override
+  public void removeReferenceValue(@Nonnull Reference reference, int index) {
+    super.removeReferenceValue(reference, index);
+    m3Modified();
+  }
+
+  @Override
+  public void removeReferenceValue(
+      @Nonnull Reference reference, @Nullable ReferenceValue referenceValue) {
+    super.removeReferenceValue(reference, referenceValue);
+    m3Modified();
   }
 
   /**
@@ -366,8 +423,10 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
         }
       }
       referenceValues.remove(linkName);
+      m3Modified();
     } else {
       referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      m3Modified();
       if (partitionObserverCache != null) {
         partitionObserverCache.referenceValueAdded(
             this, getClassifier().getReferenceByName(linkName), 0, value);
@@ -393,6 +452,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     } else {
       containmentValues.put(linkName, new ArrayList(Arrays.asList(value)));
     }
+    m3Modified();
     if (partitionObserverCache != null) {
       partitionObserverCache.childAdded(
           this,
@@ -421,6 +481,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     } else {
       containmentValues.put(linkName, new ArrayList(Arrays.asList(value)));
     }
+    m3Modified();
     if (partitionObserverCache != null) {
       partitionObserverCache.childAdded(
           this, getClassifier().getContainmentByName(linkName), index, value);
@@ -441,6 +502,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
       index = 0;
     }
+    m3Modified();
     if (partitionObserverCache != null) {
       Reference reference = getClassifier().getReferenceByName(linkName);
       partitionObserverCache.referenceValueAdded(this, reference, index, value);
@@ -470,6 +532,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       }
       referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
     }
+    m3Modified();
     if (partitionObserverCache != null) {
       Reference reference = getClassifier().getReferenceByName(linkName);
       partitionObserverCache.referenceValueAdded(this, reference, index, value);

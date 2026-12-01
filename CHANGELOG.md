@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.5.1
+
+* Fix stale results of `Classifier.allFeatures()`, `allProperties()`, `allContainments()`, `allReferences()` and `allLinks()` when the inheritance hierarchy or the features of an ancestor change after they have been computed (e.g. setting the extended concept, implementing or extending an interface, setting the extended annotation, adding or removing a feature of an ancestor, including through the reflective `Node` API). The caches are now validated against a global counter of M3 modifications, so a cache hit still costs a single comparison. The caches of LionCore classifiers are never invalidated, as LionCore is not modified after being built. Add `Classifier.freezeFeaturesCache()` (issue #312)
+
 ### Version 1.5.0
 
 The in-memory repository's bulk commands are now transactional and enforce the tree invariants of the 2024.1 bulk API (issue #466, PR #525):
