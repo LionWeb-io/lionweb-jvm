@@ -1,5 +1,30 @@
 # Changelog
 
+### Version 1.5.0
+
+The in-memory repository's bulk commands are now transactional and enforce the tree invariants of the 2024.1 bulk API (issue #466, PR #525):
+
+* `store`, `createPartitions` and `deletePartitions` validate the whole request before changing anything: either they succeed completely, or they leave nodes, parents, partitions and the classifier index untouched
+* Rejections are reported with the new `io.lionweb.client.inmemory.BulkCommandException`, a subclass of `IllegalArgumentException` carrying a `BulkMessageKind` and the message data. The HTTP server returns them as `success: false` with the specification's message kind (`ParentMissing`, `ParentMismatch`, `PartitionAlreadyExists`, `NodeIsNotPartition`, `DepthLimitIncorrect`, `IdsIncorrect`, etc.) and a `data` member. The kinds the specification leaves as TODO use names chosen here (`DuplicateNodeId`, `NodeHasMultipleParents`, `TreeCycle`, `NodeListedMoreThanOnce`, `NodeAlreadyExists`)
+* Retrieve reports unknown ids as a success, with an `IdNotFound` message per id (`EmptyIdList` for an empty list), through the HTTP server and the new `InMemoryServer.retrieveReportingUnknown`. `InMemoryServer.retrieve` still throws for unknown ids, now with a `BulkCommandException` of kind `IdNotFound`
+* `InMemoryServer` bulk methods take a read/write lock per repository, so callers never observe a partially applied command
+* Most bulk commands of the in-memory repository are now faster than before and allocate less memory, especially when updating existing trees and deleting partitions
+
+Breaking changes in the in-memory repository:
+
+* `createPartitions` and `createPartitionFromChunk` no longer upsert: creating a partition that already exists fails with `PartitionAlreadyExists`
+* `store` and `createPartitions` reject inputs that used to be accepted silently: inconsistent parent and children, unknown ids, nodes in two parents, cycles, non-partition nodes without a parent. A move that sends only the new parent now also removes the child from the old parent
+* `deletePartitions` ignores unknown ids and rejects ids of nodes that are not partitions, instead of the reverse; partition contents, including annotations, are deleted transitively
+* `listPartitionIDs` returns an immutable snapshot instead of the live list
+* The delta protocol still uses the previous, non-transactional code; moving it to the transactional commands is tracked in issue #567
+
+Other changes:
+
+* Bulk clients: expose the messages of the responses to callers. Messages returned by successful requests (e.g. `IdNotFound`) can be received with a `ResponseMessagesListener`, set with `LionWebBulkClient.setResponseMessagesListener` or `LionWebBulkClient.Builder.withResponseMessagesListener`; the messages of failed requests are available through `BulkRequestFailureException.getMessages()`. Add `ResponseMessage` and `BulkResponseKeys` (issue #467, PR #564)
+* Faster JSON deserialization: building the serialization chunk from the parsed JSON is 7–27% faster and allocates about half as much memory, with no change in behavior (PR #566)
+* Add `SPEC_DEVIATIONS.md`, documenting the deviations from the specification that we chose not to fix: the JSON deserializer does not enforce the full chunk structure, because doing so would make deserialization significantly slower (issue #463, PR #565)
+* Add the `emf-cli` module, a command line tool (`lionweb-emf`) to import and export Ecore metamodels and EMF models: `import-metamodel`, `export-metamodel`, `import-model` and `export-model`. Build the fat jar with `./gradlew :emf-cli:shadowJar`. The module is not published (issue #124, PR #456)
+
 ### Version 1.4.9
 
 Generic `RuntimeException`s are replaced by more specific exceptions. Unless noted otherwise, the new exceptions are subclasses of `RuntimeException`, so existing `catch (RuntimeException e)` blocks keep working:

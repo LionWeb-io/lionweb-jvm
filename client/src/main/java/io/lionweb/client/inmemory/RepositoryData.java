@@ -48,7 +48,7 @@ class RepositoryData {
      * The ids as a list, never modified, or null after a change. Readers holding the read lock may
      * build it concurrently, hence volatile.
      */
-    private volatile @Nullable ArrayList<String> snapshot;
+    private volatile @Nullable List<String> snapshot;
 
     @Override
     public int size() {
@@ -97,13 +97,19 @@ class RepositoryData {
       return snapshot().toArray();
     }
 
-    private ArrayList<String> snapshot() {
-      ArrayList<String> current = snapshot;
+    private List<String> snapshot() {
+      List<String> current = snapshot;
       if (current == null) {
-        current = new ArrayList<>(ids);
+        current = Collections.unmodifiableList(new ArrayList<>(ids));
         snapshot = current;
       }
       return current;
+    }
+
+    /** The list of the ids, if the partitions did not change since it was last built. */
+    @Nullable
+    List<String> cachedSnapshot() {
+      return snapshot;
     }
 
     /**
@@ -112,7 +118,7 @@ class RepositoryData {
      * partitions changed since the last call.
      */
     List<String> unmodifiableSnapshot() {
-      return Collections.unmodifiableList(snapshot());
+      return snapshot();
     }
 
     @Override
@@ -1512,11 +1518,15 @@ class RepositoryData {
           String.valueOf(depthLimit));
     }
     List<SerializedClassifierInstance> nodes = new ArrayList<>();
-    List<String> unknown = new ArrayList<>();
+    List<String> unknown = Collections.emptyList();
     for (String id : ids) {
-      if (nodesByID.containsKey(id)) {
-        retrieve(id, depthLimit, nodes);
+      SerializedClassifierInstance node = nodesByID.get(id);
+      if (node != null) {
+        retrieve(node, depthLimit, nodes);
       } else {
+        if (unknown.isEmpty()) {
+          unknown = new ArrayList<>();
+        }
         unknown.add(id);
       }
     }
@@ -1540,26 +1550,36 @@ class RepositoryData {
     if (node == null) {
       throw new IllegalArgumentException("Node with id " + nodeId + " cannot be found");
     }
+    retrieve(node, limit, retrieved);
+  }
+
+  /**
+   * Adds to the list the node and what it contains, down to the given depth: first the node, then
+   * its children with their contents, then its annotations with their contents.
+   */
+  private void retrieve(
+      SerializedClassifierInstance node, int limit, List<SerializedClassifierInstance> retrieved) {
     retrieved.add(node);
     if (limit > 0) {
-      node.getChildren()
-          .forEach(
-              childId -> {
-                try {
-                  retrieve(childId, limit - 1, retrieved);
-                } catch (Exception e) {
-                  throw new RuntimeException("Unable to retrieve child of " + node, e);
-                }
-              });
-      node.getAnnotations()
-          .forEach(
-              annotationId -> {
-                try {
-                  retrieve(annotationId, limit - 1, retrieved);
-                } catch (Exception e) {
-                  throw new RuntimeException("Unable to retrieve annotation of " + node, e);
-                }
-              });
+      List<SerializedContainmentValue> containments = node.getContainments();
+      for (int c = 0, n = containments.size(); c < n; c++) {
+        List<String> children = containments.get(c).getChildrenIds();
+        for (int i = 0, m = children.size(); i < m; i++) {
+          try {
+            retrieve(children.get(i), limit - 1, retrieved);
+          } catch (Exception e) {
+            throw new RuntimeException("Unable to retrieve child of " + node, e);
+          }
+        }
+      }
+      List<String> annotations = node.getAnnotations();
+      for (int i = 0, m = annotations.size(); i < m; i++) {
+        try {
+          retrieve(annotations.get(i), limit - 1, retrieved);
+        } catch (Exception e) {
+          throw new RuntimeException("Unable to retrieve annotation of " + node, e);
+        }
+      }
     }
   }
 

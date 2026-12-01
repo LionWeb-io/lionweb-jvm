@@ -7,6 +7,7 @@ import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.lionweb.LionWebVersion
+import io.lionweb.client.api.BulkResponseKeys
 import io.lionweb.client.api.ClassifierKey
 import io.lionweb.client.api.ClassifierResult
 import io.lionweb.client.api.HistorySupport
@@ -78,19 +79,19 @@ class HTTPBulkServer(
     }
 
     private fun handleIds(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
-        val count = exchange.queryParam("count")?.toIntOrNull() ?: 0
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
+        val count = exchange.queryParam(PARAM_COUNT)?.toIntOrNull() ?: 0
         val ids =
             synchronized(inMemoryServer) {
                 inMemoryServer.ids(repository, count)
             }
         val response = success()
-        response.add("ids", JsonArray().also { ids.forEach(it::add) })
+        response.add(MEMBER_IDS, JsonArray().also { ids.forEach(it::add) })
         exchange.sendJson(HttpURLConnection.HTTP_OK, response)
     }
 
     private fun handleListPartitions(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val nodes =
             synchronized(inMemoryServer) {
                 val partitionIds = inMemoryServer.listPartitionIDs(repository)
@@ -104,7 +105,7 @@ class HTTPBulkServer(
     }
 
     private fun handleCreatePartitions(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val chunk = exchange.readSerializationChunk()
         val version =
             synchronized(inMemoryServer) {
@@ -114,7 +115,7 @@ class HTTPBulkServer(
     }
 
     private fun handleDeletePartitions(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val ids =
             JsonParser.parseString(exchange.readRequestBodyText()).asJsonArray.map {
                 it.asString
@@ -127,7 +128,7 @@ class HTTPBulkServer(
     }
 
     private fun handleStore(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val chunk = exchange.readSerializationChunk()
         val version =
             synchronized(inMemoryServer) {
@@ -137,12 +138,12 @@ class HTTPBulkServer(
     }
 
     private fun handleRetrieve(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val limit = exchange.depthLimit()
         val idsObject = JsonParser.parseString(exchange.readRequestBodyText()).asJsonObject
         val ids =
             try {
-                idsObject.getAsJsonArray("ids")?.map {
+                idsObject.getAsJsonArray(MEMBER_IDS)?.map {
                     require(it.isJsonPrimitive && it.asJsonPrimitive.isString)
                     it.asString
                 } ?: emptyList()
@@ -150,14 +151,14 @@ class HTTPBulkServer(
                 throw BulkCommandException(
                     BulkMessageKind.IDS_INCORRECT,
                     "The ids parameter must be a list of strings",
-                    mapOf("nodeIds" to (idsObject.get("ids")?.toString() ?: "null")),
+                    mapOf(DATA_NODE_IDS to (idsObject.get(MEMBER_IDS)?.toString() ?: "null")),
                 )
             }
         if (ids.isEmpty()) {
             // Validate the repository name and the depth limit even if there is nothing to retrieve
             inMemoryServer.getRepositoryConfiguration(repository)
             val response = chunkResponse(repository, emptyList())
-            response.getAsJsonArray("messages").add(message(BulkMessageKind.EMPTY_ID_LIST.kindName, "Empty id list", emptyMap()))
+            response.getAsJsonArray(MEMBER_MESSAGES).add(message(BulkMessageKind.EMPTY_ID_LIST.kindName, "Empty id list", emptyMap()))
             exchange.sendJson(HttpURLConnection.HTTP_OK, response)
             return
         }
@@ -167,12 +168,12 @@ class HTTPBulkServer(
             }
         val response = chunkResponse(repository, result.nodes)
         result.unknownIds.forEach {
-            response.getAsJsonArray("messages").add(
+            response.getAsJsonArray(MEMBER_MESSAGES).add(
                 message(
                     BulkMessageKind.ID_NOT_FOUND.kindName,
                     "Node with id $it does not exist",
                     mapOf(
-                        "nodeId" to it,
+                        DATA_NODE_ID to it,
                     ),
                 ),
             )
@@ -181,8 +182,8 @@ class HTTPBulkServer(
     }
 
     private fun handleNodesByClassifier(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
-        val limit = exchange.queryParam("limit")?.toIntOrNull()
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
+        val limit = exchange.queryParam(PARAM_LIMIT)?.toIntOrNull()
         val results =
             synchronized(inMemoryServer) {
                 inMemoryServer.nodesByClassifier(repository, limit)
@@ -195,8 +196,8 @@ class HTTPBulkServer(
     }
 
     private fun handleNodesByLanguage(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
-        val limit = exchange.queryParam("limit")?.toIntOrNull()
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
+        val limit = exchange.queryParam(PARAM_LIMIT)?.toIntOrNull()
         val results =
             synchronized(inMemoryServer) {
                 inMemoryServer.nodesByLanguage(repository, limit)
@@ -205,7 +206,7 @@ class HTTPBulkServer(
         results.entries.forEach { (language, result) ->
             response.add(
                 classifierResultJson(result).also {
-                    it.addProperty("language", language)
+                    it.addProperty(MEMBER_LANGUAGE, language)
                 },
             )
         }
@@ -213,11 +214,11 @@ class HTTPBulkServer(
     }
 
     private fun handleCreateRepository(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         val lionWebVersion =
-            exchange.queryParam("lionWebVersion")?.let(LionWebVersion::fromValue)
+            exchange.queryParam(PARAM_LIONWEB_VERSION)?.let(LionWebVersion::fromValue)
                 ?: LionWebVersion.currentVersion
-        val history = HistorySupport.fromBoolean(exchange.queryParam("history")?.toBooleanStrictOrNull() ?: false)
+        val history = HistorySupport.fromBoolean(exchange.queryParam(PARAM_HISTORY)?.toBooleanStrictOrNull() ?: false)
         synchronized(inMemoryServer) {
             inMemoryServer.createRepository(RepositoryConfiguration(repository, lionWebVersion, history))
         }
@@ -225,7 +226,7 @@ class HTTPBulkServer(
     }
 
     private fun handleDeleteRepository(exchange: HttpExchange) {
-        val repository = exchange.requiredQueryParam("repository")
+        val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
         synchronized(inMemoryServer) {
             inMemoryServer.deleteRepository(repository)
         }
@@ -242,13 +243,13 @@ class HTTPBulkServer(
         repositories.forEach { repository ->
             repositoriesJson.add(
                 JsonObject().also {
-                    it.addProperty("name", repository.name)
-                    it.addProperty("lionweb_version", repository.lionWebVersion.versionString)
-                    it.addProperty("history", repository.historySupport.toBoolean())
+                    it.addProperty(MEMBER_NAME, repository.name)
+                    it.addProperty(MEMBER_LIONWEB_VERSION, repository.lionWebVersion.versionString)
+                    it.addProperty(MEMBER_HISTORY, repository.historySupport.toBoolean())
                 },
             )
         }
-        response.add("repositories", repositoriesJson)
+        response.add(MEMBER_REPOSITORIES, repositoriesJson)
         exchange.sendJson(HttpURLConnection.HTTP_OK, response)
     }
 
@@ -274,13 +275,13 @@ class HTTPBulkServer(
      * Values too big for an Int are as good as no limit.
      */
     private fun HttpExchange.depthLimit(): Int {
-        val value = queryParam("depthLimit") ?: return Int.MAX_VALUE
+        val value = queryParam(PARAM_DEPTH_LIMIT) ?: return Int.MAX_VALUE
         val number = value.toBigIntegerOrNull()
         if (number == null || number.signum() < 0) {
             throw BulkCommandException(
                 BulkMessageKind.DEPTH_LIMIT_INCORRECT,
                 "The depth limit must be an integer >= 0, but it is '$value'",
-                mapOf("depthLimit" to value),
+                mapOf(PARAM_DEPTH_LIMIT to value),
             )
         }
         return if (number.bitLength() > 31) Int.MAX_VALUE else number.toInt()
@@ -306,7 +307,7 @@ class HTTPBulkServer(
         val lionWebVersion = inMemoryServer.getRepositoryConfiguration(repository).lionWebVersion
         val chunk = LowLevelJsonSerialization.groupNodesIntoSerializationBlock(nodes, lionWebVersion)
         val response = success()
-        response.add("chunk", lowLevelJsonSerialization.serializeToJsonElement(chunk))
+        response.add(MEMBER_CHUNK, lowLevelJsonSerialization.serializeToJsonElement(chunk))
         return response
     }
 
@@ -315,23 +316,23 @@ class HTTPBulkServer(
         result: ClassifierResult,
     ): JsonObject =
         classifierResultJson(result).also {
-            it.addProperty("language", key.languageKey)
-            it.addProperty("classifier", key.classifierKey)
+            it.addProperty(MEMBER_LANGUAGE, key.languageKey)
+            it.addProperty(MEMBER_CLASSIFIER, key.classifierKey)
         }
 
     private fun classifierResultJson(result: ClassifierResult): JsonObject =
         JsonObject().also {
-            it.add("ids", JsonArray().also { ids -> result.ids.forEach(ids::add) })
-            it.addProperty("size", result.size)
+            it.add(MEMBER_IDS, JsonArray().also { ids -> result.ids.forEach(ids::add) })
+            it.addProperty(MEMBER_SIZE, result.size)
         }
 
     private fun success(version: RepositoryVersionToken? = null): JsonObject =
         JsonObject().also {
-            it.addProperty("success", true)
-            it.add("messages", JsonArray().also { messages -> version?.let { v -> messages.add(repoVersionMessage(v)) } })
+            it.addProperty(MEMBER_SUCCESS, true)
+            it.add(MEMBER_MESSAGES, JsonArray().also { messages -> version?.let { v -> messages.add(repoVersionMessage(v)) } })
         }
 
-    private fun failure(message: String): JsonObject = failure("Error", message, emptyMap())
+    private fun failure(message: String): JsonObject = failure(KIND_ERROR, message, emptyMap())
 
     private fun failure(
         kind: String,
@@ -339,8 +340,8 @@ class HTTPBulkServer(
         data: Map<String, String>,
     ): JsonObject =
         JsonObject().also {
-            it.addProperty("success", false)
-            it.add("messages", JsonArray().also { messages -> messages.add(message(kind, message, data)) })
+            it.addProperty(MEMBER_SUCCESS, false)
+            it.add(MEMBER_MESSAGES, JsonArray().also { messages -> messages.add(message(kind, message, data)) })
         }
 
     private fun message(
@@ -349,21 +350,21 @@ class HTTPBulkServer(
         data: Map<String, String>,
     ): JsonObject =
         JsonObject().also { error ->
-            error.addProperty("kind", kind)
-            error.addProperty("message", message)
+            error.addProperty(MESSAGE_KIND, kind)
+            error.addProperty(MESSAGE_TEXT, message)
             if (data.isNotEmpty()) {
-                error.add("data", JsonObject().also { d -> data.forEach { (k, v) -> d.addProperty(k, v) } })
+                error.add(MESSAGE_DATA, JsonObject().also { d -> data.forEach { (k, v) -> d.addProperty(k, v) } })
             }
         }
 
     private fun repoVersionMessage(version: RepositoryVersionToken): JsonObject {
         val numericVersion = version.token.substringAfterLast("-").toLongOrNull() ?: 0L
         return JsonObject().also {
-            it.addProperty("kind", "RepoVersion")
+            it.addProperty(MESSAGE_KIND, KIND_REPO_VERSION)
             it.add(
-                "data",
+                MESSAGE_DATA,
                 JsonObject().also { data ->
-                    data.addProperty("version", numericVersion)
+                    data.addProperty(DATA_VERSION, numericVersion)
                 },
             )
         }
@@ -408,4 +409,41 @@ class HTTPBulkServer(
                 val value = URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8)
                 key to value
             } ?: emptyMap()
+
+    private companion object {
+        // Query parameters
+        const val PARAM_REPOSITORY = "repository"
+        const val PARAM_COUNT = "count"
+        const val PARAM_LIMIT = "limit"
+        const val PARAM_DEPTH_LIMIT = "depthLimit"
+        const val PARAM_LIONWEB_VERSION = "lionWebVersion"
+        const val PARAM_HISTORY = "history"
+
+        // Members of request and response bodies
+        const val MEMBER_SUCCESS = BulkResponseKeys.SUCCESS
+        const val MEMBER_MESSAGES = BulkResponseKeys.MESSAGES
+        const val MEMBER_CHUNK = "chunk"
+        const val MEMBER_IDS = "ids"
+        const val MEMBER_LANGUAGE = "language"
+        const val MEMBER_CLASSIFIER = "classifier"
+        const val MEMBER_SIZE = "size"
+        const val MEMBER_REPOSITORIES = "repositories"
+        const val MEMBER_NAME = "name"
+        const val MEMBER_LIONWEB_VERSION = "lionweb_version"
+        const val MEMBER_HISTORY = "history"
+
+        // Members of response messages
+        const val MESSAGE_KIND = BulkResponseKeys.MESSAGE_KIND
+        const val MESSAGE_TEXT = BulkResponseKeys.MESSAGE_TEXT
+        const val MESSAGE_DATA = BulkResponseKeys.MESSAGE_DATA
+
+        // Message kinds not covered by BulkMessageKind
+        const val KIND_ERROR = "Error"
+        const val KIND_REPO_VERSION = BulkResponseKeys.REPO_VERSION_KIND
+
+        // Keys of message data
+        const val DATA_NODE_ID = "nodeId"
+        const val DATA_NODE_IDS = "nodeIds"
+        const val DATA_VERSION = BulkResponseKeys.REPO_VERSION_VERSION
+    }
 }

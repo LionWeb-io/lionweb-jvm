@@ -97,6 +97,12 @@ public class InMemoryServer {
   public @NotNull List<String> listPartitionIDs(@NotNull String repositoryName) {
     Objects.requireNonNull(repositoryName, "RepositoryName should not be null");
     RepositoryData repositoryData = getRepository(repositoryName);
+    // The cached list is immutable and it is published through a volatile field: when the
+    // partitions did not change since it was built there is no need to take the lock
+    List<String> cached = repositoryData.partitionIDs.cachedSnapshot();
+    if (cached != null) {
+      return cached;
+    }
     repositoryData.lock.readLock().lock();
     try {
       return repositoryData.partitionIDs.unmodifiableSnapshot();
