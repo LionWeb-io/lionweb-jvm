@@ -1,6 +1,8 @@
 package io.lionweb.emf;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.emf.mapping.EAttributeTypeHandler;
+import io.lionweb.emf.mapping.EAttributeTypeHandlerRegistry;
 import io.lionweb.emf.mapping.LanguageEntitiesToEElementsMapping;
 import io.lionweb.emf.support.AnnotationsEncoding;
 import io.lionweb.emf.support.NodeInstantiator;
@@ -17,6 +19,8 @@ import org.eclipse.emf.ecore.resource.Resource;
 /** Importer which produces LionWeb's Nodes. */
 public class EMFModelImporter extends AbstractEMFImporter<Node> {
   private final NodeInstantiator nodeInstantiator;
+  private @Nonnull EAttributeTypeHandlerRegistry attributeTypeHandlers =
+      new EAttributeTypeHandlerRegistry();
 
   public EMFModelImporter() {
     super();
@@ -35,6 +39,36 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
 
   public NodeInstantiator getNodeInstantiator() {
     return nodeInstantiator;
+  }
+
+  /**
+   * Return the registry of handlers used to convert the values of EAttributes. By default it
+   * supports EInt, EString and EBoolean.
+   */
+  public @Nonnull EAttributeTypeHandlerRegistry getAttributeTypeHandlers() {
+    return attributeTypeHandlers;
+  }
+
+  /**
+   * Set the registry of handlers used to convert the values of EAttributes. The same registry can
+   * be shared with an {@link EMFModelExporter}.
+   */
+  public void setAttributeTypeHandlers(
+      @Nonnull EAttributeTypeHandlerRegistry attributeTypeHandlers) {
+    this.attributeTypeHandlers =
+        Objects.requireNonNull(attributeTypeHandlers, "attributeTypeHandlers should not be null");
+  }
+
+  /**
+   * Register an additional handler, to support the values of EAttributes of other types than the
+   * default ones (EInt, EString and EBoolean).
+   *
+   * @return this importer, to allow chaining calls
+   */
+  public @Nonnull EMFModelImporter registerAttributeTypeHandler(
+      @Nonnull EAttributeTypeHandler handler) {
+    attributeTypeHandlers.register(handler);
+    return this;
   }
 
   /**
@@ -121,12 +155,15 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
               if (sfValue != null) {
                 if (eStructuralFeature instanceof EAttribute) {
                   EAttribute eAttribute = (EAttribute) eStructuralFeature;
-                  checkAttributeTypeIsSupported(eAttribute);
+                  // Fails with UnsupportedOperationException when no handler supports the type
+                  EAttributeTypeHandler handler = attributeTypeHandlers.requireHandler(eAttribute);
                   if (eAttribute.isMany()) {
-                    importMultipleAttribute(eObject, node, eAttribute, (List<?>) sfValue);
+                    importMultipleAttribute(eObject, node, eAttribute, handler, (List<?>) sfValue);
                   } else {
                     ClassifierInstanceUtils.setPropertyValueByName(
-                        node, eStructuralFeature.getName(), sfValue);
+                        node,
+                        eStructuralFeature.getName(),
+                        handler.toLionWeb(eAttribute.getEAttributeType(), sfValue));
                   }
                 } else if (eStructuralFeature instanceof EReference) {
                   EReference eReference = (EReference) eStructuralFeature;
@@ -155,16 +192,6 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
             });
   }
 
-  private void checkAttributeTypeIsSupported(@Nonnull EAttribute eAttribute) {
-    EDataType type = eAttribute.getEAttributeType();
-    if (!type.equals(EcorePackage.eINSTANCE.getEInt())
-        && !type.equals(EcorePackage.eINSTANCE.getEString())
-        && !type.equals(EcorePackage.eINSTANCE.getEBoolean())) {
-      throw new UnsupportedOperationException(
-          "Unsupported type " + type.getName() + " for EAttribute " + eAttribute.getName());
-    }
-  }
-
   /**
    * LionWeb Properties cannot be multiple, so an EAttribute with upper bound greater than 1 is
    * mapped by {@link EMFMetamodelImporter} to a multiple Containment whose type is an auxiliary
@@ -175,6 +202,7 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
       @Nonnull EObject eObject,
       @Nonnull ClassifierInstance<?> node,
       @Nonnull EAttribute eAttribute,
+      @Nonnull EAttributeTypeHandler handler,
       @Nonnull List<?> values) {
     Containment containment = node.getClassifier().requireContainmentByName(eAttribute.getName());
     Concept holderConcept = (Concept) containment.getType();
@@ -185,7 +213,9 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
       Node holderNode =
           nodeInstantiator.instantiate(
               holderConcept, eObject, Collections.emptyMap(), Collections.emptyMap());
-      holderNode.setPropertyValue(holderProperty, value);
+      holderNode.setPropertyValue(
+          holderProperty,
+          value == null ? null : handler.toLionWeb(eAttribute.getEAttributeType(), value));
       node.addChild(containment, holderNode);
     }
   }

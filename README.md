@@ -55,6 +55,19 @@ Contains LionCore (M2) and LionWeb (M1) implementations in Java, including (de-)
 ## Emf
 Contains im/exporters to convert models between LionCore &harr; Ecore and LionWeb &harr; EMF.
 
+`EMFModelImporter` and `EMFModelExporter` support EAttributes of type `EInt`, `EString` and `EBoolean` out of the box; for other types the import fails with an `UnsupportedOperationException`. To support other EDataTypes (e.g., `EDouble`, `EDate` or your own EDataTypes), register an `EAttributeTypeHandler`, which converts the values in both directions:
+
+```java
+EAttributeTypeHandlerRegistry handlers =
+    new EAttributeTypeHandlerRegistry()
+        // represent EDouble values as strings in LionWeb, using the EFactory of the EDataType
+        .register(EAttributeTypeHandler.asString(EcorePackage.eINSTANCE.getEDouble()))
+        // or define the conversions explicitly
+        .register(EAttributeTypeHandler.of(myEDataType, emfValue -> ..., lionWebValue -> ...));
+importer.setAttributeTypeHandlers(handlers);
+exporter.setAttributeTypeHandlers(handlers);
+```
+
 ## Emf-cli
 A command line tool (`lionweb-emf`) exposing the im/exporters of the _emf_ sub-project.
 
