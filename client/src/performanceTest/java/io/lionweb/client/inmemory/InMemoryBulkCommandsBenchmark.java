@@ -29,7 +29,8 @@ import org.openjdk.jmh.annotations.Warmup;
 
 /**
  * JMH benchmark for the bulk commands of the {@link InMemoryServer}: {@code store}, {@code
- * createPartitions}, {@code deletePartitions}, {@code retrieve} and {@code listPartitions}.
+ * createPartitions}, {@code deletePartitions}, {@code retrieve}, {@code listPartitions} and {@code
+ * ids}.
  *
  * <p>It only uses the public API of the {@link InMemoryServer}, so that the same source can be
  * compiled against different versions of the server, to compare them.
@@ -528,5 +529,29 @@ public class InMemoryBulkCommandsBenchmark {
   @Benchmark
   public Object retrieveWholeTree(ExistingTree state) {
     return state.server.retrieve(REPO, state.partitionId, Integer.MAX_VALUE);
+  }
+
+  //
+  // Generating ids
+  //
+
+  @State(Scope.Thread)
+  public static class Ids {
+    @Param({"1000", "100000", "1000000"})
+    public int count;
+
+    InMemoryServer server;
+
+    @Setup(Level.Trial)
+    public void setup() {
+      server = newServer();
+      server.createPartitionFromChunk(REPO, tree("n", 1000, Shape.BALANCED));
+    }
+  }
+
+  /** Asks for new ids (the {@code ids} command of the bulk API). */
+  @Benchmark
+  public Object ids(Ids state) {
+    return state.server.ids(REPO, state.count);
   }
 }

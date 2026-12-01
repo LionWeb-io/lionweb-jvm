@@ -20,17 +20,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Holds all node data for a single repository.
  *
- * <p><b>Thread-safety:</b> concurrent reads of {@link #nodesByID} are safe (it is a {@link
- * java.util.concurrent.ConcurrentHashMap}), but <em>mutations are not thread-safe</em>. Methods
- * such as {@link #store}, {@link #deleteNodeAndDescendant}, and the internal classifier index
- * updates perform multi-step, non-atomic operations across several data structures. Callers must
- * externally serialize all mutations. The {@code ConcurrentHashMap} for {@code nodesByID} should
- * not be mistaken for a broader thread-safety guarantee.
- *
- * <p>The transactional bulk commands ({@link #storeTransactional}, {@link
- * #createPartitionsTransactional}, {@link #deletePartitionsTransactional}, {@link
- * #retrieveReportingUnknown}) are meant to be called while holding {@link #lock} (write lock for
- * the first three, read lock for the last), as {@link InMemoryServer} does.
+ * <p><b>Thread-safety:</b> the content is changed only while holding the write lock of {@link
+ * #lock}: by the transactional commands of the bulk API ({@link #storeTransactional}, {@link
+ * #createPartitionsTransactional}, {@link #deletePartitionsTransactional}) and by the methods
+ * applying the commands of the delta protocol. Reads which must see a consistent state (such as
+ * {@link #retrieveReportingUnknown}) must hold the read lock. {@link InMemoryServer} does so for
+ * the bulk commands, and the delta command and query receivers do so for the delta protocol. The
+ * {@code ConcurrentHashMap} used for {@link #nodesByID} should not be mistaken for a broader
+ * thread-safety guarantee: the stored nodes are changed in place by some commands.
  */
 class RepositoryData {
   @NotNull RepositoryConfiguration configuration;
@@ -154,17 +151,6 @@ class RepositoryData {
   private int currentVersion = 0;
   private int nextId = 1;
 
-  void deleteNodeAndDescendant(String nodeId) {
-    SerializedClassifierInstance curr = nodesByID.get(nodeId);
-    if (curr == null) {
-      throw new IllegalArgumentException("Node " + nodeId + " does not exist");
-    }
-    indexRemove(curr);
-    nodesByID.remove(nodeId);
-    curr.getChildren().forEach(this::deleteNodeAndDescendant);
-    curr.getAnnotations().forEach(this::deleteNodeAndDescendant);
-  }
-
   private ClassifierKey classifierKeyOf(SerializedClassifierInstance node) {
     MetaPointer mp = node.getClassifier();
     return new ClassifierKey(mp.getLanguage(), mp.getKey());
@@ -172,8 +158,9 @@ class RepositoryData {
 
   private void indexAdd(SerializedClassifierInstance node) {
     if (!materializeClassifierIndex) return;
-    ClassifierKey key = classifierKeyOf(node);
-    classifierIndex.computeIfAbsent(key, k -> new ArrayList<>()).add(node.getID());
+    classifierIndex
+        .computeIfAbsent(classifierKeyOf(node), k -> new ArrayList<>())
+        .add(node.getID());
   }
 
   private void indexRemove(SerializedClassifierInstance node) {
@@ -244,113 +231,6 @@ class RepositoryData {
     return new ClassifierResult(limitedIds, total);
   }
 
-  private class ChangeCalculator {
-    private final Map<String, SerializedClassifierInstance> addedNodes = new HashMap<>();
-    private final Set<String> removedNodes = new HashSet<>();
-
-    /**
-     * Given the two lists of nodes, it track the changes in terms of added or removed nodes
-     *
-     * @param updatedNodesAsMap the map id -> Node
-     * @param oldState the list of nodes before the change
-     * @param newState the list of nodes after the change
-     * @param role the role of the list, used for debugging purposes
-     */
-    private void calculateNodeListDifferences(
-        Map<String, SerializedClassifierInstance> updatedNodesAsMap,
-        List<String> oldState,
-        List<String> newState,
-        String role) {
-      Set<String> oldStateSet = new HashSet<>(oldState);
-      Set<String> newStateSet = new HashSet<>(newState);
-      for (String n : newState) {
-        if (!oldStateSet.contains(n)) {
-          this.addedNodes.put(n, updatedNodesAsMap.get(n));
-        }
-      }
-      List<String> unknownNodes = null;
-      for (String c : newState) {
-        if (!updatedNodesAsMap.containsKey(c) && !nodesByID.containsKey(c)) {
-          if (unknownNodes == null) unknownNodes = new ArrayList<>();
-          unknownNodes.add(c);
-        }
-      }
-      if (unknownNodes != null) {
-        throw new IllegalArgumentException("We got unknown nodes as " + role + ": " + unknownNodes);
-      }
-      for (String n : oldState) {
-        if (!newStateSet.contains(n)) {
-          this.removedNodes.add(n);
-        }
-      }
-    }
-
-    void store(List<SerializedClassifierInstance> updatedNodes) {
-      Map<String, SerializedClassifierInstance> updatedNodesAsMap = new HashMap<>();
-      updatedNodes.forEach(n -> updatedNodesAsMap.put(n.getID(), n));
-      for (SerializedClassifierInstance updatedNode : updatedNodes) {
-        if (nodesByID.containsKey(updatedNode.getID())) {
-          SerializedClassifierInstance currentNode = nodesByID.get(updatedNode.getID());
-          if (currentNode.getParentNodeID() != null
-              && !updatedNodesAsMap.containsKey(currentNode.getParentNodeID())) {
-            // If the node currently has a parent, which has not been modified it can only means two
-            // things:
-            // - The node has changed parent, being removed from the old parent
-            // - The node stayed where it was: same parent, same position
-            if (!currentNode.getParentNodeID().equals(updatedNode.getParentNodeID())) {
-              removeContainedNode(currentNode.getParentNodeID(), updatedNode.getID());
-            }
-          }
-          calculateNodeListDifferences(
-              updatedNodesAsMap,
-              nodesByID.get(updatedNode.getID()).getChildren(),
-              updatedNode.getChildren(),
-              "children");
-          calculateNodeListDifferences(
-              updatedNodesAsMap,
-              nodesByID.get(updatedNode.getID()).getAnnotations(),
-              updatedNode.getAnnotations(),
-              "annotations");
-        }
-      }
-      // They have been moved and not removed
-      removedNodes.removeAll(addedNodes.keySet());
-      // Update classifier index for new/updated nodes before replacing nodesByID entries
-      for (SerializedClassifierInstance updatedNode : updatedNodes) {
-        SerializedClassifierInstance existing = nodesByID.get(updatedNode.getID());
-        if (existing != null) {
-          // Handle potential classifier change (rare but correct)
-          ClassifierKey oldKey = classifierKeyOf(existing);
-          ClassifierKey newKey = classifierKeyOf(updatedNode);
-          if (!oldKey.equals(newKey)) {
-            indexRemove(existing);
-            indexAdd(updatedNode);
-          }
-        } else {
-          indexAdd(updatedNode);
-        }
-      }
-      nodesByID.putAll(updatedNodesAsMap);
-      removedNodes.forEach(this::removeNode);
-    }
-
-    private void removeNode(String removeNodeId) {
-      SerializedClassifierInstance serializedClassifierInstance = nodesByID.get(removeNodeId);
-      for (String childId : serializedClassifierInstance.getChildren()) {
-        if (!addedNodes.containsKey(childId)) {
-          removeNode(childId);
-        }
-      }
-      for (String annotationId : serializedClassifierInstance.getAnnotations()) {
-        if (!addedNodes.containsKey(annotationId)) {
-          removeNode(annotationId);
-        }
-      }
-      indexRemove(serializedClassifierInstance);
-      nodesByID.remove(removeNodeId);
-    }
-  }
-
   /**
    * Removes a contained node (a child or an annotation) from the specified container in the
    * repository data.
@@ -391,19 +271,6 @@ class RepositoryData {
     return res;
   }
 
-  void store(List<SerializedClassifierInstance> newNodes) {
-    newNodes.stream()
-        .filter(n -> n.getParentNodeID() == null)
-        .forEach(
-            n -> {
-              if (!partitionIDs.contains(n.getID())) {
-                throw new IllegalArgumentException(
-                    "Node " + n + " should be registered as a partition");
-              }
-            });
-    new ChangeCalculator().store(newNodes);
-  }
-
   //
   // Transactional commands of the bulk API.
   //
@@ -413,7 +280,10 @@ class RepositoryData {
   // exactly as they were.
   //
 
-  /** Read-write lock used by {@link InMemoryServer} to serialize the bulk commands. */
+  /**
+   * Read-write lock serializing the commands changing the repository, of both the bulk API and the
+   * delta protocol, with each other and with the queries.
+   */
   final ReadWriteLock lock = new ReentrantReadWriteLock();
 
   /**
@@ -460,6 +330,169 @@ class RepositoryData {
         deleteTree(id, deleted);
       }
     }
+    indexRemoveAll(deleted);
+  }
+
+  //
+  // Changes made by the commands of the delta protocol.
+  //
+  // A delta command changes a few nodes: its caller checks it completely against the current
+  // content before changing anything, and then applies it with the methods below. A new tree added
+  // by a command is checked with the same code used by the bulk commands, by validateNewTree, which
+  // changes nothing. The other methods cannot fail when given valid arguments. They are meant to be
+  // called while holding the write lock of #lock.
+  //
+
+  /** A new tree, checked against the content of the repository, which can be added to it. */
+  final class NewTree {
+    private final StoreCommand command;
+    private final String rootId;
+
+    private NewTree(StoreCommand command, String rootId) {
+      this.command = command;
+      this.rootId = rootId;
+    }
+
+    @NotNull
+    String getRootId() {
+      return rootId;
+    }
+
+    /**
+     * Adds the nodes of the tree to the repository. The caller must then add the root to the nodes
+     * contained by its parent.
+     */
+    void apply() {
+      command.apply();
+    }
+  }
+
+  /**
+   * Checks that the nodes form a new tree, to be placed under the given stored node: all the nodes
+   * must be new, the root (the only node not contained in another node of the tree) must have the
+   * given node as parent, and the other nodes must have as parent the node containing them. Nothing
+   * is changed.
+   *
+   * @throws BulkCommandException if the nodes are not a valid new tree
+   */
+  @NotNull
+  NewTree validateNewTree(
+      @NotNull String parentId, @NotNull List<SerializedClassifierInstance> nodes) {
+    StoreCommand command = new StoreCommand(nodes, false, parentId).validate();
+    return new NewTree(command, command.ids[command.treeRoot]);
+  }
+
+  /**
+   * The ids of the nodes held by a containment of a stored node, or by its annotations when the
+   * containment is null.
+   */
+  @NotNull
+  List<String> contained(@NotNull String containerId, @Nullable MetaPointer containment) {
+    SerializedClassifierInstance container = nodesByID.get(containerId);
+    return containment == null
+        ? container.getAnnotations()
+        : container.getContainmentValues(containment);
+  }
+
+  /**
+   * Inserts a node at the given index of a containment of a stored node, or of its annotations when
+   * the containment is null. The parent of the node is not changed.
+   */
+  void insertContained(
+      @NotNull String containerId, @Nullable MetaPointer containment, int index, String id) {
+    SerializedClassifierInstance container = nodesByID.get(containerId);
+    if (containment == null) {
+      List<String> annotations = new ArrayList<>(container.getAnnotations().size() + 1);
+      annotations.addAll(container.getAnnotations());
+      annotations.add(index, id);
+      container.setAnnotations(annotations);
+    } else {
+      container.addChild(containment, id, index);
+    }
+  }
+
+  /**
+   * Sets the node held at the given index of a containment of a stored node, or of its annotations
+   * when the containment is null, removing the one held there; if {@code removedIndex} is not
+   * negative, the node at such index is removed, after setting the other. The parents of the nodes
+   * are not changed, and nothing is deleted.
+   */
+  void setContained(
+      @NotNull String containerId,
+      @Nullable MetaPointer containment,
+      int index,
+      @Nullable String id,
+      int removedIndex) {
+    SerializedClassifierInstance container = nodesByID.get(containerId);
+    List<String> contents = new ArrayList<>(contained(containerId, containment));
+    if (id != null) {
+      contents.set(index, id);
+    }
+    if (removedIndex >= 0) {
+      contents.remove(removedIndex);
+    }
+    setContents(container, containment, contents);
+  }
+
+  /**
+   * Moves the node at {@code oldIndex} of a containment of a stored node, or of its annotations
+   * when the containment is null, to {@code newIndex}, the index it has once removed from {@code
+   * oldIndex}.
+   */
+  void moveContained(
+      @NotNull String containerId, @Nullable MetaPointer containment, int oldIndex, int newIndex) {
+    SerializedClassifierInstance container = nodesByID.get(containerId);
+    List<String> contents = new ArrayList<>(contained(containerId, containment));
+    contents.add(newIndex, contents.remove(oldIndex));
+    setContents(container, containment, contents);
+  }
+
+  private static void setContents(
+      SerializedClassifierInstance container,
+      @Nullable MetaPointer containment,
+      List<String> contents) {
+    if (containment == null) {
+      container.setAnnotations(contents);
+    } else {
+      List<SerializedContainmentValue> containments = container.getContainments();
+      for (int i = 0, n = containments.size(); i < n; i++) {
+        SerializedContainmentValue value = containments.get(i);
+        if (containment.equals(value.getMetaPointer())) {
+          value.setChildrenIds(contents);
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Removes the node at the given index of a containment of a stored node, or of its annotations
+   * when the containment is null. The node is not deleted.
+   */
+  void removeContained(@NotNull String containerId, @Nullable MetaPointer containment, int index) {
+    setContained(containerId, containment, index, null, index);
+  }
+
+  /** Sets the parent of a stored node. */
+  void setParent(@NotNull String id, @NotNull String parentId) {
+    nodesByID.get(id).setParentNodeID(parentId);
+  }
+
+  /** Changes the classifier of a stored node, updating the classifier index. */
+  void changeClassifier(@NotNull String id, @NotNull MetaPointer classifier) {
+    SerializedClassifierInstance node = nodesByID.get(id);
+    indexRemove(node);
+    node.setClassifier(classifier);
+    indexAdd(node);
+  }
+
+  /**
+   * Deletes a stored node and all it contains. The node must already have been removed from the
+   * nodes held by its parent.
+   */
+  void deleteContainedTree(@NotNull String id) {
+    List<SerializedClassifierInstance> deleted = new ArrayList<>();
+    deleteTree(id, deleted);
     indexRemoveAll(deleted);
   }
 
@@ -591,6 +624,18 @@ class RepositoryData {
   private final class StoreCommand {
     private final boolean creatingPartitions;
 
+    /**
+     * When the request is a new tree, to be placed under a stored node: the id of such node. Null
+     * otherwise.
+     */
+    private final @Nullable String treeParent;
+
+    /** Whether all the nodes of the request must be new: partitions, or a new tree. */
+    private final boolean allNew;
+
+    /** When the request is a new tree, the position of its root, or -1 if not found yet. */
+    private int treeRoot = -1;
+
     /** The nodes of the request, in the order of the request. */
     private final SerializedClassifierInstance[] nodes;
 
@@ -683,10 +728,22 @@ class RepositoryData {
 
     StoreCommand(
         @Nullable List<SerializedClassifierInstance> requested, boolean creatingPartitions) {
+      this(requested, creatingPartitions, null);
+    }
+
+    /**
+     * @param treeParent if not null, the request must be a new tree, whose root has this parent
+     */
+    StoreCommand(
+        @Nullable List<SerializedClassifierInstance> requested,
+        boolean creatingPartitions,
+        @Nullable String treeParent) {
       if (requested == null) {
         throw BulkCommandException.of(BulkMessageKind.NULL_CHUNK, "Chunk missing");
       }
       this.creatingPartitions = creatingPartitions;
+      this.treeParent = treeParent;
+      this.allNew = creatingPartitions || treeParent != null;
       this.nodes = requested.toArray(new SerializedClassifierInstance[0]);
       this.size = nodes.length;
       // At most half of the slots are used
@@ -699,7 +756,7 @@ class RepositoryData {
       this.slotShift = 32 - bits;
       this.container = new int[size];
       Arrays.fill(container, -1);
-      this.stored = creatingPartitions ? null : new SerializedClassifierInstance[size];
+      this.stored = allNew ? null : new SerializedClassifierInstance[size];
     }
 
     /** The position in the request of the node with the given id, or -1. */
@@ -751,6 +808,7 @@ class RepositoryData {
       visitNodes();
       checkMovesAndDropped();
       checkParentsLeft();
+      checkTreeRoot();
       checkMovedPartitions();
       checkCycles();
       collectRemoved();
@@ -767,7 +825,7 @@ class RepositoryData {
         SerializedClassifierInstance node = nodes[i];
         String id = ids[i];
         SerializedClassifierInstance current = nodesByID.get(id);
-        if (creatingPartitions) {
+        if (allNew) {
           checkIsNew(node, current);
         } else {
           stored[i] = current;
@@ -834,6 +892,12 @@ class RepositoryData {
         if (right && current != null && !parent.equals(currentParent)) {
           reparented = append(reparented, reparentedCount++, i);
         }
+      } else if (treeParent != null) {
+        // Not contained in a node of the new tree: it must be its root
+        right = parent.equals(treeParent) && treeRoot < 0;
+        if (right) {
+          treeRoot = i;
+        }
       } else {
         right = parent.equals(currentParent) && positionOf(parent) < 0;
       }
@@ -865,7 +929,7 @@ class RepositoryData {
         SerializedClassifierInstance node, SerializedClassifierInstance current) {
       String id = node.getID();
       String parent = node.getParentNodeID();
-      if (parent == null) {
+      if (parent == null && creatingPartitions) {
         if (current != null || partitionIDs.contains(id)) {
           throw BulkCommandException.of(
               BulkMessageKind.PARTITION_ALREADY_EXISTS,
@@ -875,7 +939,7 @@ class RepositoryData {
         }
         newPartitions.add(id);
       } else if (current != null) {
-        if (positionOf(parent) < 0) {
+        if (creatingPartitions && positionOf(parent) < 0) {
           throw partitionHasParentOutsideRequest(id, parent);
         }
         throw BulkCommandException.of(
@@ -944,10 +1008,13 @@ class RepositoryData {
             containedId,
             "Node " + containedId + ", contained in " + id + ", is unknown (ParentMissing)");
       }
-      if (creatingPartitions) {
+      if (allNew) {
         throw BulkCommandException.of(
             BulkMessageKind.NODE_ALREADY_EXISTS,
-            "Node " + containedId + " already exists and cannot be moved while creating partitions",
+            "Node "
+                + containedId
+                + " already exists and cannot be moved into "
+                + (creatingPartitions ? "new partitions" : "a new tree"),
             "nodeId",
             containedId);
       }
@@ -1093,6 +1160,17 @@ class RepositoryData {
       }
     }
 
+    /** When the request is a new tree, checks that its root has been found. */
+    private void checkTreeRoot() {
+      if (treeParent != null && treeRoot < 0) {
+        throw BulkCommandException.of(
+            BulkMessageKind.PARENT_MISMATCH,
+            "No node of the new tree has parent " + treeParent,
+            "parentNodeId",
+            treeParent);
+      }
+    }
+
     /** Checks that no partition is taken as a child or annotation by a node of the request. */
     private void checkMovedPartitions() {
       if (moves == null) {
@@ -1176,7 +1254,7 @@ class RepositoryData {
       } else {
         // No node in the request contains it: it must already be in its parent, which must not
         // be in the request
-        if (creatingPartitions || positionOf(parent) >= 0) {
+        if (allNew || positionOf(parent) >= 0) {
           throw wrongParent(id, parent, null);
         }
         if (!sameParent) {
@@ -1542,18 +1620,6 @@ class RepositoryData {
       }
     }
     return new RetrieveResult(nodes, unknown);
-  }
-
-  List<SerializedClassifierInstance> retrieveTrees(List<String> ids) {
-    List<SerializedClassifierInstance> nodes = new ArrayList<>();
-    ids.forEach(n -> retrieveTree(n, nodes));
-    return nodes;
-  }
-
-  private void retrieveTree(String id, List<SerializedClassifierInstance> nodes) {
-    SerializedClassifierInstance n = nodesByID.get(id);
-    nodes.add(n);
-    n.getChildren().forEach(c -> retrieveTree(c, nodes));
   }
 
   void retrieve(String nodeId, int limit, List<SerializedClassifierInstance> retrieved) {
