@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
+import io.lionweb.client.api.BulkResponseKeys;
 import io.lionweb.client.api.DBAdminAPIClient;
 import io.lionweb.client.api.HistorySupport;
 import io.lionweb.client.api.RepositoryConfiguration;
@@ -29,7 +30,7 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
         request,
         (response, responseBody) -> {
           JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
+          boolean success = responseData.get(BulkResponseKeys.SUCCESS).getAsBoolean();
           if (!success) {
             throw new BulkRequestFailureException(
                 request.url().toString(), response.code(), responseBody);
@@ -80,7 +81,7 @@ public class ClientForDBAdminAPIs extends LionWebClientImplHelper implements DBA
         request,
         (response, responseBody) -> {
           JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
+          boolean success = responseData.get(BulkResponseKeys.SUCCESS).getAsBoolean();
           if (!success) {
             throw new BulkRequestFailureException(
                 request.url().toString(), response.code(), responseBody);

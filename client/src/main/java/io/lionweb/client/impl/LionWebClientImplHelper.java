@@ -2,6 +2,7 @@ package io.lionweb.client.impl;
 
 import com.google.gson.*;
 import io.lionweb.client.BulkRequestFailureException;
+import io.lionweb.client.api.BulkResponseKeys;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.client.api.ResponseMessage;
 import io.lionweb.client.api.ResponseMessagesListener;
@@ -111,7 +112,7 @@ abstract class LionWebClientImplHelper {
       throw new BulkRequestFailureException(request.url().toString(), response.code(), null);
     }
     JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-    JsonElement success = responseData.get("success");
+    JsonElement success = responseData.get(BulkResponseKeys.SUCCESS);
     if (success == null || !success.isJsonPrimitive() || !success.getAsBoolean()) {
       throw new BulkRequestFailureException(
           request.url().toString(), response.code(), responseBody);
@@ -207,22 +208,20 @@ abstract class LionWebClientImplHelper {
   }
 
   protected @Nullable RepositoryVersionToken getRepoVersionFromResponse(JsonObject responseData) {
-    JsonArray data = responseData.get("messages").getAsJsonArray();
-    Optional<JsonElement> repoVersionMessage =
-        data.asList().stream()
-            .filter(e -> e.getAsJsonObject().get("kind").getAsString().equals("RepoVersion"))
-            .findFirst();
-    if (!repoVersionMessage.isPresent()) {
-      return null;
+    JsonArray messages = responseData.get(BulkResponseKeys.MESSAGES).getAsJsonArray();
+    for (int i = 0, size = messages.size(); i < size; i++) {
+      JsonObject message = messages.get(i).getAsJsonObject();
+      if (BulkResponseKeys.REPO_VERSION_KIND.equals(
+          message.get(BulkResponseKeys.MESSAGE_KIND).getAsString())) {
+        long version =
+            message
+                .get(BulkResponseKeys.MESSAGE_DATA)
+                .getAsJsonObject()
+                .get(BulkResponseKeys.REPO_VERSION_VERSION)
+                .getAsLong();
+        return new RepositoryVersionToken(Long.toString(version));
+      }
     }
-    long version =
-        repoVersionMessage
-            .get()
-            .getAsJsonObject()
-            .get("data")
-            .getAsJsonObject()
-            .get("version")
-            .getAsLong();
-    return new RepositoryVersionToken(Long.toString(version));
+    return null;
   }
 }

@@ -1,5 +1,8 @@
 package io.lionweb.client.api;
 
+import static io.lionweb.client.api.BulkResponseKeys.*;
+
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -21,14 +24,34 @@ public final class ResponseMessage {
 
   public ResponseMessage(
       @NotNull String kind, @NotNull String message, @Nullable Map<String, String> data) {
+    this(kind, message, data == null || data.isEmpty() ? null : new LinkedHashMap<>(data), true);
+  }
+
+  /**
+   * Takes ownership of {@code data}, which must not be modified afterwards: no defensive copy is
+   * made.
+   */
+  private ResponseMessage(
+      @NotNull String kind,
+      @NotNull String message,
+      @Nullable Map<String, String> data,
+      boolean owned) {
     Objects.requireNonNull(kind, "kind must not be null");
     Objects.requireNonNull(message, "message must not be null");
     this.kind = kind;
     this.message = message;
-    this.data =
-        data == null
-            ? Collections.emptyMap()
-            : Collections.unmodifiableMap(new LinkedHashMap<>(data));
+    this.data = immutable(data);
+  }
+
+  private static @NotNull Map<String, String> immutable(@Nullable Map<String, String> data) {
+    if (data == null || data.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    if (data.size() == 1) {
+      Map.Entry<String, String> entry = data.entrySet().iterator().next();
+      return Collections.singletonMap(entry.getKey(), entry.getValue());
+    }
+    return Collections.unmodifiableMap(data);
   }
 
   public ResponseMessage(@NotNull String kind, @NotNull String message) {
@@ -77,29 +100,37 @@ public final class ResponseMessage {
    * an empty list; malformed entries are skipped.
    */
   public static @NotNull List<ResponseMessage> fromResponse(@NotNull JsonObject response) {
-    JsonElement messages = response.get("messages");
+    JsonElement messages = response.get(MESSAGES);
     if (messages == null || !messages.isJsonArray()) {
       return Collections.emptyList();
     }
-    List<ResponseMessage> result = new ArrayList<>();
-    for (JsonElement element : messages.getAsJsonArray()) {
+    JsonArray messagesArray = messages.getAsJsonArray();
+    if (messagesArray.isEmpty()) {
+      return Collections.emptyList();
+    }
+    List<ResponseMessage> result = new ArrayList<>(messagesArray.size());
+    for (JsonElement element : messagesArray) {
       if (!element.isJsonObject()) {
         continue;
       }
       JsonObject jsonMessage = element.getAsJsonObject();
-      String kind = stringOrNull(jsonMessage.get("kind"));
+      String kind = stringOrNull(jsonMessage.get(MESSAGE_KIND));
       if (kind == null) {
         continue;
       }
-      String text = stringOrNull(jsonMessage.get("message"));
-      Map<String, String> data = new LinkedHashMap<>();
-      JsonElement jsonData = jsonMessage.get("data");
-      if (jsonData != null && jsonData.isJsonObject()) {
-        for (Map.Entry<String, JsonElement> entry : jsonData.getAsJsonObject().entrySet()) {
+      String text = stringOrNull(jsonMessage.get(MESSAGE_TEXT));
+      Map<String, String> data = null;
+      JsonElement jsonData = jsonMessage.get(MESSAGE_DATA);
+      if (jsonData != null && jsonData.isJsonObject() && !jsonData.getAsJsonObject().isEmpty()) {
+        JsonObject dataObject = jsonData.getAsJsonObject();
+        // Sized so that it never needs to be resized
+        data = new LinkedHashMap<>((int) (dataObject.size() / 0.75f) + 1);
+        for (Map.Entry<String, JsonElement> entry : dataObject.entrySet()) {
           data.put(entry.getKey(), stringOrNull(entry.getValue()));
         }
       }
-      result.add(new ResponseMessage(kind, text == null ? "" : text, data));
+      // The map was built here: no need for a defensive copy
+      result.add(new ResponseMessage(kind, text == null ? "" : text, data, true));
     }
     return Collections.unmodifiableList(result);
   }
