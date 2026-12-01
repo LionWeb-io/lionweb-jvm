@@ -638,11 +638,13 @@ class RepositoryData {
      * Positions of the nodes of the request whose parent has to be checked after all the nodes have
      * been visited: the ones whose parent was not found to be right when they were visited, as it
      * happens when the parent comes later in the request, and the ones found to be contained in a
-     * node after they were visited.
+     * node after they were visited. Indexed by position in the request, so that they are checked in
+     * the order of the request without sorting them, and each once. Allocated when needed.
      */
-    private int[] parentsToCheck = NO_POSITIONS;
+    private @Nullable boolean[] parentsToCheck;
 
-    private int parentsToCheckCount;
+    /** The first position marked in {@link #parentsToCheck}. */
+    private int firstParentToCheck = Integer.MAX_VALUE;
 
     /** Whether a node of the request is contained in a node which comes later in the request. */
     private boolean containedLate;
@@ -836,7 +838,7 @@ class RepositoryData {
         right = parent.equals(currentParent) && positionOf(parent) < 0;
       }
       if (!right) {
-        parentsToCheck = append(parentsToCheck, parentsToCheckCount++, i);
+        markParentToCheck(i);
       }
     }
 
@@ -916,7 +918,7 @@ class RepositoryData {
         if (position < i) {
           // It has been visited already, as if it were not contained in a node of the request
           containedLate = true;
-          parentsToCheck = append(parentsToCheck, parentsToCheckCount++, position);
+          markParentToCheck(position);
         }
         if (sameOrder
             && storedContentsMatched < storedContents.size()
@@ -1113,18 +1115,27 @@ class RepositoryData {
 
     /** Checks the parents which could not be checked while visiting the nodes. */
     private void checkParentsLeft() {
-      if (parentsToCheckCount == 0) {
+      boolean[] parentsToCheck = this.parentsToCheck;
+      if (parentsToCheck == null) {
         return;
       }
       // In the order of the request, so that the first node with a wrong parent is reported
-      Arrays.sort(parentsToCheck, 0, parentsToCheckCount);
-      int previous = -1;
-      for (int k = 0; k < parentsToCheckCount; k++) {
-        int i = parentsToCheck[k];
-        if (i != previous) {
+      for (int i = firstParentToCheck; i < size; i++) {
+        if (parentsToCheck[i]) {
           checkParent(i, nodes[i], stored == null ? null : stored[i]);
-          previous = i;
         }
+      }
+    }
+
+    private void markParentToCheck(int position) {
+      boolean[] parentsToCheck = this.parentsToCheck;
+      if (parentsToCheck == null) {
+        parentsToCheck = new boolean[size];
+        this.parentsToCheck = parentsToCheck;
+      }
+      parentsToCheck[position] = true;
+      if (position < firstParentToCheck) {
+        firstParentToCheck = position;
       }
     }
 
