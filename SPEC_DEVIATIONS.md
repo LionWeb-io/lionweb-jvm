@@ -3,8 +3,24 @@
 This document lists places where LionWeb JVM knowingly does not follow the
 [LionWeb specification](https://lionweb.io/specification/), and explains why.
 
-These are deliberate choices, not bugs. Divergences that we still intend to fix are tracked in
+These are deliberate choices, not bugs. Divergences that we still intend to fix are tracked as
+issues; the review against the 2024.1 specification is
 [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458).
+
+## Integer values are limited to 32 bits
+
+Decided in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458) and
+[#462](https://github.com/LionWeb-io/lionweb-jvm/issues/462).
+
+The [specification](https://lionweb.io/specification/2024.1/metametamodel/metametamodel.html#_primitive_types)
+defines `Integer` with arbitrary length, and lets implementations refuse values they cannot
+represent. LionWeb JVM represents `Integer` values as Java `int`. A serialized value outside the
+32-bit signed range (from -2147483648 to 2147483647) is rejected with an error when it is read; it
+is not truncated.
+
+Supporting arbitrary length would mean using `BigInteger` for `Integer` properties. That would
+change the API of every generated or hand-written node class with such properties, and make the
+common case slower and heavier, for values that models rarely need.
 
 ## The JSON deserializer does not enforce the full chunk structure
 
