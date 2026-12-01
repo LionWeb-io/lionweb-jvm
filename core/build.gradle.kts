@@ -201,7 +201,9 @@ tasks.register<JavaExec>("jmhBenchmark") {
     dependsOn("performanceTestClasses")
     classpath = performanceTestSourceSet.runtimeClasspath
     mainClass.set("org.openjdk.jmh.Main")
-    args = listOf("ProtoBufBytesBenchmark", "-prof", "gc")
+    // Other benchmarks can be run with, e.g., -PjmhArgs="ChunkValidatorBenchmark -prof gc"
+    args = (findProperty("jmhArgs") as String?)?.split(" ")?.filter { it.isNotBlank() }
+        ?: listOf("ProtoBufBytesBenchmark", "-prof", "gc")
 }
 
 idea {

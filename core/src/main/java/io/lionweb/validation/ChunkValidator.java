@@ -31,6 +31,19 @@ import javax.annotation.Nullable;
  * <p>Children and annotations listed by a node do not need to be present in the chunk, as the
  * specification allows them to be outside the processed document. Use {@link
  * PartitionChunkValidator} to validate a chunk representing an entire partition.
+ *
+ * <p>Besides validating a {@link SerializationChunk} already in memory, with {@link
+ * #validate(SerializationChunk)}, a chunk can be validated one node at a time with {@link
+ * #startValidation()}. In that case only the IDs of the nodes, of their parents and of the nodes
+ * they contain are kept in memory, not the nodes themselves.
+ *
+ * <pre>{@code
+ * ChunkValidator.Session session = new ChunkValidator().startValidation();
+ * session.setSerializationFormatVersion(version);
+ * languages.forEach(session::addLanguage);
+ * nodes.forEach(session::addNode); // e.g., as they are read
+ * ValidationResult result = session.finish();
+ * }</pre>
  */
 public class ChunkValidator extends Validator<SerializationChunk> {
 
@@ -45,111 +58,105 @@ public class ChunkValidator extends Validator<SerializationChunk> {
   @Override
   public @Nonnull ValidationResult validate(@Nonnull SerializationChunk chunk) {
     Objects.requireNonNull(chunk, "chunk should not be null");
-    ValidationResult validationResult = new ValidationResult();
-
-    checkSerializationFormatVersion(chunk, validationResult);
-
     List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
-
-    // Prepare supporting structures
-    Map<String, SerializedClassifierInstance> nodesByID = new HashMap<>(capacityFor(nodes.size()));
-    for (SerializedClassifierInstance node : nodes) {
-      // Verifying IDs are valid
-      if (!IdUtils.isValidID(node.getID())) {
-        validationResult.addError("Invalid node id: " + node.getID(), node.getID());
-      }
-
-      if (nodesByID.containsKey(node.getID())) {
-        // Verifying there are no duplicate node ids
-        validationResult.addError("Duplicate node id: " + node.getID(), node.getID());
-      } else {
-        nodesByID.put(node.getID(), node);
-      }
+    Session session = new Session(nodes.size());
+    session.setSerializationFormatVersion(chunk.getSerializationFormatVersion());
+    for (LanguageVersion language : chunk.getLanguages()) {
+      session.addLanguage(language);
     }
-
-    Set<LanguageVersion> declaredLanguages = checkDeclaredLanguages(chunk, validationResult);
-
-    // All the per-node checks are done in a single pass
-    Set<LanguageVersion> usedLanguages = new HashSet<>();
-    Set<MetaPointer> featureMetaPointers = new HashSet<>();
-    Placements placements = new Placements(nodes.size());
     for (SerializedClassifierInstance node : nodes) {
-      checkClassifier(node, usedLanguages, validationResult);
-      featureMetaPointers.clear();
-      for (SerializedContainmentValue containmentValue : node.getContainments()) {
-        MetaPointer containment = containmentValue.getMetaPointer();
-        checkFeatureMetaPointer(
-            node, containment, usedLanguages, featureMetaPointers, validationResult);
-        for (String childId : containmentValue.getChildrenIds()) {
-          checkChild(node, containment, childId, nodesByID, placements, validationResult);
-        }
-      }
-      for (SerializedReferenceValue referenceValue : node.getReferences()) {
-        checkFeatureMetaPointer(
-            node,
-            referenceValue.getMetaPointer(),
-            usedLanguages,
-            featureMetaPointers,
-            validationResult);
-        for (SerializedReferenceValue.Entry entry : referenceValue.getValue()) {
-          String target = entry.getReference();
-          if (target != null && !IdUtils.isValidID(target)) {
-            validationResult.addError(
-                "Node " + node.getID() + " has an invalid reference target id: " + target,
-                node.getID());
-          }
-        }
-      }
-      for (SerializedPropertyValue propertyValue : node.getProperties()) {
-        checkFeatureMetaPointer(
-            node,
-            propertyValue.getMetaPointer(),
-            usedLanguages,
-            featureMetaPointers,
-            validationResult);
-      }
-      for (String annotationId : node.getAnnotations()) {
-        checkAnnotation(node, annotationId, nodesByID, placements, validationResult);
-      }
-      checkParentID(node, validationResult);
+      session.addNode(node);
     }
-
-    checkUsedLanguages(chunk, declaredLanguages, usedLanguages, validationResult);
-    checkParentsContainTheirNodes(nodes, nodesByID, placements, validationResult);
-    checkCycles(nodes, nodesByID, validationResult);
-    additionalChecks(chunk, nodesByID, validationResult);
-
-    return validationResult;
+    return session.finish();
   }
 
   /**
-   * Hook for subclasses to perform further checks, after the ones done by this class.
+   * Start validating a chunk one node at a time, without having the whole chunk in memory. The
+   * serialization format version, the languages and the nodes can be passed to the returned session
+   * in any order, each of them only once; {@link Session#finish()} then completes the validation
+   * and returns its result.
    *
-   * @param nodesByID the nodes of the chunk, indexed by ID (the first node is kept for duplicate
-   *     IDs). It should not be modified.
+   * <p>The session does not retain the nodes it is given: for each node it keeps only its ID, the
+   * ID of its parent and where it is listed as child or annotation, which is what the checks
+   * involving more than one node need. The issues found are the same ones {@link
+   * #validate(SerializationChunk)} reports for a chunk with the same content.
    */
-  protected void additionalChecks(
-      @Nonnull SerializationChunk chunk,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull ValidationResult validationResult) {}
-
-  private void checkSerializationFormatVersion(
-      @Nonnull SerializationChunk chunk, @Nonnull ValidationResult validationResult) {
-    String serializationFormatVersion = chunk.getSerializationFormatVersion();
-    if (serializationFormatVersion == null) {
-      return;
-    }
-    if (!KNOWN_SERIALIZATION_FORMAT_VERSIONS.contains(serializationFormatVersion)) {
-      validationResult.addError(
-          "Unknown serialization format version: " + serializationFormatVersion);
-    }
+  public @Nonnull Session startValidation() {
+    return new Session(0);
   }
 
-  /** Check the languages declared in the chunk are well-formed. */
-  private static @Nonnull Set<LanguageVersion> checkDeclaredLanguages(
-      @Nonnull SerializationChunk chunk, @Nonnull ValidationResult validationResult) {
-    Set<LanguageVersion> declaredLanguages = new HashSet<>();
-    for (LanguageVersion language : chunk.getLanguages()) {
+  /**
+   * Hook for subclasses to perform further checks, after the ones done by this class. It is invoked
+   * by {@link Session#finish()}, when all the nodes have been examined.
+   *
+   * @param session the session being finished, which can be queried about the nodes it examined.
+   */
+  protected void additionalChecks(
+      @Nonnull Session session, @Nonnull ValidationResult validationResult) {}
+
+  /**
+   * The validation of a chunk whose content is passed piece by piece. Obtained from {@link
+   * ChunkValidator#startValidation()}. It is not thread-safe.
+   */
+  public final class Session {
+    private final ValidationResult validationResult = new ValidationResult();
+
+    /**
+     * The parent of each node examined, indexed by node ID; the parent is null for roots. For
+     * duplicate IDs the first node is kept. The insertion order makes the reported cycles
+     * deterministic.
+     */
+    private final Map<String, String> parents;
+
+    /** ID and parent of the nodes with an ID already used by a previous node. */
+    private final List<String[]> duplicates = new ArrayList<>();
+
+    /** The IDs of the nodes without parent, including the ones with duplicate IDs. */
+    private final Set<String> roots =
+        new TreeSet<>(Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    private final Placements placements;
+    private final List<LanguageVersion> declaredLanguages = new ArrayList<>();
+    private final Set<LanguageVersion> usedLanguages = new HashSet<>();
+    private @Nullable String lastUsedLanguage;
+    private @Nullable String lastUsedVersion;
+    private boolean anyLanguageUsed = false;
+
+    /** The feature metapointers of the node being examined: the first featureCount elements. */
+    private MetaPointer[] features = new MetaPointer[8];
+
+    private int featureCount = 0;
+    private boolean serializationFormatVersionSet = false;
+    private boolean finished = false;
+
+    private Session(int expectedSize) {
+      parents = new LinkedHashMap<>(capacityFor(expectedSize));
+      placements = new Placements(expectedSize);
+    }
+
+    /**
+     * Check the serialization format version of the chunk. A null version, or not calling this
+     * method at all, is accepted.
+     */
+    public @Nonnull Session setSerializationFormatVersion(
+        @Nullable String serializationFormatVersion) {
+      ensureNotFinished();
+      if (serializationFormatVersionSet) {
+        throw new IllegalStateException("The serialization format version has already been set");
+      }
+      serializationFormatVersionSet = true;
+      if (serializationFormatVersion != null
+          && !KNOWN_SERIALIZATION_FORMAT_VERSIONS.contains(serializationFormatVersion)) {
+        validationResult.addError(
+            "Unknown serialization format version: " + serializationFormatVersion);
+      }
+      return this;
+    }
+
+    /** Check a language declared in the chunk is well-formed. */
+    public @Nonnull Session addLanguage(@Nonnull LanguageVersion language) {
+      Objects.requireNonNull(language, "language should not be null");
+      ensureNotFinished();
       if (language.getKey() == null || language.getVersion() == null) {
         validationResult.addError(
             "Invalid language: both key and version should be specified, found "
@@ -161,73 +168,273 @@ public class ChunkValidator extends Validator<SerializationChunk> {
                 + formatLanguage(language));
       }
       declaredLanguages.add(language);
+      return this;
     }
-    return declaredLanguages;
-  }
 
-  private static void checkUsedLanguages(
-      @Nonnull SerializationChunk chunk,
-      @Nonnull Set<LanguageVersion> declaredLanguages,
-      @Nonnull Set<LanguageVersion> usedLanguages,
-      @Nonnull ValidationResult validationResult) {
-    if (usedLanguages.equals(declaredLanguages)) {
-      return;
+    /**
+     * Check a node of the chunk. The checks involving other nodes are done as soon as the nodes
+     * involved have been examined, or when the session is finished. The node is not retained.
+     */
+    public @Nonnull Session addNode(@Nonnull SerializedClassifierInstance node) {
+      Objects.requireNonNull(node, "node should not be null");
+      ensureNotFinished();
+      String id = node.getID();
+      String parentID = node.getParentNodeID();
+      // Verifying IDs are valid
+      if (!IdUtils.isValidID(id)) {
+        validationResult.addError("Invalid node id: " + id, id);
+      }
+      if (parents.containsKey(id)) {
+        // Verifying there are no duplicate node ids
+        validationResult.addError("Duplicate node id: " + id, id);
+        duplicates.add(new String[] {id, parentID});
+      } else {
+        parents.put(id, parentID);
+        // Ensuring that containments and annotations seen so far are the inverse of the parent
+        placements.checkContainersOf(id, parentID, validationResult);
+      }
+      if (parentID == null) {
+        roots.add(id);
+      }
+
+      checkClassifier(node);
+      // Indexed loops: they do not allocate iterators, which matters as this runs for every node
+      featureCount = 0;
+      List<SerializedContainmentValue> containments = node.getContainments();
+      for (int i = 0; i < containments.size(); i++) {
+        SerializedContainmentValue containmentValue = containments.get(i);
+        MetaPointer containment = containmentValue.getMetaPointer();
+        checkFeatureMetaPointer(node, containment);
+        List<String> childrenIds = containmentValue.getChildrenIds();
+        if (!childrenIds.isEmpty()) {
+          // Shared by all the children of the containment, to keep memory usage low
+          Placement placement = new Placement(id, false, containment);
+          for (int j = 0; j < childrenIds.size(); j++) {
+            checkContained(placement, childrenIds.get(j));
+          }
+        }
+      }
+      List<SerializedReferenceValue> references = node.getReferences();
+      for (int i = 0; i < references.size(); i++) {
+        SerializedReferenceValue referenceValue = references.get(i);
+        checkFeatureMetaPointer(node, referenceValue.getMetaPointer());
+        List<SerializedReferenceValue.Entry> entries = referenceValue.getValue();
+        for (int j = 0; j < entries.size(); j++) {
+          String target = entries.get(j).getReference();
+          if (target != null && !IdUtils.isValidID(target)) {
+            validationResult.addError(
+                "Node " + id + " has an invalid reference target id: " + target, id);
+          }
+        }
+      }
+      List<SerializedPropertyValue> properties = node.getProperties();
+      for (int i = 0; i < properties.size(); i++) {
+        checkFeatureMetaPointer(node, properties.get(i).getMetaPointer());
+      }
+      List<String> annotations = node.getAnnotations();
+      if (!annotations.isEmpty()) {
+        Placement placement = new Placement(id, true, null);
+        for (int i = 0; i < annotations.size(); i++) {
+          checkContained(placement, annotations.get(i));
+        }
+      }
+      checkParentID(node, validationResult);
+      return this;
     }
-    Set<String> extraLanguages = new TreeSet<>();
-    for (LanguageVersion language : declaredLanguages) {
-      if (!usedLanguages.contains(language)) {
-        extraLanguages.add(formatLanguage(language));
+
+    private void checkClassifier(@Nonnull SerializedClassifierInstance node) {
+      MetaPointer classifier = node.getClassifier();
+      if (classifier == null) {
+        validationResult.addError("Node " + node.getID() + " has no classifier", node.getID());
+      } else {
+        checkMetaPointer(node, classifier, "classifier", validationResult);
+        registerUsedLanguage(classifier);
       }
     }
 
-    Set<String> missingLanguages = new TreeSet<>();
-    for (LanguageVersion language : usedLanguages) {
-      if (!declaredLanguages.contains(language)) {
-        missingLanguages.add(formatLanguage(language));
+    private void checkFeatureMetaPointer(
+        @Nonnull SerializedClassifierInstance node, @Nullable MetaPointer metaPointer) {
+      if (metaPointer == null) {
+        validationResult.addError(
+            "Node " + node.getID() + " has a feature without metapointer", node.getID());
+        return;
+      }
+      checkMetaPointer(node, metaPointer, "feature", validationResult);
+      registerUsedLanguage(metaPointer);
+      // Nodes have few features: a linear scan of an array is cheaper than a set, and allocates
+      // nothing
+      for (int i = 0; i < featureCount; i++) {
+        if (features[i].equals(metaPointer)) {
+          validationResult.addError(
+              "Node " + node.getID() + " has duplicate feature metapointer: " + metaPointer,
+              node.getID());
+          return;
+        }
+      }
+      if (featureCount == features.length) {
+        features = Arrays.copyOf(features, featureCount * 2);
+      }
+      features[featureCount++] = metaPointer;
+    }
+
+    /**
+     * Record the language of a metapointer. Consecutive metapointers usually belong to the same
+     * language, so we avoid creating a LanguageVersion when it is the same as the previous one.
+     */
+    private void registerUsedLanguage(@Nonnull MetaPointer metaPointer) {
+      String language = metaPointer.getLanguage();
+      String version = metaPointer.getVersion();
+      if (anyLanguageUsed
+          && Objects.equals(language, lastUsedLanguage)
+          && Objects.equals(version, lastUsedVersion)) {
+        return;
+      }
+      usedLanguages.add(metaPointer.getLanguageVersion());
+      anyLanguageUsed = true;
+      lastUsedLanguage = language;
+      lastUsedVersion = version;
+    }
+
+    /**
+     * Complete the checks that need all the nodes and return the result of the validation. The
+     * session cannot be used anymore afterwards.
+     */
+    public @Nonnull ValidationResult finish() {
+      ensureNotFinished();
+      checkUsedLanguages();
+      checkParentsContainTheirNodes();
+      checkCycles();
+      additionalChecks(this, validationResult);
+      finished = true;
+      return validationResult;
+    }
+
+    /** Whether a node with the given ID has been examined. */
+    public boolean containsNode(@Nullable String id) {
+      return parents.containsKey(id);
+    }
+
+    /**
+     * The IDs listed as children or annotations by the nodes examined, whether such nodes have been
+     * examined or not. The returned set is not modifiable.
+     */
+    public @Nonnull Set<String> getContainedNodeIDs() {
+      return placements.containedIds();
+    }
+
+    /** The IDs of the nodes examined that have no parent, in ascending order. Not modifiable. */
+    public @Nonnull Set<String> getRootIDs() {
+      return Collections.unmodifiableSet(roots);
+    }
+
+    private void ensureNotFinished() {
+      if (finished) {
+        throw new IllegalStateException("The validation session has already been finished");
       }
     }
 
-    validationResult.addError(
-        "We expected these used languages: "
-            + usedLanguages
-            + " and we found "
-            + chunk.getLanguages()
-            + ". Extra languages: "
-            + String.join(", ", extraLanguages)
-            + ". Missing languages: "
-            + String.join(", ", missingLanguages));
-  }
-
-  private static void checkClassifier(
-      @Nonnull SerializedClassifierInstance node,
-      @Nonnull Set<LanguageVersion> usedLanguages,
-      @Nonnull ValidationResult validationResult) {
-    MetaPointer classifier = node.getClassifier();
-    if (classifier == null) {
-      validationResult.addError("Node " + node.getID() + " has no classifier", node.getID());
-    } else {
-      checkMetaPointer(node, classifier, "classifier", validationResult);
-      usedLanguages.add(classifier.getLanguageVersion());
+    private void checkContained(@Nonnull Placement placement, @Nullable String containedId) {
+      if (!IdUtils.isValidID(containedId)) {
+        validationResult.addError(
+            "Node "
+                + placement.containerId
+                + " has an invalid "
+                + (placement.asAnnotation ? "annotation" : "child")
+                + " id: "
+                + containedId,
+            placement.containerId);
+      }
+      // Verifying nodes do not appear in multiple containments or annotations
+      placements.register(containedId, placement, validationResult);
+      // Ensuring that containments and annotations are the inverse of parent relationships. If the
+      // contained node has not been examined yet, this is checked when it is
+      String parentID = parents.get(containedId);
+      if (parentID != null || parents.containsKey(containedId)) {
+        placement.checkIsParentOf(containedId, parentID, validationResult);
+      }
     }
-  }
 
-  private static void checkFeatureMetaPointer(
-      @Nonnull SerializedClassifierInstance node,
-      @Nullable MetaPointer metaPointer,
-      @Nonnull Set<LanguageVersion> usedLanguages,
-      @Nonnull Set<MetaPointer> featureMetaPointers,
-      @Nonnull ValidationResult validationResult) {
-    if (metaPointer == null) {
+    private void checkUsedLanguages() {
+      Set<LanguageVersion> declared = new HashSet<>(declaredLanguages);
+      if (usedLanguages.equals(declared)) {
+        return;
+      }
+      Set<String> extraLanguages = new TreeSet<>();
+      for (LanguageVersion language : declared) {
+        if (!usedLanguages.contains(language)) {
+          extraLanguages.add(formatLanguage(language));
+        }
+      }
+
+      Set<String> missingLanguages = new TreeSet<>();
+      for (LanguageVersion language : usedLanguages) {
+        if (!declared.contains(language)) {
+          missingLanguages.add(formatLanguage(language));
+        }
+      }
+
       validationResult.addError(
-          "Node " + node.getID() + " has a feature without metapointer", node.getID());
-      return;
+          "We expected these used languages: "
+              + usedLanguages
+              + " and we found "
+              + declaredLanguages
+              + ". Extra languages: "
+              + String.join(", ", extraLanguages)
+              + ". Missing languages: "
+              + String.join(", ", missingLanguages));
     }
-    checkMetaPointer(node, metaPointer, "feature", validationResult);
-    usedLanguages.add(metaPointer.getLanguageVersion());
-    if (!featureMetaPointers.add(metaPointer)) {
-      validationResult.addError(
-          "Node " + node.getID() + " has duplicate feature metapointer: " + metaPointer,
-          node.getID());
+
+    /** Ensuring that parent relationships are the inverse of containments and annotations. */
+    private void checkParentsContainTheirNodes() {
+      for (Map.Entry<String, String> entry : parents.entrySet()) {
+        checkParentContains(entry.getKey(), entry.getValue());
+      }
+      for (String[] duplicate : duplicates) {
+        checkParentContains(duplicate[0], duplicate[1]);
+      }
+    }
+
+    private void checkParentContains(@Nullable String id, @Nullable String parentID) {
+      if (id == null || parentID == null || !parents.containsKey(parentID)) {
+        return;
+      }
+      if (!placements.isContainedBy(id, parentID)) {
+        validationResult.addError(
+            id + " list as parent " + parentID + " but such parent does not contain it", id);
+      }
+    }
+
+    /**
+     * Verify that, following the parent relationships of the nodes examined, we never get back to a
+     * node already visited. Self-parenting is reported separately.
+     */
+    private void checkCycles() {
+      // IDs of nodes for which we have already established whether they are part of a cycle
+      Set<String> explored = new HashSet<>(capacityFor(parents.size()));
+      Set<String> reportedInCycle = new HashSet<>();
+      List<String> path = new ArrayList<>();
+      Set<String> onPath = new HashSet<>();
+      for (String id : parents.keySet()) {
+        if (id == null || explored.contains(id)) {
+          continue;
+        }
+        path.clear();
+        onPath.clear();
+        String current = id;
+        while (current != null && !explored.contains(current) && onPath.add(current)) {
+          path.add(current);
+          current = parents.get(current);
+        }
+        if (current != null && onPath.contains(current)) {
+          List<String> cycle = path.subList(path.indexOf(current), path.size());
+          // Self-parenting is reported elsewhere
+          if (cycle.size() > 1 && reportedInCycle.addAll(cycle)) {
+            validationResult.addError(
+                "Cycle in the containment hierarchy: " + String.join(" -> ", cycle), current);
+          }
+        }
+        explored.addAll(path);
+      }
     }
   }
 
@@ -277,179 +484,112 @@ public class ChunkValidator extends Validator<SerializationChunk> {
     }
   }
 
-  private static void checkChild(
-      @Nonnull SerializedClassifierInstance node,
-      @Nullable MetaPointer containment,
-      @Nullable String childId,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull Placements placements,
-      @Nonnull ValidationResult validationResult) {
-    if (!IdUtils.isValidID(childId)) {
-      validationResult.addError(
-          "Node " + node.getID() + " has an invalid child id: " + childId, node.getID());
-    }
-    // Verifying nodes do not appear in multiple containments or annotations
-    placements.register(childId, node, false, containment, validationResult);
-    // Ensuring that containments are the inverse of parent relationships
-    SerializedClassifierInstance child = nodesByID.get(childId);
-    if (child != null && !Objects.equals(child.getParentNodeID(), node.getID())) {
-      validationResult.addError(
-          childId
-              + " is listed as child of "
-              + node.getID()
-              + " but it has as parent "
-              + child.getParentNodeID(),
-          node.getID());
-    }
-  }
+  /** A place where a node is listed: a containment or the annotations of another node. */
+  private static final class Placement {
+    private final @Nullable String containerId;
+    private final boolean asAnnotation;
+    private final @Nullable MetaPointer containment;
 
-  private static void checkAnnotation(
-      @Nonnull SerializedClassifierInstance node,
-      @Nullable String annotationId,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull Placements placements,
-      @Nonnull ValidationResult validationResult) {
-    if (!IdUtils.isValidID(annotationId)) {
-      validationResult.addError(
-          "Node " + node.getID() + " has an invalid annotation id: " + annotationId, node.getID());
+    Placement(
+        @Nullable String containerId, boolean asAnnotation, @Nullable MetaPointer containment) {
+      this.containerId = containerId;
+      this.asAnnotation = asAnnotation;
+      this.containment = containment;
     }
-    // Verifying nodes do not appear in multiple containments or annotations
-    placements.register(annotationId, node, true, null, validationResult);
-    // Ensuring that annotations are the inverse of parent relationships
-    SerializedClassifierInstance annotation = nodesByID.get(annotationId);
-    if (annotation != null && !Objects.equals(annotation.getParentNodeID(), node.getID())) {
-      validationResult.addError(
-          annotationId
-              + " is listed as an annotation of "
-              + node.getID()
-              + " but it has as parent "
-              + annotation.getParentNodeID(),
-          node.getID());
-    }
-  }
 
-  /** Ensuring that parent relationships are the inverse of containments and annotations. */
-  private static void checkParentsContainTheirNodes(
-      @Nonnull List<SerializedClassifierInstance> nodes,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull Placements placements,
-      @Nonnull ValidationResult validationResult) {
-    for (SerializedClassifierInstance node : nodes) {
-      if (node.getParentNodeID() == null || node.getID() == null) {
-        continue;
-      }
-      SerializedClassifierInstance parent = nodesByID.get(node.getParentNodeID());
-      // Fast path: the parent is the first node we saw listing this node
-      if (parent != null
-          && placements.firstContainer(node.getID()) != parent
-          && !parent.contains(node.getID())) {
+    void checkIsParentOf(
+        @Nullable String containedId,
+        @Nullable String parentID,
+        @Nonnull ValidationResult validationResult) {
+      if (!Objects.equals(parentID, containerId)) {
         validationResult.addError(
-            node.getID()
-                + " list as parent "
-                + node.getParentNodeID()
-                + " but such parent does not contain it",
-            node.getID());
+            containedId
+                + (asAnnotation ? " is listed as an annotation of " : " is listed as child of ")
+                + containerId
+                + " but it has as parent "
+                + parentID,
+            containerId);
       }
+    }
+
+    @Override
+    public String toString() {
+      return asAnnotation ? containerId + " among annotations" : containerId + " at " + containment;
     }
   }
 
   /**
-   * Verify that, following the parent relationships of the nodes present in the chunk, we never get
-   * back to a node already visited. Self-parenting is reported separately.
-   */
-  private static void checkCycles(
-      @Nonnull List<SerializedClassifierInstance> nodes,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull ValidationResult validationResult) {
-    // IDs of nodes for which we have already established whether they are part of a cycle
-    Set<String> explored = new HashSet<>(capacityFor(nodes.size()));
-    Set<String> reportedInCycle = new HashSet<>();
-    List<String> path = new ArrayList<>();
-    Set<String> onPath = new HashSet<>();
-    for (SerializedClassifierInstance node : nodes) {
-      if (node.getID() == null || explored.contains(node.getID())) {
-        continue;
-      }
-      path.clear();
-      onPath.clear();
-      String current = node.getID();
-      while (current != null && !explored.contains(current) && onPath.add(current)) {
-        path.add(current);
-        SerializedClassifierInstance currentNode = nodesByID.get(current);
-        current = currentNode == null ? null : currentNode.getParentNodeID();
-      }
-      if (current != null && onPath.contains(current)) {
-        List<String> cycle = path.subList(path.indexOf(current), path.size());
-        // Self-parenting is reported elsewhere
-        if (cycle.size() > 1 && reportedInCycle.addAll(cycle)) {
-          validationResult.addError(
-              "Cycle in the containment hierarchy: " + String.join(" -> ", cycle), current);
-        }
-      }
-      explored.addAll(path);
-    }
-  }
-
-  /**
-   * Keeps track of where each node is listed as child or annotation. Only the first container is
-   * stored for each node: descriptions of the placements are built only when a node is found in
-   * more than one place.
+   * Keeps track of where each node is listed as child or annotation. Only the first placement is
+   * stored in the common case of a node listed only once.
    */
   private static final class Placements {
-    private final Map<String, SerializedClassifierInstance> firstContainers;
-    private final Map<String, Set<String>> multiplePlacements = new HashMap<>();
+    private final Map<String, Placement> firstPlacements;
+    private final Map<String, List<Placement>> otherPlacements = new HashMap<>();
 
     Placements(int expectedSize) {
-      firstContainers = new HashMap<>(capacityFor(expectedSize));
+      firstPlacements = new HashMap<>(capacityFor(expectedSize));
     }
 
-    @Nullable
-    SerializedClassifierInstance firstContainer(@Nonnull String containedId) {
-      return firstContainers.get(containedId);
+    @Nonnull
+    Set<String> containedIds() {
+      return Collections.unmodifiableSet(firstPlacements.keySet());
+    }
+
+    boolean isContainedBy(@Nonnull String containedId, @Nonnull String containerId) {
+      Placement first = firstPlacements.get(containedId);
+      if (first == null) {
+        return false;
+      }
+      if (containerId.equals(first.containerId)) {
+        return true;
+      }
+      List<Placement> others = otherPlacements.get(containedId);
+      if (others != null) {
+        for (Placement placement : others) {
+          if (containerId.equals(placement.containerId)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /** Check the parent of a node against the places where it has been listed so far. */
+    void checkContainersOf(
+        @Nullable String containedId,
+        @Nullable String parentID,
+        @Nonnull ValidationResult validationResult) {
+      Placement first = firstPlacements.get(containedId);
+      if (first == null) {
+        return;
+      }
+      first.checkIsParentOf(containedId, parentID, validationResult);
+      List<Placement> others = otherPlacements.get(containedId);
+      if (others != null) {
+        for (Placement placement : others) {
+          placement.checkIsParentOf(containedId, parentID, validationResult);
+        }
+      }
     }
 
     void register(
         @Nullable String containedId,
-        @Nonnull SerializedClassifierInstance container,
-        boolean asAnnotation,
-        @Nullable MetaPointer containment,
+        @Nonnull Placement placement,
         @Nonnull ValidationResult validationResult) {
-      SerializedClassifierInstance firstContainer =
-          firstContainers.putIfAbsent(containedId, container);
-      if (firstContainer == null) {
+      Placement first = firstPlacements.putIfAbsent(containedId, placement);
+      if (first == null) {
         return;
       }
-      Set<String> placements = multiplePlacements.get(containedId);
-      if (placements == null) {
-        placements = new LinkedHashSet<>();
-        placements.add(describeFirstPlacement(firstContainer, containedId));
-        multiplePlacements.put(containedId, placements);
+      List<Placement> others = otherPlacements.computeIfAbsent(containedId, k -> new ArrayList<>());
+      Set<String> previous = new LinkedHashSet<>();
+      previous.add(first.toString());
+      for (Placement other : others) {
+        previous.add(other.toString());
       }
-      String newPlacement = describePlacement(container, asAnnotation, containment);
       validationResult.addError(
-          containedId + " is listed in multiple places: " + placements + " and now " + newPlacement,
+          containedId + " is listed in multiple places: " + previous + " and now " + placement,
           containedId);
-      placements.add(newPlacement);
-    }
-
-    private static @Nonnull String describeFirstPlacement(
-        @Nonnull SerializedClassifierInstance container, @Nullable String containedId) {
-      // Containments are examined before annotations, as they are registered in this order
-      for (SerializedContainmentValue containmentValue : container.getContainments()) {
-        if (containmentValue.getChildrenIds().contains(containedId)) {
-          return describePlacement(container, false, containmentValue.getMetaPointer());
-        }
-      }
-      return describePlacement(container, true, null);
-    }
-
-    private static @Nonnull String describePlacement(
-        @Nonnull SerializedClassifierInstance container,
-        boolean asAnnotation,
-        @Nullable MetaPointer containment) {
-      return asAnnotation
-          ? container.getID() + " among annotations"
-          : container.getID() + " at " + containment;
+      others.add(placement);
     }
   }
 
