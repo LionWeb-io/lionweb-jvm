@@ -1,8 +1,6 @@
 package io.lionweb.client.impl;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonParser;
-import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.BulkAPIClient;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.serialization.LowLevelJsonSerialization;
@@ -15,7 +13,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import okhttp3.Request;
 import okhttp3.RequestBody;
-import okhttp3.Response;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,10 +71,8 @@ abstract class BulkAPIsLionWebClientImplHelper extends LionWebClientImplHelper {
 
     return performCall(
         request,
-        (response, responseBody) -> {
-          ensureSuccess(request, response, responseBody);
-          return getRepoVersionFromResponse(responseBody);
-        });
+        (response, responseBody) ->
+            getRepoVersionFromResponse(parseSuccessfulResponse(request, response, responseBody)));
   }
 
   /**
@@ -90,15 +85,5 @@ abstract class BulkAPIsLionWebClientImplHelper extends LionWebClientImplHelper {
       params.put("depthLimit", String.valueOf(limit));
     }
     return params;
-  }
-
-  void ensureSuccess(Request request, Response response, @Nullable String responseBody) {
-    boolean success =
-        responseBody != null
-            && JsonParser.parseString(responseBody).getAsJsonObject().get("success").getAsBoolean();
-    if (!success) {
-      throw new BulkRequestFailureException(
-          request.url().toString(), response.code(), responseBody);
-    }
   }
 }

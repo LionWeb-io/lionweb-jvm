@@ -1,5 +1,7 @@
 package io.lionweb.client;
 
+import io.lionweb.client.api.ResponseMessage;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +35,14 @@ public class BulkRequestFailureException extends RuntimeException {
 
   public @Nullable String getResponseBody() {
     return responseBody;
+  }
+
+  /**
+   * The messages included in the response body, explaining the failure. Empty if the body is not a
+   * LionWeb response.
+   */
+  public @NotNull List<ResponseMessage> getMessages() {
+    return ResponseMessage.fromResponseBody(responseBody);
   }
 
   @Override

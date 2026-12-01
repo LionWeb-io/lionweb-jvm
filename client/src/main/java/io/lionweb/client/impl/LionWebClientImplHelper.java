@@ -3,6 +3,8 @@ package io.lionweb.client.impl;
 import com.google.gson.*;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.api.RepositoryVersionToken;
+import io.lionweb.client.api.ResponseMessage;
+import io.lionweb.client.api.ResponseMessagesListener;
 import io.lionweb.model.Node;
 import io.lionweb.utils.IdUtils;
 import java.io.IOException;
@@ -93,15 +95,40 @@ abstract class LionWebClientImplHelper {
       throws IOException {
     return performCall(
         request,
-        (response, responseBody) -> {
-          JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
-          boolean success = responseData.get("success").getAsBoolean();
-          if (!success) {
-            throw new BulkRequestFailureException(
-                request.url().toString(), response.code(), responseBody);
-          }
-          return handler.apply(responseData);
-        });
+        (response, responseBody) ->
+            handler.apply(parseSuccessfulResponse(request, response, responseBody)));
+  }
+
+  /**
+   * Parse the body of a LionWeb response, verifying that it reports success. The messages of the
+   * response are passed to the {@link ResponseMessagesListener}, if one is configured.
+   *
+   * @throws BulkRequestFailureException if the response does not report success
+   */
+  protected JsonObject parseSuccessfulResponse(
+      Request request, Response response, @Nullable String responseBody) {
+    if (responseBody == null) {
+      throw new BulkRequestFailureException(request.url().toString(), response.code(), null);
+    }
+    JsonObject responseData = JsonParser.parseString(responseBody).getAsJsonObject();
+    JsonElement success = responseData.get("success");
+    if (success == null || !success.isJsonPrimitive() || !success.getAsBoolean()) {
+      throw new BulkRequestFailureException(
+          request.url().toString(), response.code(), responseBody);
+    }
+    notifyResponseMessages(request, responseData);
+    return responseData;
+  }
+
+  private void notifyResponseMessages(Request request, JsonObject responseData) {
+    ResponseMessagesListener listener = conf.getResponseMessagesListener();
+    if (listener == null) {
+      return;
+    }
+    List<ResponseMessage> messages = ResponseMessage.fromResponse(responseData);
+    if (!messages.isEmpty()) {
+      listener.onMessages(request.url().toString(), messages);
+    }
   }
 
   /** Build the request listing the partitions, for the given API and query parameters. */
@@ -176,8 +203,11 @@ abstract class LionWebClientImplHelper {
   }
 
   protected @Nullable RepositoryVersionToken getRepoVersionFromResponse(String responseBody) {
-    JsonArray data =
-        JsonParser.parseString(responseBody).getAsJsonObject().get("messages").getAsJsonArray();
+    return getRepoVersionFromResponse(JsonParser.parseString(responseBody).getAsJsonObject());
+  }
+
+  protected @Nullable RepositoryVersionToken getRepoVersionFromResponse(JsonObject responseData) {
+    JsonArray data = responseData.get("messages").getAsJsonArray();
     Optional<JsonElement> repoVersionMessage =
         data.asList().stream()
             .filter(e -> e.getAsJsonObject().get("kind").getAsString().equals("RepoVersion"))

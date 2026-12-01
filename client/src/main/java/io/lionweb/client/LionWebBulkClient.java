@@ -34,6 +34,7 @@ public class LionWebBulkClient
     protected String repository = "default";
     protected long connectTimeoutInSeconds = 60;
     protected long callTimeoutInSeconds = 60;
+    protected @Nullable ResponseMessagesListener responseMessagesListener = null;
 
     public Builder withVersion(LionWebVersion version) {
       this.lionWebVersion = version;
@@ -75,16 +76,29 @@ public class LionWebBulkClient
       return this;
     }
 
+    /**
+     * Set a listener notified of the messages included in successful responses.
+     *
+     * @see LionWebBulkClient#setResponseMessagesListener(ResponseMessagesListener)
+     */
+    public Builder withResponseMessagesListener(@Nullable ResponseMessagesListener listener) {
+      this.responseMessagesListener = listener;
+      return this;
+    }
+
     public LionWebBulkClient build() {
-      return new LionWebBulkClient(
-          lionWebVersion,
-          hostname,
-          port,
-          authorizationToken,
-          clientID,
-          repository,
-          connectTimeoutInSeconds,
-          callTimeoutInSeconds);
+      LionWebBulkClient client =
+          new LionWebBulkClient(
+              lionWebVersion,
+              hostname,
+              port,
+              authorizationToken,
+              clientID,
+              repository,
+              connectTimeoutInSeconds,
+              callTimeoutInSeconds);
+      client.setResponseMessagesListener(responseMessagesListener);
+      return client;
     }
   }
 
@@ -98,6 +112,7 @@ public class LionWebBulkClient
   protected final String repository;
   protected final OkHttpClient httpClient;
   protected final JsonSerialization jsonSerialization;
+  private volatile @Nullable ResponseMessagesListener responseMessagesListener;
 
   private final ClientForInspectionAPIs inspectionAPIs;
   private final ClientForDBAdminAPIs dbAdminAPIs;
@@ -162,7 +177,16 @@ public class LionWebBulkClient
         clientID,
         repository,
         httpClient,
-        jsonSerialization);
+        jsonSerialization,
+        this::notifyResponseMessages);
+  }
+
+  private void notifyResponseMessages(
+      @NotNull String url, @NotNull List<ResponseMessage> messages) {
+    ResponseMessagesListener listener = responseMessagesListener;
+    if (listener != null) {
+      listener.onMessages(url, messages);
+    }
   }
 
   //
@@ -171,6 +195,19 @@ public class LionWebBulkClient
 
   public @NotNull JsonSerialization getJsonSerialization() {
     return jsonSerialization;
+  }
+
+  /**
+   * Set the listener notified of the messages included in successful responses, such as {@code
+   * IdNotFound} messages returned by a retrieve. Messages of failed responses are instead available
+   * through {@link BulkRequestFailureException#getMessages()}. Pass null to remove the listener.
+   */
+  public void setResponseMessagesListener(@Nullable ResponseMessagesListener listener) {
+    this.responseMessagesListener = listener;
+  }
+
+  public @Nullable ResponseMessagesListener getResponseMessagesListener() {
+    return responseMessagesListener;
   }
 
   //

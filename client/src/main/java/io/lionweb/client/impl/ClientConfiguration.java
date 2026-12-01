@@ -1,6 +1,7 @@
 package io.lionweb.client.impl;
 
 import io.lionweb.client.Protocol;
+import io.lionweb.client.api.ResponseMessagesListener;
 import io.lionweb.serialization.JsonSerialization;
 import java.util.Objects;
 import okhttp3.OkHttpClient;
@@ -17,6 +18,7 @@ public class ClientConfiguration {
   private final String authorizationToken;
   private final OkHttpClient httpClient;
   private final JsonSerialization jsonSerialization;
+  private final @Nullable ResponseMessagesListener responseMessagesListener;
 
   public ClientConfiguration(
       @NotNull Protocol protocol,
@@ -27,6 +29,28 @@ public class ClientConfiguration {
       @NotNull String repository,
       @NotNull OkHttpClient httpClient,
       @NotNull JsonSerialization jsonSerialization) {
+    this(
+        protocol,
+        hostname,
+        port,
+        authorizationToken,
+        clientID,
+        repository,
+        httpClient,
+        jsonSerialization,
+        null);
+  }
+
+  public ClientConfiguration(
+      @NotNull Protocol protocol,
+      @NotNull String hostname,
+      int port,
+      @Nullable String authorizationToken,
+      @NotNull String clientID,
+      @NotNull String repository,
+      @NotNull OkHttpClient httpClient,
+      @NotNull JsonSerialization jsonSerialization,
+      @Nullable ResponseMessagesListener responseMessagesListener) {
     Objects.requireNonNull(protocol, "protocol cannot be null");
     Objects.requireNonNull(hostname, "hostname cannot be null");
     Objects.requireNonNull(clientID, "clientID cannot be null");
@@ -41,6 +65,7 @@ public class ClientConfiguration {
     this.authorizationToken = authorizationToken;
     this.httpClient = httpClient;
     this.jsonSerialization = jsonSerialization;
+    this.responseMessagesListener = responseMessagesListener;
   }
 
   public @NotNull Protocol getProtocol() {
@@ -73,5 +98,10 @@ public class ClientConfiguration {
 
   public @NotNull JsonSerialization getJsonSerialization() {
     return jsonSerialization;
+  }
+
+  /** The listener notified of the messages included in successful responses, if any. */
+  public @Nullable ResponseMessagesListener getResponseMessagesListener() {
+    return responseMessagesListener;
   }
 }
