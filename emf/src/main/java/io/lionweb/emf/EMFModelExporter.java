@@ -1,6 +1,8 @@
 package io.lionweb.emf;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.emf.mapping.EAttributeTypeHandler;
+import io.lionweb.emf.mapping.EAttributeTypeHandlerRegistry;
 import io.lionweb.emf.mapping.LanguageEntitiesToEElementsMapping;
 import io.lionweb.emf.support.AnnotationsEncoding;
 import io.lionweb.language.Containment;
@@ -22,6 +24,8 @@ import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 
 /** Exports LionWeb model nodes to EMF {@link org.eclipse.emf.ecore.resource.Resource} instances. */
 public class EMFModelExporter extends AbstractEMFExporter {
+  private @Nonnull EAttributeTypeHandlerRegistry attributeTypeHandlers =
+      new EAttributeTypeHandlerRegistry();
 
   public EMFModelExporter() {
     super();
@@ -33,6 +37,36 @@ public class EMFModelExporter extends AbstractEMFExporter {
 
   public EMFModelExporter(LanguageEntitiesToEElementsMapping entitiesToEElementsMapping) {
     super(entitiesToEElementsMapping);
+  }
+
+  /**
+   * Return the registry of handlers used to convert the values of EAttributes. By default it
+   * supports EInt, EString and EBoolean.
+   */
+  public @Nonnull EAttributeTypeHandlerRegistry getAttributeTypeHandlers() {
+    return attributeTypeHandlers;
+  }
+
+  /**
+   * Set the registry of handlers used to convert the values of EAttributes. The same registry can
+   * be shared with an {@link EMFModelImporter}.
+   */
+  public void setAttributeTypeHandlers(
+      @Nonnull EAttributeTypeHandlerRegistry attributeTypeHandlers) {
+    this.attributeTypeHandlers =
+        Objects.requireNonNull(attributeTypeHandlers, "attributeTypeHandlers should not be null");
+  }
+
+  /**
+   * Register an additional handler, to support the values of EAttributes of other types than the
+   * default ones (EInt, EString and EBoolean).
+   *
+   * @return this exporter, to allow chaining calls
+   */
+  public @Nonnull EMFModelExporter registerAttributeTypeHandler(
+      @Nonnull EAttributeTypeHandler handler) {
+    attributeTypeHandlers.register(handler);
+    return this;
   }
 
   /**
@@ -50,9 +84,22 @@ public class EMFModelExporter extends AbstractEMFExporter {
     return resource;
   }
 
-  private @Nullable Object convertAttributeValue(@Nullable Object propertyValue) {
-    // TODO improve...
-    return propertyValue;
+  /**
+   * Convert the value of a Property into the value of the given EAttribute, using the registered
+   * {@link EAttributeTypeHandler}s. Null is kept as null. For compatibility with previous versions,
+   * when no handler supports the EAttribute type the value is used as it is.
+   */
+  private @Nullable Object convertAttributeValue(
+      @Nonnull EAttribute eAttribute, @Nullable Object propertyValue) {
+    if (propertyValue == null) {
+      return null;
+    }
+    EDataType type = eAttribute.getEAttributeType();
+    EAttributeTypeHandler handler = attributeTypeHandlers.findHandler(type);
+    if (handler == null) {
+      return propertyValue;
+    }
+    return handler.toEMF(type, propertyValue);
   }
 
   /**
@@ -80,7 +127,7 @@ public class EMFModelExporter extends AbstractEMFExporter {
             .getType()
             .requirePropertyByName(EMFMetamodelImporter.MULTIPLE_ATTRIBUTE_HOLDER_PROPERTY_NAME);
     return node.getChildren(containment).stream()
-        .map(holder -> convertAttributeValue(holder.getPropertyValue(holderProperty)))
+        .map(holder -> convertAttributeValue(eAttribute, holder.getPropertyValue(holderProperty)))
         .collect(Collectors.toList());
   }
 
@@ -138,7 +185,7 @@ public class EMFModelExporter extends AbstractEMFExporter {
                 } else {
                   Object propertyValue =
                       ClassifierInstanceUtils.getPropertyValueByName(root, eAttribute.getName());
-                  Object attributeValue = convertAttributeValue(propertyValue);
+                  Object attributeValue = convertAttributeValue(eAttribute, propertyValue);
                   eObject.eSet(eAttribute, attributeValue);
                 }
               } else if (eStructuralFeature instanceof EReference) {

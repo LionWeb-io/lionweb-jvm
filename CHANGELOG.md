@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.5.1
+
+* EMF: allow registering handlers for additional EAttribute types. `EMFModelImporter` and `EMFModelExporter` now convert attribute values through an `EAttributeTypeHandlerRegistry` (package `io.lionweb.emf.mapping`), configurable with `setAttributeTypeHandlers` or `registerAttributeTypeHandler`. An `EAttributeTypeHandler` defines, for some EDataTypes, how values are converted from EMF to LionWeb and back; `EAttributeTypeHandler.of`, `identity` and `asString` create handlers for a single EDataType. EInt, EString and EBoolean remain supported by default and other types still fail on import with an `UnsupportedOperationException`, so nothing changes for existing users (issue #477)
+
 ### Version 1.5.0
 
 The in-memory repository's bulk commands are now transactional and enforce the tree invariants of the 2024.1 bulk API (issue #466, PR #525):
