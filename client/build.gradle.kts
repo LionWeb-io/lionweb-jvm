@@ -59,6 +59,18 @@ tasks.register<Test>("performanceTest") {
     }
 }
 
+// Runs the JMH benchmarks in src/performanceTest/java, for example:
+//   ./gradlew :client:jmh -PjmhArgs="InMemoryBulkCommandsBenchmark -prof gc"
+// The JVM to run them with can be chosen with -PjmhJava=/path/to/bin/java
+tasks.register<JavaExec>("jmh") {
+    group = "Verification"
+    description = "Runs the JMH benchmarks in src/performanceTest/java"
+    classpath = performanceTestSourceSet.runtimeClasspath
+    mainClass.set("org.openjdk.jmh.Main")
+    (findProperty("jmhJava") as String?)?.let { setExecutable(it) }
+    args = (findProperty("jmhArgs") as String?)?.split(" ")?.filter { it.isNotBlank() } ?: emptyList()
+}
+
 tasks.named<Test>("integrationTest") {
     dependsOn(project(":core").tasks.named("downloadIntegrationTestResources"))
     description = "Runs delta protocol integration tests against the lionweb-integration-testing examples"
