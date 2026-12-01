@@ -59,7 +59,7 @@ public class ChunkValidator extends Validator<SerializationChunk> {
   public @Nonnull ValidationResult validate(@Nonnull SerializationChunk chunk) {
     Objects.requireNonNull(chunk, "chunk should not be null");
     List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
-    Session session = new Session(nodes.size(), chunk);
+    Session session = new Session(nodes.size());
     session.setSerializationFormatVersion(chunk.getSerializationFormatVersion());
     for (LanguageVersion language : chunk.getLanguages()) {
       session.addLanguage(language);
@@ -80,92 +80,19 @@ public class ChunkValidator extends Validator<SerializationChunk> {
    * ID of its parent and where it is listed as child or annotation, which is what the checks
    * involving more than one node need. The issues found are the same ones {@link
    * #validate(SerializationChunk)} reports for a chunk with the same content.
-   *
-   * @throws UnsupportedOperationException if this validator overrides the deprecated {@link
-   *     #additionalChecks(SerializationChunk, Map, ValidationResult)}, which needs the whole chunk:
-   *     such a validator can only be used with {@link #validate(SerializationChunk)}.
    */
   public @Nonnull Session startValidation() {
-    if (overridesLegacyAdditionalChecks()) {
-      throw new UnsupportedOperationException(
-          getClass().getName()
-              + " overrides additionalChecks(SerializationChunk, Map, ValidationResult), which needs"
-              + " the whole chunk: it can only validate chunks with validate(SerializationChunk)."
-              + " Override additionalChecks(ChunkValidator.Session, ValidationResult) instead to"
-              + " validate chunks one node at a time");
-    }
-    return new Session(0, null);
+    return new Session(0);
   }
 
   /**
    * Hook for subclasses to perform further checks, after the ones done by this class. It is invoked
    * by {@link Session#finish()}, when all the nodes have been examined.
    *
-   * <p>For compatibility, when the chunk is validated with {@link #validate(SerializationChunk)}
-   * and a subclass overrides the deprecated {@link #additionalChecks(SerializationChunk, Map,
-   * ValidationResult)}, the default implementation invokes it.
-   *
    * @param session the session being finished, which can be queried about the nodes it examined.
    */
   protected void additionalChecks(
-      @Nonnull Session session, @Nonnull ValidationResult validationResult) {
-    if (session.chunk != null && overridesLegacyAdditionalChecks()) {
-      additionalChecks(session.chunk, nodesByID(session.chunk), validationResult);
-    }
-  }
-
-  /**
-   * Hook for subclasses to perform further checks, after the ones done by this class. It is invoked
-   * only when the chunk is validated with {@link #validate(SerializationChunk)}, and only if a
-   * subclass overrides it; validators overriding it cannot be used with {@link #startValidation()}.
-   *
-   * @param nodesByID the nodes of the chunk, indexed by ID (the first node is kept for duplicate
-   *     IDs). It should not be modified.
-   * @deprecated override {@link #additionalChecks(Session, ValidationResult)}, which does not need
-   *     the whole chunk to be in memory.
-   */
-  @Deprecated
-  protected void additionalChecks(
-      @Nonnull SerializationChunk chunk,
-      @Nonnull Map<String, SerializedClassifierInstance> nodesByID,
-      @Nonnull ValidationResult validationResult) {}
-
-  /**
-   * Whether the deprecated {@link #additionalChecks(SerializationChunk, Map, ValidationResult)} is
-   * overridden by a class other than the validators of this package.
-   */
-  final boolean overridesLegacyAdditionalChecks() {
-    return OVERRIDES_LEGACY_ADDITIONAL_CHECKS.get(getClass());
-  }
-
-  private static final ClassValue<Boolean> OVERRIDES_LEGACY_ADDITIONAL_CHECKS =
-      new ClassValue<Boolean>() {
-        @Override
-        protected Boolean computeValue(Class<?> type) {
-          for (Class<?> c = type;
-              c != ChunkValidator.class && c != PartitionChunkValidator.class;
-              c = c.getSuperclass()) {
-            try {
-              c.getDeclaredMethod(
-                  "additionalChecks", SerializationChunk.class, Map.class, ValidationResult.class);
-              return true;
-            } catch (NoSuchMethodException e) {
-              // Not declared here: look in the superclass
-            }
-          }
-          return false;
-        }
-      };
-
-  private static @Nonnull Map<String, SerializedClassifierInstance> nodesByID(
-      @Nonnull SerializationChunk chunk) {
-    List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
-    Map<String, SerializedClassifierInstance> nodesByID = new HashMap<>(capacityFor(nodes.size()));
-    for (SerializedClassifierInstance node : nodes) {
-      nodesByID.putIfAbsent(node.getID(), node);
-    }
-    return nodesByID;
-  }
+      @Nonnull Session session, @Nonnull ValidationResult validationResult) {}
 
   /**
    * The validation of a chunk whose content is passed piece by piece. Obtained from {@link
@@ -202,11 +129,7 @@ public class ChunkValidator extends Validator<SerializationChunk> {
     private boolean serializationFormatVersionSet = false;
     private boolean finished = false;
 
-    /** The chunk validated, when validating with {@link #validate(SerializationChunk)}. */
-    private final @Nullable SerializationChunk chunk;
-
-    private Session(int expectedSize, @Nullable SerializationChunk chunk) {
-      this.chunk = chunk;
+    private Session(int expectedSize) {
       parents = new LinkedHashMap<>(capacityFor(expectedSize));
       placements = new Placements(expectedSize);
     }
