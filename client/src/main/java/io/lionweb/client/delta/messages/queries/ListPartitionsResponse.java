@@ -1,6 +1,7 @@
 package io.lionweb.client.delta.messages.queries;
 
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
+import io.lionweb.client.delta.messages.SplittableMessage;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
@@ -14,9 +15,9 @@ import org.jetbrains.annotations.NotNull;
  * <p>This class extends {@code DeltaQueryResponse}, inheriting its unique query identifier
  * functionality.
  */
-public class ListPartitionsResponse extends DeltaQueryResponse {
+public class ListPartitionsResponse extends DeltaQueryResponse implements SplittableMessage {
   /** Whether this message is a continuation of a split/chunked sequence. Absent when false. */
-  public Boolean split;
+  public boolean split;
 
   /** The partitions returned by the server. */
   public @NotNull SerializationChunk partitions;
@@ -25,6 +26,11 @@ public class ListPartitionsResponse extends DeltaQueryResponse {
     super(queryId);
     Objects.requireNonNull(partitions, "partitions must not be null");
     this.partitions = partitions;
+  }
+
+  @Override
+  public boolean isSplit() {
+    return split;
   }
 
   @Override

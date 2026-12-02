@@ -8,7 +8,7 @@ import io.lionweb.client.delta.DeltaProtocolVersion;
 import io.lionweb.client.delta.InMemoryDeltaChannel;
 import io.lionweb.client.delta.messages.commands.children.AddChild;
 import io.lionweb.client.delta.messages.commands.children.DeleteChild;
-import io.lionweb.client.delta.messages.commands.children.MoveChildInSameContainment;
+import io.lionweb.client.delta.messages.commands.children.MoveChildInSameContainmentInSameParent;
 import io.lionweb.client.delta.messages.commands.properties.ChangeProperty;
 import io.lionweb.client.delta.messages.queries.participations.SignOnRequest;
 import io.lionweb.client.delta.messages.queries.participations.SignOnResponse;
@@ -87,7 +87,8 @@ public class InMemoryDeltaCommandsBenchmark {
     participationId =
         ((SignOnResponse)
                 channel.sendQuery(
-                    queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "bench")))
+                    queryId ->
+                        new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "bench", REPO)))
             .participationId;
   }
 
@@ -117,11 +118,12 @@ public class InMemoryDeltaCommandsBenchmark {
     channel.sendCommand(
         participationId,
         commandId ->
-            new MoveChildInSameContainment(commandId, children - 1, "c0", "p", CHILDREN, 0));
+            new MoveChildInSameContainmentInSameParent(
+                commandId, children - 1, "c0", "p", CHILDREN, 0));
     channel.sendCommand(
         participationId,
         commandId ->
-            new MoveChildInSameContainment(
+            new MoveChildInSameContainmentInSameParent(
                 commandId, -(children - 1), "c0", "p", CHILDREN, children - 1));
   }
 }

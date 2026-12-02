@@ -1,13 +1,13 @@
 package io.lionweb.client.delta.messages.events.children;
 
-import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableDeltaEvent;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
-public final class ChildReplaced extends BaseDeltaEvent<ChildReplaced> {
+public final class ChildReplaced extends SplittableDeltaEvent<ChildReplaced> {
   /** The parent node containing the replaced child. */
   public final @NotNull String parent;
 

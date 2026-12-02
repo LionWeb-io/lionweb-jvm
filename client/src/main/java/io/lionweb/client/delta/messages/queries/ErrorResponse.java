@@ -12,7 +12,7 @@ public class ErrorResponse extends DeltaQueryResponse {
   public String errorCode;
 
   /** Human-readable description of the error. */
-  public String message;
+  public @NotNull String message = "";
 
   public ErrorResponse(@NotNull String queryId) {
     super(queryId);
@@ -22,7 +22,7 @@ public class ErrorResponse extends DeltaQueryResponse {
       @NotNull String queryId, @NotNull String errorCode, @Nullable String message) {
     super(queryId);
     this.errorCode = Objects.requireNonNull(errorCode, "errorCode should not be null");
-    this.message = message;
+    this.message = message == null ? "" : message;
   }
 
   public ErrorResponse(

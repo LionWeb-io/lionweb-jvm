@@ -86,26 +86,47 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       new HashMap<>();
   private final @NotNull AbstractSerialization serialization;
   private final @NotNull Set<String> queriesSent = new HashSet<>();
+
+  /** The version of the delta protocol this client speaks, sent on SignOn and Reconnect. */
+  private static final @NotNull DeltaProtocolVersion DELTA_PROTOCOL_VERSION =
+      DeltaProtocolVersion.v2026_1;
+
   private final @NotNull String clientId;
+  private final @NotNull String repositoryId;
   private final @NotNull LionWebVersion lionWebVersion;
   private @Nullable String participationId;
   private @Nullable String pendingReconnectParticipationId;
   private final @NotNull Set<String> monitoredPartitions = new LinkedHashSet<>();
   private @NotNull ParticipationState state = ParticipationState.NOT_CONNECTED;
 
-  public DeltaClient(@NotNull DeltaChannel channel, @NotNull String clientId) {
-    this(LionWebVersion.currentVersion, channel, clientId);
+  /**
+   * @param channel the channel used to communicate with the repository
+   * @param clientId the identifier this client uses to identify itself
+   * @param repositoryId the identifier of the repository to participate in
+   */
+  public DeltaClient(
+      @NotNull DeltaChannel channel, @NotNull String clientId, @NotNull String repositoryId) {
+    this(LionWebVersion.currentVersion, channel, clientId, repositoryId);
   }
 
+  /**
+   * @param lionWebVersion the LionWeb version used to (de)serialize nodes
+   * @param channel the channel used to communicate with the repository
+   * @param clientId the identifier this client uses to identify itself
+   * @param repositoryId the identifier of the repository to participate in
+   */
   public DeltaClient(
       @NotNull LionWebVersion lionWebVersion,
       @NotNull DeltaChannel channel,
-      @NotNull String clientId) {
+      @NotNull String clientId,
+      @NotNull String repositoryId) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion must not be null");
     Objects.requireNonNull(channel, "channel must not be null");
     Objects.requireNonNull(clientId, "clientId must not be null");
+    Objects.requireNonNull(repositoryId, "repositoryId must not be null");
 
     this.clientId = clientId;
+    this.repositoryId = repositoryId;
     this.lionWebVersion = lionWebVersion;
     this.channel = channel;
     this.channel.registerEventReceiver(this);
@@ -161,13 +182,13 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       else if (event instanceof ReferenceAdded) onReferenceAdded((ReferenceAdded) event);
       else if (event instanceof ReferenceChanged) onReferenceChanged((ReferenceChanged) event);
       else if (event instanceof ReferenceDeleted) onReferenceDeleted((ReferenceDeleted) event);
-      else if (event instanceof ChildMovedInSameContainment)
-        onChildMovedInSameContainment((ChildMovedInSameContainment) event);
+      else if (event instanceof ChildMovedInSameContainmentInSameParent)
+        onChildMovedInSameContainmentInSameParent((ChildMovedInSameContainmentInSameParent) event);
       else if (event instanceof ChildMovedFromOtherContainmentInSameParent)
         onChildMovedFromOtherContainmentInSameParent(
             (ChildMovedFromOtherContainmentInSameParent) event);
-      else if (event instanceof ChildMovedFromOtherContainment)
-        onChildMovedFromOtherContainment((ChildMovedFromOtherContainment) event);
+      else if (event instanceof ChildMovedFromContainmentInOtherParent)
+        onChildMovedFromContainmentInOtherParent((ChildMovedFromContainmentInOtherParent) event);
       else if (event instanceof ChildReplaced) onChildReplaced((ChildReplaced) event);
       else if (event instanceof ClassifierChanged) onClassifierChanged((ClassifierChanged) event);
       else if (event instanceof AnnotationAdded) onAnnotationAdded((AnnotationAdded) event);
@@ -197,6 +218,21 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   @Override
   public @Nullable String getParticipationId() {
     return participationId;
+  }
+
+  /** The identifier this client uses to identify itself on SignOn and Reconnect. */
+  public @NotNull String getClientId() {
+    return clientId;
+  }
+
+  /** The identifier of the repository this client participates in. */
+  public @NotNull String getRepositoryId() {
+    return repositoryId;
+  }
+
+  /** The version of the delta protocol this client sends on SignOn and Reconnect. */
+  public @NotNull DeltaProtocolVersion getDeltaProtocolVersion() {
+    return DELTA_PROTOCOL_VERSION;
   }
 
   public @NotNull ParticipationState getState() {
@@ -234,7 +270,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     channel.sendQuery(
         queryId -> {
           queriesSent.add(queryId);
-          return new SignOnRequest(queryId, DeltaProtocolVersion.v2025_1, clientId);
+          return new SignOnRequest(queryId, DELTA_PROTOCOL_VERSION, clientId, repositoryId);
         });
     if (state == ParticipationState.CONNECTED) {
       monitoredPartitions.forEach(this::subscribeToMonitoredPartition);
@@ -264,8 +300,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         channel.sendQuery(
             queryId -> {
               queriesSent.add(queryId);
+              // Version, clientId and repositoryId must match the original SignOn
               return new ReconnectRequest(
-                  queryId, existingParticipationId, lastReceivedSequenceNumber);
+                  queryId,
+                  DELTA_PROTOCOL_VERSION,
+                  clientId,
+                  repositoryId,
+                  existingParticipationId,
+                  lastReceivedSequenceNumber);
             });
     if (response instanceof ErrorResponse) {
       this.pendingReconnectParticipationId = null;
@@ -379,7 +421,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * @param oldIndex current 0-based position of the child
    * @param newIndex desired final 0-based position after the move
    */
-  public void sendMoveChildInSameContainmentCommand(
+  public void sendMoveChildInSameContainmentInSameParentCommand(
       @NotNull String parent,
       @NotNull MetaPointer containment,
       @NotNull String movedChild,
@@ -391,7 +433,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     channel.sendCommand(
         ensureParticipation(),
         commandId ->
-            new MoveChildInSameContainment(
+            new MoveChildInSameContainmentInSameParent(
                 commandId, newIndex - oldIndex, movedChild, parent, containment, oldIndex));
   }
 
@@ -406,7 +448,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * @param newIndex desired final position in the new containment
    * @param movedChild id of the child to move
    */
-  public void sendMoveChildFromOtherContainmentCommand(
+  public void sendMoveChildFromContainmentInOtherParentCommand(
       @NotNull String oldParent,
       @NotNull MetaPointer oldContainment,
       int oldIndex,
@@ -422,7 +464,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     channel.sendCommand(
         ensureParticipation(),
         commandId ->
-            new MoveChildFromOtherContainment(
+            new MoveChildFromContainmentInOtherParent(
                 commandId,
                 newParent,
                 newContainment,
@@ -874,7 +916,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         });
   }
 
-  private void onChildMovedInSameContainment(@NotNull ChildMovedInSameContainment event) {
+  private void onChildMovedInSameContainmentInSameParent(
+      @NotNull ChildMovedInSameContainmentInSameParent event) {
     Objects.requireNonNull(event, "event must not be null");
     forEachNode(
         event.parent,
@@ -921,7 +964,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         });
   }
 
-  private void onChildMovedFromOtherContainment(@NotNull ChildMovedFromOtherContainment event) {
+  private void onChildMovedFromContainmentInOtherParent(
+      @NotNull ChildMovedFromContainmentInOtherParent event) {
     Objects.requireNonNull(event, "event must not be null");
     forEachNode(
         event.oldParent,
