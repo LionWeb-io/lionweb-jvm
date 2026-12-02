@@ -2,7 +2,9 @@ package io.lionweb.client.delta;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.DeltaEvent;
+import io.lionweb.client.delta.messages.DeltaQuery;
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
 import io.lionweb.client.delta.messages.commands.ChangeClassifier;
 import io.lionweb.client.delta.messages.commands.annotations.AddAnnotation;
@@ -20,9 +22,13 @@ import io.lionweb.client.delta.messages.commands.references.AddReference;
 import io.lionweb.client.delta.messages.commands.references.ChangeReference;
 import io.lionweb.client.delta.messages.commands.references.DeleteReference;
 import io.lionweb.client.delta.messages.events.ClassifierChanged;
+import io.lionweb.client.delta.messages.events.CompositeEvent;
 import io.lionweb.client.delta.messages.events.ErrorEvent;
+import io.lionweb.client.delta.messages.events.NoOp;
 import io.lionweb.client.delta.messages.events.annotations.AnnotationAdded;
 import io.lionweb.client.delta.messages.events.annotations.AnnotationDeleted;
+import io.lionweb.client.delta.messages.events.annotations.AnnotationMovedAndReplacedFromOtherParent;
+import io.lionweb.client.delta.messages.events.annotations.AnnotationMovedAndReplacedInSameParent;
 import io.lionweb.client.delta.messages.events.annotations.AnnotationMovedFromOtherParent;
 import io.lionweb.client.delta.messages.events.annotations.AnnotationMovedInSameParent;
 import io.lionweb.client.delta.messages.events.annotations.AnnotationReplaced;
@@ -45,14 +51,17 @@ import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartiti
 import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartitionContentsResponse;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsRequest;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsResponse;
+import io.lionweb.language.Classifier;
 import io.lionweb.language.Containment;
+import io.lionweb.language.DataType;
 import io.lionweb.language.Language;
 import io.lionweb.language.Property;
 import io.lionweb.language.Reference;
 import io.lionweb.model.*;
+import io.lionweb.model.impl.DynamicAnnotationInstance;
+import io.lionweb.model.impl.DynamicNode;
 import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.AbstractSerialization;
-import io.lionweb.serialization.DataTypesValuesSerialization;
 import io.lionweb.serialization.MetaPointerUtils;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.UnavailableNodePolicy;
@@ -61,13 +70,16 @@ import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -75,42 +87,94 @@ import org.jetbrains.annotations.Nullable;
  * This Client processes communications received through a DeltaChannel and monitor nodes. Based on
  * the events received, it will update the local nodes. Based on the changes observed on the local
  * nodes, it will send the changes through the DeltaChannel.
+ *
+ * <p>Events whose origin commands were all produced by observing local changes are ignored, as
+ * those changes are already applied; all other events, including those of commands sent through the
+ * {@code send...Command} methods, are applied. {@link ErrorEvent}s are always delivered to {@link
+ * #onErrorEvent(ErrorEvent)}.
+ *
+ * <p>Events are applied in order of sequence number; see {@link #setMaxBufferedEvents(int)}.
+ *
+ * <p>This class is not thread-safe: events must be delivered by one thread at a time.
  */
 public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiver {
   private final @NotNull DeltaChannel channel;
   private final @NotNull MonitoringObserver observer = new MonitoringObserver();
   private final @NotNull HashMap<String, Set<WeakReference<ClassifierInstance<?>>>> nodes =
       new HashMap<>();
-  private final @NotNull DataTypesValuesSerialization dataTypesValuesSerialization =
-      new DataTypesValuesSerialization();
   private final @NotNull AbstractSerialization serialization;
   private final @NotNull Set<String> queriesSent = new HashSet<>();
+
+  /** The version of the delta protocol this client speaks, sent on SignOn and Reconnect. */
+  private static final @NotNull DeltaProtocolVersion DELTA_PROTOCOL_VERSION =
+      DeltaProtocolVersion.v2026_1;
+
   private final @NotNull String clientId;
+  private final @NotNull String repositoryId;
   private final @NotNull LionWebVersion lionWebVersion;
   private @Nullable String participationId;
   private @Nullable String pendingReconnectParticipationId;
   private final @NotNull Set<String> monitoredPartitions = new LinkedHashSet<>();
   private @NotNull ParticipationState state = ParticipationState.NOT_CONNECTED;
 
-  public DeltaClient(@NotNull DeltaChannel channel, @NotNull String clientId) {
-    this(LionWebVersion.currentVersion, channel, clientId);
+  /** The default value for {@link #setMaxBufferedEvents(int)}. */
+  public static final int DEFAULT_MAX_BUFFERED_EVENTS = 128;
+
+  private static final @NotNull DeltaEventSequenceListener NO_OP_SEQUENCE_LISTENER =
+      new DeltaEventSequenceListener() {};
+
+  /** The sequence number of the last event processed, or 0 if no event has been processed. */
+  private long lastSequenceNumber = 0;
+
+  private long pendingReconnectSequenceNumber = 0;
+
+  /**
+   * Events received ahead of time, indexed by sequence number. Allocated only when an event is
+   * received out of order.
+   */
+  private @Nullable TreeMap<Long, BaseDeltaEvent<?>> bufferedEvents = null;
+
+  private int maxBufferedEvents = DEFAULT_MAX_BUFFERED_EVENTS;
+  private @NotNull DeltaEventSequenceListener sequenceListener = NO_OP_SEQUENCE_LISTENER;
+
+  /**
+   * Ids of the commands sent by this participation describing changes already applied locally,
+   * whose correlated event has not been received yet.
+   */
+  private final @NotNull Set<String> locallyAppliedCommands = new HashSet<>();
+
+  /**
+   * @param channel the channel used to communicate with the repository
+   * @param clientId the identifier this client uses to identify itself
+   * @param repositoryId the identifier of the repository to participate in
+   */
+  public DeltaClient(
+      @NotNull DeltaChannel channel, @NotNull String clientId, @NotNull String repositoryId) {
+    this(LionWebVersion.currentVersion, channel, clientId, repositoryId);
   }
 
+  /**
+   * @param lionWebVersion the LionWeb version used to (de)serialize nodes
+   * @param channel the channel used to communicate with the repository
+   * @param clientId the identifier this client uses to identify itself
+   * @param repositoryId the identifier of the repository to participate in
+   */
   public DeltaClient(
       @NotNull LionWebVersion lionWebVersion,
       @NotNull DeltaChannel channel,
-      @NotNull String clientId) {
+      @NotNull String clientId,
+      @NotNull String repositoryId) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion must not be null");
     Objects.requireNonNull(channel, "channel must not be null");
     Objects.requireNonNull(clientId, "clientId must not be null");
+    Objects.requireNonNull(repositoryId, "repositoryId must not be null");
 
     this.clientId = clientId;
+    this.repositoryId = repositoryId;
     this.lionWebVersion = lionWebVersion;
     this.channel = channel;
     this.channel.registerEventReceiver(this);
     this.channel.registerQueryResponseReceiver(this);
-    this.dataTypesValuesSerialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(
-        lionWebVersion);
     this.serialization = SerializationProvider.getStandardJsonSerialization(lionWebVersion);
     this.serialization.setUnavailableParentPolicy(UnavailableNodePolicy.PROXY_NODES);
     this.serialization.setUnavailableReferenceTargetPolicy(UnavailableNodePolicy.PROXY_NODES);
@@ -127,13 +191,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void monitorPartition(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition should not be null");
     synchronized (partition) {
-      partition
-          .thisAndAllDescendants()
-          .forEach(
-              n ->
-                  nodes
-                      .computeIfAbsent(n.getID(), id -> new HashSet<>())
-                      .add(new WeakReference<>(n)));
+      monitorTree(partition);
       partition.registerPartitionObserver(observer);
     }
     if (monitoredPartitions.add(partition.getID()) && state == ParticipationState.CONNECTED) {
@@ -154,45 +212,249 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         });
   }
 
+  /**
+   * Receives an event from the repository. Events are applied in order of sequence number: see the
+   * class documentation.
+   */
   @Override
   public void receiveEvent(@NotNull DeltaEvent event) {
     Objects.requireNonNull(event, "event must not be null");
-    if (isFromOwnParticipation(event)) return;
+    if (!(event instanceof BaseDeltaEvent)) {
+      // Events without a sequence number cannot be ordered: they are processed immediately
+      process(event);
+      return;
+    }
+    // Events left buffered because processing a previous event failed are processed first
+    if (bufferedEvents != null && !bufferedEvents.isEmpty()) drainBufferedEvents();
+    BaseDeltaEvent<?> baseEvent = (BaseDeltaEvent<?>) event;
+    long sequenceNumber = baseEvent.sequenceNumber;
+    if (sequenceNumber == lastSequenceNumber + 1) {
+      processInOrder(baseEvent);
+      if (bufferedEvents != null && !bufferedEvents.isEmpty()) drainBufferedEvents();
+    } else if (sequenceNumber <= lastSequenceNumber) {
+      sequenceListener.duplicateEventIgnored(sequenceNumber);
+    } else {
+      bufferOutOfOrderEvent(baseEvent);
+    }
+  }
+
+  /** The sequence number of the last event processed, or 0 if no event has been processed. */
+  public long getLastSequenceNumber() {
+    return lastSequenceNumber;
+  }
+
+  /**
+   * Sets the listener notified about anomalies in the sequence numbers of the events received.
+   *
+   * @param listener the listener, or null to remove the current one
+   */
+  public void setEventSequenceListener(@Nullable DeltaEventSequenceListener listener) {
+    this.sequenceListener = listener == null ? NO_OP_SEQUENCE_LISTENER : listener;
+  }
+
+  /**
+   * Sets how many events received ahead of time can be buffered, waiting for the events preceding
+   * them. When this number is exceeded the missing events are considered lost (see {@link
+   * DeltaEventSequenceListener#eventsMissed}) and the buffered events are applied. With 0, events
+   * are never waited for. The default is {@link #DEFAULT_MAX_BUFFERED_EVENTS}.
+   */
+  public void setMaxBufferedEvents(int maxBufferedEvents) {
+    if (maxBufferedEvents < 0) {
+      throw new IllegalArgumentException("maxBufferedEvents must not be negative");
+    }
+    this.maxBufferedEvents = maxBufferedEvents;
+    if (bufferedEvents != null && bufferedEvents.size() > maxBufferedEvents) skipMissingEvents();
+  }
+
+  /** The number of events received ahead of time and waiting for the events preceding them. */
+  public int getBufferedEventsCount() {
+    return bufferedEvents == null ? 0 : bufferedEvents.size();
+  }
+
+  /**
+   * Stops waiting for the events preceding the buffered ones: the missing events are considered
+   * lost (see {@link DeltaEventSequenceListener#eventsMissed}) and the buffered events are applied,
+   * in order. Events missing between buffered events are skipped as well.
+   */
+  public void skipMissingEvents() {
+    while (bufferedEvents != null && !bufferedEvents.isEmpty()) {
+      long firstMissing = lastSequenceNumber + 1;
+      long firstAvailable = bufferedEvents.firstKey();
+      if (firstAvailable > firstMissing) {
+        lastSequenceNumber = firstAvailable - 1;
+        sequenceListener.eventsMissed(firstMissing, firstAvailable - 1);
+      }
+      drainBufferedEvents();
+    }
+  }
+
+  private void bufferOutOfOrderEvent(@NotNull BaseDeltaEvent<?> event) {
+    if (bufferedEvents == null) bufferedEvents = new TreeMap<>();
+    long sequenceNumber = event.sequenceNumber;
+    if (bufferedEvents.putIfAbsent(sequenceNumber, event) != null) {
+      sequenceListener.duplicateEventIgnored(sequenceNumber);
+      return;
+    }
+    sequenceListener.outOfOrderEventReceived(lastSequenceNumber + 1, sequenceNumber);
+    if (bufferedEvents.size() > maxBufferedEvents) skipMissingEvents();
+  }
+
+  /** Processes the buffered events following, without gaps, the last event processed. */
+  private void drainBufferedEvents() {
+    TreeMap<Long, BaseDeltaEvent<?>> buffer = bufferedEvents;
+    while (buffer != null && !buffer.isEmpty()) {
+      long first = buffer.firstKey();
+      if (first > lastSequenceNumber + 1) return;
+      BaseDeltaEvent<?> event = buffer.pollFirstEntry().getValue();
+      if (first <= lastSequenceNumber) {
+        // Already covered, e.g., by the parts of a composite event
+        sequenceListener.duplicateEventIgnored(first);
+      } else {
+        processInOrder(event);
+      }
+    }
+  }
+
+  /**
+   * Processes an event having the next expected sequence number. The sequence number is advanced
+   * before processing the event, so that an exception thrown while processing it does not block the
+   * following events.
+   */
+  private void processInOrder(@NotNull BaseDeltaEvent<?> event) {
+    lastSequenceNumber = highestSequenceNumber(event);
+    process(event);
+  }
+
+  /**
+   * The highest sequence number of the event: for a composite event, its parts follow it in the
+   * sequence.
+   */
+  private static long highestSequenceNumber(@NotNull BaseDeltaEvent<?> event) {
+    long result = event.sequenceNumber;
+    if (event instanceof CompositeEvent) {
+      for (BaseDeltaEvent<?> part : ((CompositeEvent) event).parts) {
+        result = Math.max(result, highestSequenceNumber(part));
+      }
+    }
+    return result;
+  }
+
+  /** Applies the event to the local nodes, without sending any command. */
+  private void process(@NotNull DeltaEvent event) {
+    boolean wasPaused = observer.paused;
     observer.paused = true;
     try {
-      if (event instanceof PropertyChanged) onPropertyChanged((PropertyChanged) event);
-      else if (event instanceof PropertyAdded) onPropertyAdded((PropertyAdded) event);
-      else if (event instanceof PropertyDeleted) onPropertyDeleted((PropertyDeleted) event);
-      else if (event instanceof ChildAdded) onChildAdded((ChildAdded) event);
-      else if (event instanceof ChildDeleted) onChildDeleted((ChildDeleted) event);
-      else if (event instanceof ReferenceAdded) onReferenceAdded((ReferenceAdded) event);
-      else if (event instanceof ReferenceChanged) onReferenceChanged((ReferenceChanged) event);
-      else if (event instanceof ReferenceDeleted) onReferenceDeleted((ReferenceDeleted) event);
-      else if (event instanceof ChildMovedInSameContainment)
-        onChildMovedInSameContainment((ChildMovedInSameContainment) event);
-      else if (event instanceof ChildMovedFromOtherContainmentInSameParent)
-        onChildMovedFromOtherContainmentInSameParent(
-            (ChildMovedFromOtherContainmentInSameParent) event);
-      else if (event instanceof ChildMovedFromOtherContainment)
-        onChildMovedFromOtherContainment((ChildMovedFromOtherContainment) event);
-      else if (event instanceof ChildReplaced) onChildReplaced((ChildReplaced) event);
-      else if (event instanceof ClassifierChanged) onClassifierChanged((ClassifierChanged) event);
-      else if (event instanceof AnnotationAdded) onAnnotationAdded((AnnotationAdded) event);
-      else if (event instanceof AnnotationDeleted) onAnnotationDeleted((AnnotationDeleted) event);
-      else if (event instanceof AnnotationReplaced)
-        onAnnotationReplaced((AnnotationReplaced) event);
-      else if (event instanceof AnnotationMovedInSameParent
-          || event instanceof AnnotationMovedFromOtherParent) {
-        throw new UnsupportedOperationException();
-      } else if (event instanceof ErrorEvent) onErrorEvent((ErrorEvent) event);
-      else if (event instanceof PartitionAdded || event instanceof PartitionDeleted) {
-        /* no-op */
-      } else
-        throw new UnsupportedOperationException(
-            "Unsupported event type: " + event.getClass().getName());
+      dispatch(event);
     } finally {
-      observer.paused = false;
+      observer.paused = wasPaused;
     }
+  }
+
+  private void dispatch(@NotNull DeltaEvent event) {
+    if (event instanceof BaseDeltaEvent && !(event instanceof CompositeEvent)) {
+      BaseDeltaEvent<?> baseEvent = (BaseDeltaEvent<?>) event;
+      boolean alreadyApplied = isAlreadyAppliedLocally(baseEvent);
+      forgetLocallyAppliedCommands(baseEvent);
+      if (event instanceof ErrorEvent) {
+        onErrorEvent((ErrorEvent) event);
+        return;
+      }
+      if (alreadyApplied) return;
+    }
+    if (event instanceof PropertyChanged) onPropertyChanged((PropertyChanged) event);
+    else if (event instanceof PropertyAdded) onPropertyAdded((PropertyAdded) event);
+    else if (event instanceof PropertyDeleted) onPropertyDeleted((PropertyDeleted) event);
+    else if (event instanceof ChildAdded) onChildAdded((ChildAdded) event);
+    else if (event instanceof ChildDeleted) onChildDeleted((ChildDeleted) event);
+    else if (event instanceof ReferenceAdded) onReferenceAdded((ReferenceAdded) event);
+    else if (event instanceof ReferenceChanged) onReferenceChanged((ReferenceChanged) event);
+    else if (event instanceof ReferenceDeleted) onReferenceDeleted((ReferenceDeleted) event);
+    else if (event instanceof ChildMovedInSameContainmentInSameParent)
+      onChildMovedInSameContainmentInSameParent((ChildMovedInSameContainmentInSameParent) event);
+    else if (event instanceof ChildMovedFromOtherContainmentInSameParent)
+      onChildMovedFromOtherContainmentInSameParent(
+          (ChildMovedFromOtherContainmentInSameParent) event);
+    else if (event instanceof ChildMovedFromContainmentInOtherParent)
+      onChildMovedFromContainmentInOtherParent((ChildMovedFromContainmentInOtherParent) event);
+    else if (event instanceof ChildReplaced) onChildReplaced((ChildReplaced) event);
+    else if (event instanceof ChildMovedAndReplacedInSameContainmentInSameParent)
+      onChildMovedAndReplacedInSameContainmentInSameParent(
+          (ChildMovedAndReplacedInSameContainmentInSameParent) event);
+    else if (event instanceof ChildMovedAndReplacedFromOtherContainmentInSameParent)
+      onChildMovedAndReplacedFromOtherContainmentInSameParent(
+          (ChildMovedAndReplacedFromOtherContainmentInSameParent) event);
+    else if (event instanceof ChildMovedAndReplacedFromContainmentInOtherParent)
+      onChildMovedAndReplacedFromContainmentInOtherParent(
+          (ChildMovedAndReplacedFromContainmentInOtherParent) event);
+    else if (event instanceof ClassifierChanged) onClassifierChanged((ClassifierChanged) event);
+    else if (event instanceof AnnotationAdded) onAnnotationAdded((AnnotationAdded) event);
+    else if (event instanceof AnnotationDeleted) onAnnotationDeleted((AnnotationDeleted) event);
+    else if (event instanceof AnnotationReplaced) onAnnotationReplaced((AnnotationReplaced) event);
+    else if (event instanceof AnnotationMovedInSameParent)
+      onAnnotationMovedInSameParent((AnnotationMovedInSameParent) event);
+    else if (event instanceof AnnotationMovedFromOtherParent)
+      onAnnotationMovedFromOtherParent((AnnotationMovedFromOtherParent) event);
+    else if (event instanceof AnnotationMovedAndReplacedInSameParent)
+      onAnnotationMovedAndReplacedInSameParent((AnnotationMovedAndReplacedInSameParent) event);
+    else if (event instanceof AnnotationMovedAndReplacedFromOtherParent)
+      onAnnotationMovedAndReplacedFromOtherParent(
+          (AnnotationMovedAndReplacedFromOtherParent) event);
+    else if (event instanceof CompositeEvent) {
+      // No transactional semantics: the parts are processed in order, independently of each other
+      for (BaseDeltaEvent<?> part : ((CompositeEvent) event).parts) {
+        dispatch(part);
+      }
+    } else if (event instanceof NoOp
+        || event instanceof PartitionAdded
+        || event instanceof PartitionDeleted) {
+      /* no-op */
+    } else
+      throw new UnsupportedOperationException(
+          "Unsupported event type: " + event.getClass().getName());
+  }
+
+  /**
+   * Whether all the commands the event originates from have been sent by this participation to
+   * communicate changes already applied locally.
+   */
+  private boolean isAlreadyAppliedLocally(@NotNull BaseDeltaEvent<?> event) {
+    List<CommandSource> origins = event.originCommands;
+    if (origins.isEmpty() || locallyAppliedCommands.isEmpty() || participationId == null) {
+      return false;
+    }
+    for (CommandSource origin : origins) {
+      if (!participationId.equals(origin.participationId)
+          || !locallyAppliedCommands.contains(origin.commandId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Once the event correlated to a locally applied command arrives, we stop tracking it. */
+  private void forgetLocallyAppliedCommands(@NotNull BaseDeltaEvent<?> event) {
+    if (locallyAppliedCommands.isEmpty() || participationId == null) return;
+    for (CommandSource origin : event.originCommands) {
+      if (participationId.equals(origin.participationId)) {
+        locallyAppliedCommands.remove(origin.commandId);
+      }
+    }
+  }
+
+  /** Sends a command describing a change already applied to the local nodes. */
+  private void sendLocallyAppliedCommand(@NotNull Function<String, DeltaCommand> commandProducer) {
+    channel.sendCommand(
+        ensureParticipation(),
+        commandId -> {
+          locallyAppliedCommands.add(commandId);
+          return commandProducer.apply(commandId);
+        });
+  }
+
+  /** Restarts the tracking of the sequence numbers, e.g., for a new participation. */
+  private void resetSequence(long newLastSequenceNumber) {
+    this.lastSequenceNumber = newLastSequenceNumber;
+    if (bufferedEvents != null) bufferedEvents.clear();
   }
 
   /**
@@ -204,6 +466,21 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   @Override
   public @Nullable String getParticipationId() {
     return participationId;
+  }
+
+  /** The identifier this client uses to identify itself on SignOn and Reconnect. */
+  public @NotNull String getClientId() {
+    return clientId;
+  }
+
+  /** The identifier of the repository this client participates in. */
+  public @NotNull String getRepositoryId() {
+    return repositoryId;
+  }
+
+  /** The version of the delta protocol this client sends on SignOn and Reconnect. */
+  public @NotNull DeltaProtocolVersion getDeltaProtocolVersion() {
+    return DELTA_PROTOCOL_VERSION;
   }
 
   public @NotNull ParticipationState getState() {
@@ -218,30 +495,26 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       SignOnResponse signOnResponse = (SignOnResponse) queryResponse;
       this.participationId = signOnResponse.participationId;
       this.state = ParticipationState.CONNECTED;
-      return;
+      // A new participation starts a new sequence of events
+      resetSequence(0);
+      locallyAppliedCommands.clear();
     } else if (queryResponse instanceof SignOffResponse) {
       this.state = ParticipationState.SIGNED_OFF;
-      return;
     } else if (queryResponse instanceof ReconnectResponse) {
       this.participationId = pendingReconnectParticipationId;
       this.pendingReconnectParticipationId = null;
       this.state = ParticipationState.CONNECTED;
-      return;
-    } else if (queryResponse instanceof ListPartitionsResponse
-        || queryResponse instanceof ListAndSubscribePartitionsResponse
-        || queryResponse instanceof SubscribeToPartitionContentsResponse
-        || queryResponse instanceof UnsubscribeFromPartitionContentsResponse
-        || queryResponse instanceof ErrorResponse) {
-      return; // Callers receive these via the return value of the send methods
+      // The repository resumes sending the events following the last one received
+      resetSequence(pendingReconnectSequenceNumber);
     }
-    throw new UnsupportedOperationException("Not supported yet.");
+    // Callers receive the other responses via the return value of the send methods
   }
 
   public void sendSignOnRequest() {
     channel.sendQuery(
         queryId -> {
           queriesSent.add(queryId);
-          return new SignOnRequest(queryId, DeltaProtocolVersion.v2025_1, clientId);
+          return new SignOnRequest(queryId, DELTA_PROTOCOL_VERSION, clientId, repositoryId);
         });
     if (state == ParticipationState.CONNECTED) {
       monitoredPartitions.forEach(this::subscribeToMonitoredPartition);
@@ -258,21 +531,39 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   /**
+   * Resumes a prior participation after a transport-level disconnect, asking for the events
+   * following the last one processed by this client (see {@link #getLastSequenceNumber()}).
+   *
+   * @param existingParticipationId the participationId from the previous session
+   */
+  public void sendReconnectRequest(@NotNull String existingParticipationId) {
+    sendReconnectRequest(existingParticipationId, lastSequenceNumber);
+  }
+
+  /**
    * Resumes a prior participation after a transport-level disconnect.
    *
    * @param existingParticipationId the participationId from the previous session
-   * @param lastReceivedSequenceNumber the sequence number of the last event the client received
+   * @param lastReceivedSequenceNumber the sequence number of the last event the client received:
+   *     once reconnected, the client expects the event following it
    */
   public void sendReconnectRequest(
       @NotNull String existingParticipationId, long lastReceivedSequenceNumber) {
     Objects.requireNonNull(existingParticipationId, "existingParticipationId must not be null");
     this.pendingReconnectParticipationId = existingParticipationId;
+    this.pendingReconnectSequenceNumber = lastReceivedSequenceNumber;
     DeltaQueryResponse response =
         channel.sendQuery(
             queryId -> {
               queriesSent.add(queryId);
+              // Version, clientId and repositoryId must match the original SignOn
               return new ReconnectRequest(
-                  queryId, existingParticipationId, lastReceivedSequenceNumber);
+                  queryId,
+                  DELTA_PROTOCOL_VERSION,
+                  clientId,
+                  repositoryId,
+                  existingParticipationId,
+                  lastReceivedSequenceNumber);
             });
     if (response instanceof ErrorResponse) {
       this.pendingReconnectParticipationId = null;
@@ -281,14 +572,29 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     }
   }
 
-  /** Requests the list of partitions currently held in the repository. */
-  public @NotNull ListPartitionsResponse sendListPartitionsRequest() {
-    return (ListPartitionsResponse)
+  /**
+   * Sends a query and returns its response, which must be of the expected type.
+   *
+   * @throws ErrorEventReceivedException if the repository answered with an {@link ErrorResponse}
+   */
+  private <R extends DeltaQueryResponse> @NotNull R sendQueryExpecting(
+      @NotNull Class<R> expectedResponseClass, @NotNull Function<String, DeltaQuery> producer) {
+    DeltaQueryResponse response =
         channel.sendQuery(
             queryId -> {
               queriesSent.add(queryId);
-              return new ListPartitionsRequest(queryId);
+              return producer.apply(queryId);
             });
+    if (response instanceof ErrorResponse) {
+      ErrorResponse error = (ErrorResponse) response;
+      throw new ErrorEventReceivedException(error.errorCode, error.message);
+    }
+    return expectedResponseClass.cast(response);
+  }
+
+  /** Requests the list of partitions currently held in the repository. */
+  public @NotNull ListPartitionsResponse sendListPartitionsRequest() {
+    return sendQueryExpecting(ListPartitionsResponse.class, ListPartitionsRequest::new);
   }
 
   /**
@@ -296,12 +602,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * events.
    */
   public @NotNull ListAndSubscribePartitionsResponse sendListAndSubscribePartitionsRequest() {
-    return (ListAndSubscribePartitionsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new ListAndSubscribePartitionsRequest(queryId);
-            });
+    return sendQueryExpecting(
+        ListAndSubscribePartitionsResponse.class, ListAndSubscribePartitionsRequest::new);
   }
 
   /**
@@ -312,12 +614,9 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public @NotNull SubscribeToPartitionContentsResponse sendSubscribeToPartitionContentsRequest(
       @NotNull String partitionId) {
     Objects.requireNonNull(partitionId, "partitionId must not be null");
-    return (SubscribeToPartitionContentsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new SubscribeToPartitionContentsRequest(queryId, partitionId);
-            });
+    return sendQueryExpecting(
+        SubscribeToPartitionContentsResponse.class,
+        queryId -> new SubscribeToPartitionContentsRequest(queryId, partitionId));
   }
 
   /**
@@ -328,12 +627,9 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public @NotNull UnsubscribeFromPartitionContentsResponse
       sendUnsubscribeFromPartitionContentsRequest(@NotNull String partitionId) {
     Objects.requireNonNull(partitionId, "partitionId must not be null");
-    return (UnsubscribeFromPartitionContentsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new UnsubscribeFromPartitionContentsRequest(queryId, partitionId);
-            });
+    return sendQueryExpecting(
+        UnsubscribeFromPartitionContentsResponse.class,
+        queryId -> new UnsubscribeFromPartitionContentsRequest(queryId, partitionId));
   }
 
   /**
@@ -343,7 +639,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    */
   public void sendAddPartitionCommand(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(partition);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(partition);
     channel.sendCommand(ensureParticipation(), commandId -> new AddPartition(commandId, chunk));
   }
 
@@ -381,7 +677,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * @param oldIndex current 0-based position of the child
    * @param newIndex desired final 0-based position after the move
    */
-  public void sendMoveChildInSameContainmentCommand(
+  public void sendMoveChildInSameContainmentInSameParentCommand(
       @NotNull String parent,
       @NotNull MetaPointer containment,
       @NotNull String movedChild,
@@ -393,7 +689,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     channel.sendCommand(
         ensureParticipation(),
         commandId ->
-            new MoveChildInSameContainment(
+            new MoveChildInSameContainmentInSameParent(
                 commandId, newIndex - oldIndex, movedChild, parent, containment, oldIndex));
   }
 
@@ -408,7 +704,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * @param newIndex desired final position in the new containment
    * @param movedChild id of the child to move
    */
-  public void sendMoveChildFromOtherContainmentCommand(
+  public void sendMoveChildFromContainmentInOtherParentCommand(
       @NotNull String oldParent,
       @NotNull MetaPointer oldContainment,
       int oldIndex,
@@ -424,7 +720,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     channel.sendCommand(
         ensureParticipation(),
         commandId ->
-            new MoveChildFromOtherContainment(
+            new MoveChildFromContainmentInOtherParent(
                 commandId,
                 newParent,
                 newContainment,
@@ -482,7 +778,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(newChild, "newChild must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(newChild);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newChild);
     channel.sendCommand(
         ensureParticipation(),
         commandId -> new ReplaceChild(commandId, chunk, parent, containment, index, replacedChild));
@@ -502,7 +798,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(parentId, "parentId must not be null");
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(child, "child must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(child);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(child);
     // The server validates that any node with parentNodeID=null is a registered partition.
     // For AddChild, the root of the subtree being added must have its parentNodeID set to the
     // parent so the server can place it correctly in the tree.
@@ -537,14 +833,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   /**
-   * Sends a command to set a property value on a node. Uses AddProperty if the property is not yet
-   * set, ChangeProperty otherwise.
+   * Sends a command to set a property value on a node. Uses DeleteProperty if the new value is
+   * null, AddProperty if the property is not yet set, ChangeProperty otherwise.
    *
    * @param nodeId id of the node
    * @param property MetaPointer of the property feature
    * @param newValue the new value (as serialized string), or null to unset
    * @param propertyAlreadySet true if the property already has a value (sends ChangeProperty),
-   *     false if it is unset (sends AddProperty)
+   *     false if it is unset (sends AddProperty). Ignored when {@code newValue} is null
    */
   public void sendSetPropertyCommand(
       @NotNull String nodeId,
@@ -553,7 +849,11 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       boolean propertyAlreadySet) {
     Objects.requireNonNull(nodeId, "nodeId must not be null");
     Objects.requireNonNull(property, "property must not be null");
-    if (propertyAlreadySet) {
+    if (newValue == null) {
+      // The protocol represents unsetting a property as its deletion: values are never null
+      channel.sendCommand(
+          ensureParticipation(), commandId -> new DeleteProperty(commandId, nodeId, property));
+    } else if (propertyAlreadySet) {
       channel.sendCommand(
           ensureParticipation(),
           commandId -> new ChangeProperty(commandId, nodeId, property, newValue));
@@ -668,7 +968,38 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
 
   protected void monitorNode(@NotNull Node node) {
     Objects.requireNonNull(node, "node must not be null");
-    nodes.computeIfAbsent(node.getID(), id -> new HashSet<>()).add(new WeakReference<>(node));
+    register(node);
+  }
+
+  /** Starts tracking {@code instance}, unless that very instance is already tracked. */
+  private void register(@NotNull ClassifierInstance<?> instance) {
+    Set<WeakReference<ClassifierInstance<?>>> refs =
+        nodes.computeIfAbsent(instance.getID(), id -> new HashSet<>());
+    for (WeakReference<ClassifierInstance<?>> ref : refs) {
+      if (ref.get() == instance) return;
+    }
+    refs.add(new WeakReference<>(instance));
+  }
+
+  /**
+   * Stops tracking {@code root} and all its descendants, including annotations. Only the removed
+   * instances are untracked: other instances with the same id (e.g. other local copies) are kept.
+   */
+  private void unmonitorTree(@NotNull ClassifierInstance<?> root) {
+    List<ClassifierInstance<?>> instances = new ArrayList<>();
+    ClassifierInstance.collectSelfAndDescendants(root, true, instances);
+    for (ClassifierInstance<?> instance : instances) {
+      String id = instance.getID();
+      if (id == null) continue;
+      Set<WeakReference<ClassifierInstance<?>>> refs = nodes.get(id);
+      if (refs == null) continue;
+      refs.removeIf(
+          ref -> {
+            ClassifierInstance<?> registered = ref.get();
+            return registered == null || registered == instance;
+          });
+      if (refs.isEmpty()) nodes.remove(id);
+    }
   }
 
   /**
@@ -689,18 +1020,33 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     return chunk;
   }
 
-  private boolean isFromOwnParticipation(@NotNull DeltaEvent event) {
-    if (!(event instanceof BaseDeltaEvent)) return false;
-    return ((BaseDeltaEvent<?>) event)
-        .originCommands.stream().anyMatch(src -> src.participationId.equals(this.participationId));
+  private void onPropertyChanged(@NotNull PropertyChanged event) {
+    setPropertyFromEvent(event.node, event.property, event.newValue);
   }
 
-  private void onPropertyChanged(@NotNull PropertyChanged event) {
+  /**
+   * Sets, on every local copy of the node, the property value received (serialized) in an event.
+   */
+  private void setPropertyFromEvent(
+      @NotNull String nodeId, @NotNull MetaPointer propertyMetaPointer, @Nullable String value) {
     forEachNode(
-        event.node,
-        instance ->
-            MetaPointerUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+        nodeId,
+        instance -> {
+          Classifier<?> classifier = instance.getClassifier();
+          Property property = classifier.getPropertyByMetaPointer(propertyMetaPointer);
+          if (property == null) {
+            throw new IllegalStateException(
+                "Property not found for " + instance + " using metapointer " + propertyMetaPointer);
+          }
+          DataType<?> type = property.getType();
+          Object deserialized =
+              type == null || value == null
+                  ? value
+                  : serialization
+                      .getPrimitiveValuesSerialization()
+                      .deserialize(type, value, property.isRequired());
+          instance.setPropertyValue(property, deserialized);
+        });
   }
 
   /**
@@ -712,13 +1058,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   private void processRelevantNode(
       @Nullable String nodeId, Consumer<ClassifierInstance<?>> nodeOperation) {
     if (nodeId == null) return;
-    Set<WeakReference<ClassifierInstance<?>>> refs = nodes.get(nodeId);
-    if (refs == null) return;
-    for (WeakReference<ClassifierInstance<?>> ref : refs) {
-      ClassifierInstance<?> instance = ref.get();
-      if (instance == null) return;
-      nodeOperation.accept(instance);
-    }
+    forEachNode(nodeId, nodeOperation);
   }
 
   private @NotNull String ensureParticipation() {
@@ -737,16 +1077,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                   serialization
                       .deserializeSerializationChunk(withSerializationFormatVersion(event.newChild))
                       .get(0);
-          monitorNode(child);
-          Containment containment =
-              instance.getClassifier().getContainmentByMetaPointer(event.containment);
-          if (containment == null) {
-            throw new IllegalStateException(
-                "Containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.containment);
+          Containment containment = requireContainment(instance, event.containment);
+          List<? extends Node> children = instance.getChildren(containment);
+          if (event.index < children.size()
+              && Objects.equals(children.get(event.index).getID(), child.getID())) {
+            // Already present, e.g. because the change has been applied locally
+            return;
           }
+          monitorTree(child);
           instance.addChild(containment, child, event.index);
         });
   }
@@ -755,41 +1093,40 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     processRelevantNode(
         event.parent,
         instance -> {
-          Containment containment =
-              instance.getClassifier().getContainmentByMetaPointer(event.containment);
-          if (containment == null) {
-            throw new IllegalStateException(
-                "Containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.containment);
+          Containment containment = requireContainment(instance, event.containment);
+          List<? extends Node> children = instance.getChildren(containment);
+          int index = indexOfNode(children, event.index, event.deletedChild);
+          if (index == -1) {
+            // Already removed, e.g. because the change has been applied locally
+            return;
           }
-          instance.removeChild(containment, event.index);
+          Node deleted = children.get(index);
+          instance.removeChild(containment, index);
+          unmonitorTree(deleted);
         });
+  }
+
+  /**
+   * The reference value received in an event. The target may be unknown (null), when only the
+   * resolveInfo is available.
+   */
+  private static @NotNull ReferenceValue referenceValue(
+      @Nullable String referred, @Nullable String resolveInfo) {
+    return new ReferenceValue(referred == null ? null : new ProxyNode(referred), resolveInfo);
   }
 
   private void onReferenceAdded(@NotNull ReferenceAdded event) {
     processRelevantNode(
         event.parent,
-        instance -> {
-          Reference reference = instance.getClassifier().getReferenceByMetaPointer(event.reference);
-          if (reference == null) {
-            throw new IllegalStateException(
-                "Reference not found for " + instance + " using metapointer " + event.reference);
-          }
-          instance.addReferenceValue(
-              reference,
-              event.index,
-              new ReferenceValue(new ProxyNode(event.newReference), event.newResolveInfo));
-        });
+        instance ->
+            instance.addReferenceValue(
+                requireReference(instance, event.reference),
+                event.index,
+                referenceValue(event.newReference, event.newResolveInfo)));
   }
 
   private void onPropertyAdded(@NotNull PropertyAdded event) {
-    forEachNode(
-        event.node,
-        instance ->
-            MetaPointerUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+    setPropertyFromEvent(event.node, event.property, event.newValue);
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
@@ -802,45 +1139,28 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.parent,
         instance -> {
-          Reference reference = instance.getClassifier().getReferenceByMetaPointer(event.reference);
-          if (reference == null) {
-            throw new IllegalStateException(
-                "Reference not found for " + instance + " using metapointer " + event.reference);
-          }
+          Reference reference = requireReference(instance, event.reference);
           instance.removeReferenceValue(reference, event.index);
           instance.addReferenceValue(
-              reference,
-              event.index,
-              new ReferenceValue(new ProxyNode(event.newReference), event.newResolveInfo));
+              reference, event.index, referenceValue(event.newReference, event.newResolveInfo));
         });
   }
 
   private void onReferenceDeleted(@NotNull ReferenceDeleted event) {
     forEachNode(
         event.parent,
-        instance -> {
-          Reference reference = instance.getClassifier().getReferenceByMetaPointer(event.reference);
-          if (reference == null) {
-            throw new IllegalStateException(
-                "Reference not found for " + instance + " using metapointer " + event.reference);
-          }
-          instance.removeReferenceValue(reference, event.index);
-        });
+        instance ->
+            instance.removeReferenceValue(
+                requireReference(instance, event.reference), event.index));
   }
 
-  private void onChildMovedInSameContainment(@NotNull ChildMovedInSameContainment event) {
+  private void onChildMovedInSameContainmentInSameParent(
+      @NotNull ChildMovedInSameContainmentInSameParent event) {
     Objects.requireNonNull(event, "event must not be null");
     forEachNode(
         event.parent,
         instance -> {
-          Containment containment =
-              instance.getClassifier().getContainmentByMetaPointer(event.containment);
-          if (containment == null)
-            throw new IllegalStateException(
-                "Containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.containment);
+          Containment containment = requireContainment(instance, event.containment);
           Node child = instance.getChildren(containment).get(event.oldIndex);
           instance.removeChild(containment, event.oldIndex);
           instance.addChild(containment, child, event.oldIndex + event.indexOffset);
@@ -853,54 +1173,27 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.parent,
         instance -> {
-          Containment oldContainment =
-              instance.getClassifier().getContainmentByMetaPointer(event.oldContainment);
-          Containment newContainment =
-              instance.getClassifier().getContainmentByMetaPointer(event.newContainment);
-          if (oldContainment == null)
-            throw new IllegalStateException(
-                "Old containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.oldContainment);
-          if (newContainment == null)
-            throw new IllegalStateException(
-                "New containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.newContainment);
+          Containment oldContainment = requireContainment(instance, event.oldContainment);
+          Containment newContainment = requireContainment(instance, event.newContainment);
           Node child = instance.getChildren(oldContainment).get(event.oldIndex);
           instance.removeChild(oldContainment, event.oldIndex);
           instance.addChild(newContainment, child, event.newIndex);
         });
   }
 
-  private void onChildMovedFromOtherContainment(@NotNull ChildMovedFromOtherContainment event) {
+  private void onChildMovedFromContainmentInOtherParent(
+      @NotNull ChildMovedFromContainmentInOtherParent event) {
     Objects.requireNonNull(event, "event must not be null");
     forEachNode(
         event.oldParent,
         oldInstance -> {
-          Containment oldContainment =
-              oldInstance.getClassifier().getContainmentByMetaPointer(event.oldContainment);
-          if (oldContainment == null)
-            throw new IllegalStateException(
-                "Old containment not found for "
-                    + oldInstance
-                    + " using metapointer "
-                    + event.oldContainment);
+          Containment oldContainment = requireContainment(oldInstance, event.oldContainment);
           Node child = oldInstance.getChildren(oldContainment).get(event.oldIndex);
           oldInstance.removeChild(oldContainment, event.oldIndex);
           forEachNode(
               event.newParent,
               newInstance -> {
-                Containment newContainment =
-                    newInstance.getClassifier().getContainmentByMetaPointer(event.newContainment);
-                if (newContainment == null)
-                  throw new IllegalStateException(
-                      "New containment not found for "
-                          + newInstance
-                          + " using metapointer "
-                          + event.newContainment);
+                Containment newContainment = requireContainment(newInstance, event.newContainment);
                 newInstance.addChild(newContainment, child, event.newIndex);
                 monitorNode(child);
               });
@@ -912,23 +1205,107 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.parent,
         instance -> {
-          Containment containment =
-              instance.getClassifier().getContainmentByMetaPointer(event.containment);
-          if (containment == null)
-            throw new IllegalStateException(
-                "Containment not found for "
-                    + instance
-                    + " using metapointer "
-                    + event.containment);
+          Containment containment = requireContainment(instance, event.containment);
+          Node replaced = instance.getChildren(containment).get(event.index);
           instance.removeChild(containment, event.index);
+          unmonitorTree(replaced);
           Node newChild =
               (Node)
                   serialization
                       .deserializeSerializationChunk(withSerializationFormatVersion(event.newChild))
                       .get(0);
-          monitorNode(newChild);
+          monitorTree(newChild);
           instance.addChild(containment, newChild, event.index);
         });
+  }
+
+  /**
+   * Moves a child within the same containment, replacing the child initially found at {@code
+   * oldIndex + indexOffset}, which is deleted. As in the specification, the moved child ends up at
+   * {@code oldIndex + indexOffset - 1} when moving forward and at {@code oldIndex + indexOffset}
+   * when moving backward.
+   */
+  private void onChildMovedAndReplacedInSameContainmentInSameParent(
+      @NotNull ChildMovedAndReplacedInSameContainmentInSameParent event) {
+    for (ClassifierInstance<?> instance : trackedInstances(event.parent)) {
+      Containment containment = requireContainment(instance, event.containment);
+      List<? extends Node> children = instance.getChildren(containment);
+      int movedIndex = requireNodeIndex(children, event.oldIndex, event.movedChild, instance);
+      int replacedIndex =
+          requireNodeIndex(
+              children, event.oldIndex + event.indexOffset, event.replacedChild, instance);
+      Node moved = children.get(movedIndex);
+      Node replaced = children.get(replacedIndex);
+      instance.removeChild(containment, replacedIndex);
+      unmonitorTree(replaced);
+      instance.removeChild(containment, replacedIndex < movedIndex ? movedIndex - 1 : movedIndex);
+      instance.addChild(
+          containment, moved, replacedIndex > movedIndex ? replacedIndex - 1 : replacedIndex);
+    }
+  }
+
+  private void onChildMovedAndReplacedFromOtherContainmentInSameParent(
+      @NotNull ChildMovedAndReplacedFromOtherContainmentInSameParent event) {
+    for (ClassifierInstance<?> instance : trackedInstances(event.parent)) {
+      Containment oldContainment = requireContainment(instance, event.oldContainment);
+      List<? extends Node> oldChildren = instance.getChildren(oldContainment);
+      int movedIndex = requireNodeIndex(oldChildren, event.oldIndex, event.movedChild, instance);
+      Node moved = oldChildren.get(movedIndex);
+      instance.removeChild(oldContainment, movedIndex);
+      replaceChild(instance, event.newContainment, event.newIndex, event.replacedChild, moved);
+    }
+  }
+
+  private void onChildMovedAndReplacedFromContainmentInOtherParent(
+      @NotNull ChildMovedAndReplacedFromContainmentInOtherParent event) {
+    ClassifierInstance<?>[] oldParents = trackedInstances(event.oldParent);
+    if (oldParents.length == 0) {
+      // The moved child is not known locally: we can only delete the replaced one
+      for (ClassifierInstance<?> newParent : trackedInstances(event.newParent)) {
+        Containment containment = requireContainment(newParent, event.newContainment);
+        List<? extends Node> children = newParent.getChildren(containment);
+        int index = requireNodeIndex(children, event.newIndex, event.replacedChild, newParent);
+        Node replaced = children.get(index);
+        newParent.removeChild(containment, index);
+        unmonitorTree(replaced);
+      }
+      return;
+    }
+    for (ClassifierInstance<?> oldParent : oldParents) {
+      Containment oldContainment = requireContainment(oldParent, event.oldContainment);
+      List<? extends Node> oldChildren = oldParent.getChildren(oldContainment);
+      int movedIndex = requireNodeIndex(oldChildren, event.oldIndex, event.movedChild, oldParent);
+      Node moved = oldChildren.get(movedIndex);
+      // The moved child is detached first, as its old parent may be among the deleted nodes
+      oldParent.removeChild(oldContainment, movedIndex);
+      ClassifierInstance<?> newParent = trackedInstance(event.newParent, oldParent);
+      if (newParent == null) {
+        // Moved out of the nodes we are monitoring
+        unmonitorTree(moved);
+      } else {
+        replaceChild(newParent, event.newContainment, event.newIndex, event.replacedChild, moved);
+      }
+    }
+  }
+
+  /**
+   * Replaces the child {@code replacedChild} (expected at {@code index}) of the given containment
+   * of {@code parent} with {@code newChild}, and stops monitoring the replaced child.
+   */
+  private void replaceChild(
+      @NotNull ClassifierInstance<?> parent,
+      @NotNull MetaPointer containmentMetaPointer,
+      int index,
+      @NotNull String replacedChild,
+      @NotNull Node newChild) {
+    Containment containment = requireContainment(parent, containmentMetaPointer);
+    List<? extends Node> children = parent.getChildren(containment);
+    int replacedIndex = requireNodeIndex(children, index, replacedChild, parent);
+    Node replaced = children.get(replacedIndex);
+    parent.removeChild(containment, replacedIndex);
+    unmonitorTree(replaced);
+    parent.addChild(containment, newChild, replacedIndex);
+    monitorTree(newChild);
   }
 
   private void onAnnotationAdded(@NotNull AnnotationAdded event) {
@@ -941,7 +1318,14 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                       .deserializeSerializationChunk(
                           withSerializationFormatVersion(event.newAnnotation))
                       .get(0);
-          instance.addAnnotation(annotation);
+          List<AnnotationInstance> annotations = instance.getAnnotations();
+          if (event.index < annotations.size()
+              && Objects.equals(annotations.get(event.index).getID(), annotation.getID())) {
+            // Already present, e.g. because the change has been applied locally
+            return;
+          }
+          instance.addAnnotation(event.index, annotation);
+          monitorTree(annotation);
         });
   }
 
@@ -949,27 +1333,28 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     forEachNode(
         event.parent,
         instance -> {
-          instance.getAnnotations().stream()
-              .filter(a -> event.deletedAnnotation.equals(a.getID()))
-              .findFirst()
-              .ifPresent(instance::removeAnnotation);
+          List<AnnotationInstance> annotations = instance.getAnnotations();
+          int index = indexOfAnnotation(annotations, event.index, event.deletedAnnotation);
+          if (index == -1) {
+            // Already removed, e.g. because the change has been applied locally
+            return;
+          }
+          AnnotationInstance deleted = annotations.get(index);
+          instance.removeAnnotation(deleted);
+          unmonitorTree(deleted);
         });
   }
 
   /**
    * Replaces the annotation at {@code event.index} of every local copy of {@code event.parent} with
    * the annotation carried by the event, preserving the position of the other annotations.
-   *
-   * <p>{@link ClassifierInstance} only supports appending annotations, so the annotations following
-   * the replaced one are temporarily detached and re-attached after the new annotation. The
-   * observer is paused while events are processed, so this does not produce any command.
    */
   private void onAnnotationReplaced(@NotNull AnnotationReplaced event) {
     Objects.requireNonNull(event, "event must not be null");
     forEachNode(
         event.parent,
         instance -> {
-          List<AnnotationInstance> annotations = new ArrayList<>(instance.getAnnotations());
+          List<AnnotationInstance> annotations = instance.getAnnotations();
           if (event.index >= annotations.size()
               || !event.replacedAnnotation.equals(annotations.get(event.index).getID())) {
             throw new IllegalStateException(
@@ -986,17 +1371,106 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                       .deserializeSerializationChunk(
                           withSerializationFormatVersion(event.newAnnotation))
                       .get(0);
-          List<AnnotationInstance> tail =
-              new ArrayList<>(annotations.subList(event.index, annotations.size()));
-          for (AnnotationInstance annotation : tail) {
-            instance.removeAnnotation(annotation);
-          }
-          instance.addAnnotation(newAnnotation);
-          for (AnnotationInstance annotation : tail.subList(1, tail.size())) {
-            instance.addAnnotation(annotation);
-          }
+          AnnotationInstance replaced = annotations.get(event.index);
+          instance.removeAnnotation(replaced);
+          unmonitorTree(replaced);
+          instance.addAnnotation(event.index, newAnnotation);
           monitorTree(newAnnotation);
         });
+  }
+
+  private void onAnnotationMovedInSameParent(@NotNull AnnotationMovedInSameParent event) {
+    for (ClassifierInstance<?> instance : trackedInstances(event.parent)) {
+      List<AnnotationInstance> annotations = instance.getAnnotations();
+      AnnotationInstance moved =
+          annotations.get(
+              requireAnnotationIndex(annotations, event.oldIndex, event.movedAnnotation, instance));
+      instance.removeAnnotation(moved);
+      instance.addAnnotation(event.oldIndex + event.indexOffset, moved);
+    }
+  }
+
+  private void onAnnotationMovedFromOtherParent(@NotNull AnnotationMovedFromOtherParent event) {
+    for (ClassifierInstance<?> oldParent : trackedInstances(event.oldParent)) {
+      List<AnnotationInstance> annotations = oldParent.getAnnotations();
+      AnnotationInstance moved =
+          annotations.get(
+              requireAnnotationIndex(
+                  annotations, event.oldIndex, event.movedAnnotation, oldParent));
+      oldParent.removeAnnotation(moved);
+      ClassifierInstance<?> newParent = trackedInstance(event.newParent, oldParent);
+      if (newParent == null) {
+        // Moved out of the nodes we are monitoring
+        unmonitorTree(moved);
+      } else {
+        newParent.addAnnotation(event.newIndex, moved);
+      }
+    }
+  }
+
+  /**
+   * Moves an annotation within the same parent, replacing the annotation initially found at {@code
+   * oldIndex + indexOffset}, which is deleted. The indexes are interpreted as for {@link
+   * #onChildMovedAndReplacedInSameContainmentInSameParent}.
+   */
+  private void onAnnotationMovedAndReplacedInSameParent(
+      @NotNull AnnotationMovedAndReplacedInSameParent event) {
+    for (ClassifierInstance<?> instance : trackedInstances(event.parent)) {
+      List<AnnotationInstance> annotations = instance.getAnnotations();
+      int movedIndex =
+          requireAnnotationIndex(annotations, event.oldIndex, event.movedAnnotation, instance);
+      int replacedIndex =
+          requireAnnotationIndex(
+              annotations, event.oldIndex + event.indexOffset, event.replacedAnnotation, instance);
+      AnnotationInstance moved = annotations.get(movedIndex);
+      AnnotationInstance replaced = annotations.get(replacedIndex);
+      instance.removeAnnotation(replaced);
+      unmonitorTree(replaced);
+      instance.removeAnnotation(moved);
+      instance.addAnnotation(replacedIndex > movedIndex ? replacedIndex - 1 : replacedIndex, moved);
+    }
+  }
+
+  private void onAnnotationMovedAndReplacedFromOtherParent(
+      @NotNull AnnotationMovedAndReplacedFromOtherParent event) {
+    ClassifierInstance<?>[] oldParents = trackedInstances(event.oldParent);
+    if (oldParents.length == 0) {
+      // The moved annotation is not known locally: we can only delete the replaced one
+      for (ClassifierInstance<?> newParent : trackedInstances(event.newParent)) {
+        List<AnnotationInstance> annotations = newParent.getAnnotations();
+        AnnotationInstance replaced =
+            annotations.get(
+                requireAnnotationIndex(
+                    annotations, event.newIndex, event.replacedAnnotation, newParent));
+        newParent.removeAnnotation(replaced);
+        unmonitorTree(replaced);
+      }
+      return;
+    }
+    for (ClassifierInstance<?> oldParent : oldParents) {
+      List<AnnotationInstance> oldAnnotations = oldParent.getAnnotations();
+      AnnotationInstance moved =
+          oldAnnotations.get(
+              requireAnnotationIndex(
+                  oldAnnotations, event.oldIndex, event.movedAnnotation, oldParent));
+      // The moved annotation is detached first, as its old parent may be among the deleted nodes
+      oldParent.removeAnnotation(moved);
+      ClassifierInstance<?> newParent = trackedInstance(event.newParent, oldParent);
+      if (newParent == null) {
+        // Moved out of the nodes we are monitoring
+        unmonitorTree(moved);
+        continue;
+      }
+      List<AnnotationInstance> newAnnotations = newParent.getAnnotations();
+      int replacedIndex =
+          requireAnnotationIndex(
+              newAnnotations, event.newIndex, event.replacedAnnotation, newParent);
+      AnnotationInstance replaced = newAnnotations.get(replacedIndex);
+      newParent.removeAnnotation(replaced);
+      unmonitorTree(replaced);
+      newParent.addAnnotation(replacedIndex, moved);
+      monitorTree(moved);
+    }
   }
 
   /** Tracks {@code root} and all its descendants, including annotations. */
@@ -1004,20 +1478,66 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     List<ClassifierInstance<?>> instances = new ArrayList<>();
     ClassifierInstance.collectSelfAndDescendants(root, true, instances);
     for (ClassifierInstance<?> instance : instances) {
-      nodes
-          .computeIfAbsent(instance.getID(), id -> new HashSet<>())
-          .add(new WeakReference<>(instance));
+      register(instance);
     }
   }
 
+  /**
+   * Changes the classifier of every local copy of the node.
+   *
+   * <p>{@link DynamicNode}s and {@link DynamicAnnotationInstance}s are updated in place: they keep
+   * their identity, position, and the values of the features whose key is shared by the old and the
+   * new classifier (as the repository does, feature values are not dropped). The new classifier
+   * must belong to a language registered through {@link #registerLanguage(Language)}.
+   *
+   * <p>The classifier of other instances (e.g., instances of generated classes) is determined by
+   * their Java class, and it cannot be changed: for them {@link
+   * #onClassifierChangedForTypedInstance(ClassifierInstance, ClassifierChanged)} is invoked.
+   */
   private void onClassifierChanged(@NotNull ClassifierChanged event) {
-    // Changing the runtime type of a local Java object is not possible.
-    // We perhaps could make it work for Dynamic Nodes
-    throw new UnsupportedOperationException(
-        "Classifier changes are not yet supported by LionWeb JVM");
+    for (ClassifierInstance<?> instance : trackedInstances(event.node)) {
+      if (instance instanceof DynamicNode) {
+        ((DynamicNode) instance)
+            .setConcept(serialization.getClassifierResolver().resolveConcept(event.newClassifier));
+      } else if (instance instanceof DynamicAnnotationInstance) {
+        ((DynamicAnnotationInstance) instance)
+            .setAnnotation(
+                serialization.getClassifierResolver().resolveAnnotation(event.newClassifier));
+      } else {
+        onClassifierChangedForTypedInstance(instance, event);
+      }
+    }
   }
 
-  private void onErrorEvent(@NotNull ErrorEvent event) {
+  /**
+   * Invoked when the classifier of a local instance which is not a {@link DynamicNode} or a {@link
+   * DynamicAnnotationInstance} (e.g., an instance of a generated class) has been changed in the
+   * repository. Such instances cannot change their classifier: subclasses can override this method
+   * to replace the instance with a new one in its parent (calling {@link #monitorNode(Node)} on the
+   * replacement), or to reload the partition.
+   *
+   * @throws UnsupportedOperationException by default
+   */
+  protected void onClassifierChangedForTypedInstance(
+      @NotNull ClassifierInstance<?> instance, @NotNull ClassifierChanged event) {
+    throw new UnsupportedOperationException(
+        "Cannot change the classifier of "
+            + instance.getClass().getName()
+            + " instance "
+            + event.node
+            + " to "
+            + event.newClassifier
+            + ": override onClassifierChangedForTypedInstance to support it");
+  }
+
+  /**
+   * Invoked when an {@link ErrorEvent} is received, including when it has been caused by a command
+   * sent by this client. If the failed command described a change already applied locally, the
+   * local model is no longer in sync with the repository.
+   *
+   * @throws ErrorEventReceivedException by default
+   */
+  protected void onErrorEvent(@NotNull ErrorEvent event) {
     Objects.requireNonNull(event, "event must not be null");
     throw new ErrorEventReceivedException(event.errorCode, event.message);
   }
@@ -1031,6 +1551,110 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       ClassifierInstance<?> instance = ref.get();
       if (instance != null) action.accept(instance);
     }
+  }
+
+  private static final ClassifierInstance<?>[] NO_INSTANCES = new ClassifierInstance<?>[0];
+
+  /**
+   * A snapshot of the live local instances tracked under {@code nodeId}, which can be iterated
+   * while the tracked instances are modified.
+   */
+  private @NotNull ClassifierInstance<?>[] trackedInstances(@NotNull String nodeId) {
+    Set<WeakReference<ClassifierInstance<?>>> refs = nodes.get(nodeId);
+    if (refs == null || refs.isEmpty()) return NO_INSTANCES;
+    ClassifierInstance<?>[] result = new ClassifierInstance<?>[refs.size()];
+    int count = 0;
+    for (WeakReference<ClassifierInstance<?>> ref : refs) {
+      ClassifierInstance<?> instance = ref.get();
+      if (instance != null) result[count++] = instance;
+    }
+    return count == result.length ? result : Arrays.copyOf(result, count);
+  }
+
+  /**
+   * A live local instance tracked under {@code nodeId}, preferring one in the same tree as {@code
+   * sibling} when several local copies are tracked.
+   */
+  private @Nullable ClassifierInstance<?> trackedInstance(
+      @NotNull String nodeId, @NotNull ClassifierInstance<?> sibling) {
+    ClassifierInstance<?>[] instances = trackedInstances(nodeId);
+    if (instances.length <= 1) return instances.length == 0 ? null : instances[0];
+    ClassifierInstance<?> root = rootOf(sibling);
+    for (ClassifierInstance<?> instance : instances) {
+      if (rootOf(instance) == root) return instance;
+    }
+    return instances[0];
+  }
+
+  private static @NotNull ClassifierInstance<?> rootOf(@NotNull ClassifierInstance<?> instance) {
+    ClassifierInstance<?> current = instance;
+    while (current.getParent() != null) current = current.getParent();
+    return current;
+  }
+
+  /**
+   * The index of the node with the given id, looked for first at {@code expectedIndex}, or -1 if
+   * not found.
+   */
+  private static int indexOfNode(
+      @NotNull List<? extends ClassifierInstance<?>> nodes,
+      int expectedIndex,
+      @NotNull String nodeId) {
+    if (expectedIndex >= 0
+        && expectedIndex < nodes.size()
+        && nodeId.equals(nodes.get(expectedIndex).getID())) {
+      return expectedIndex;
+    }
+    for (int i = 0; i < nodes.size(); i++) {
+      if (nodeId.equals(nodes.get(i).getID())) return i;
+    }
+    return -1;
+  }
+
+  private static int indexOfAnnotation(
+      @NotNull List<AnnotationInstance> annotations, int expectedIndex, @NotNull String id) {
+    return indexOfNode(annotations, expectedIndex, id);
+  }
+
+  private static int requireNodeIndex(
+      @NotNull List<? extends ClassifierInstance<?>> nodes,
+      int expectedIndex,
+      @NotNull String nodeId,
+      @NotNull ClassifierInstance<?> parent) {
+    int index = indexOfNode(nodes, expectedIndex, nodeId);
+    if (index == -1) {
+      throw new IllegalStateException(
+          "Node " + nodeId + " not found at index " + expectedIndex + " of " + parent);
+    }
+    return index;
+  }
+
+  private static int requireAnnotationIndex(
+      @NotNull List<AnnotationInstance> annotations,
+      int expectedIndex,
+      @NotNull String id,
+      @NotNull ClassifierInstance<?> parent) {
+    return requireNodeIndex(annotations, expectedIndex, id, parent);
+  }
+
+  private static @NotNull Containment requireContainment(
+      @NotNull ClassifierInstance<?> instance, @NotNull MetaPointer metaPointer) {
+    Containment containment = instance.getClassifier().getContainmentByMetaPointer(metaPointer);
+    if (containment == null) {
+      throw new IllegalStateException(
+          "Containment not found for " + instance + " using metapointer " + metaPointer);
+    }
+    return containment;
+  }
+
+  private static @NotNull Reference requireReference(
+      @NotNull ClassifierInstance<?> instance, @NotNull MetaPointer metaPointer) {
+    Reference reference = instance.getClassifier().getReferenceByMetaPointer(metaPointer);
+    if (reference == null) {
+      throw new IllegalStateException(
+          "Reference not found for " + instance + " using metapointer " + metaPointer);
+    }
+    return reference;
   }
 
   /**
@@ -1058,21 +1682,23 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(classifierInstance, "classifierInstance must not be null");
       Objects.requireNonNull(property, "property must not be null");
       if (paused) return;
-      String typeId = property.getType() != null ? property.getType().getID() : null;
+      DataType<?> type = property.getType();
       String serializedNew =
-          newValue != null ? dataTypesValuesSerialization.serialize(typeId, newValue) : null;
+          newValue != null && type != null
+              ? serialization.getPrimitiveValuesSerialization().serialize(type.getID(), newValue)
+              : null;
       MetaPointer mp = property.toMetaPointer();
       String nodeId = classifierInstance.getID();
-      if (oldValue == null) {
-        channel.sendCommand(
-            ensureParticipation(),
+      if (serializedNew == null) {
+        // The protocol represents unsetting a property as its deletion: values are never null
+        if (oldValue != null) {
+          sendLocallyAppliedCommand(commandId -> new DeleteProperty(commandId, nodeId, mp));
+        }
+      } else if (oldValue == null) {
+        sendLocallyAppliedCommand(
             commandId -> new AddProperty(commandId, nodeId, mp, serializedNew));
-      } else if (newValue == null) {
-        channel.sendCommand(
-            ensureParticipation(), commandId -> new DeleteProperty(commandId, nodeId, mp));
       } else {
-        channel.sendCommand(
-            ensureParticipation(),
+        sendLocallyAppliedCommand(
             commandId -> new ChangeProperty(commandId, nodeId, mp, serializedNew));
       }
     }
@@ -1087,12 +1713,12 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(containment, "containment must not be null");
       Objects.requireNonNull(newChild, "newChild must not be null");
       if (paused) return;
-      SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(newChild);
       if (newChild.getID() == null) {
         throw new IllegalStateException("Child id must not be null");
       }
-      channel.sendCommand(
-          ensureParticipation(),
+      SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newChild);
+      monitorTree(newChild);
+      sendLocallyAppliedCommand(
           commandId ->
               new AddChild(
                   commandId,
@@ -1112,8 +1738,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(removedChild, "removedChild must not be null");
       String removedChildId = removedChild.getID();
       Objects.requireNonNull(removedChildId, "removedChildId must not be null");
-      channel.sendCommand(
-          ensureParticipation(),
+      unmonitorTree(removedChild);
+      sendLocallyAppliedCommand(
           commandId ->
               new DeleteChild(
                   commandId,
@@ -1128,8 +1754,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         @NotNull ClassifierInstance<?> node, int index, @NotNull AnnotationInstance newAnnotation) {
       if (paused) return;
       SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newAnnotation);
-      channel.sendCommand(
-          ensureParticipation(),
+      monitorTree(newAnnotation);
+      sendLocallyAppliedCommand(
           commandId -> new AddAnnotation(commandId, node.getID(), chunk, index));
     }
 
@@ -1139,8 +1765,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         int index,
         @NotNull AnnotationInstance removedAnnotation) {
       if (paused) return;
-      channel.sendCommand(
-          ensureParticipation(),
+      unmonitorTree(removedAnnotation);
+      sendLocallyAppliedCommand(
           commandId ->
               new DeleteAnnotation(commandId, node.getID(), index, removedAnnotation.getID()));
     }
@@ -1155,8 +1781,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(reference, "reference must not be null");
       Objects.requireNonNull(referenceValue, "referenceValue must not be null");
       if (paused) return;
-      channel.sendCommand(
-          ensureParticipation(),
+      sendLocallyAppliedCommand(
           commandId ->
               new AddReference(
                   commandId,
@@ -1179,8 +1804,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(classifierInstance, "classifierInstance must not be null");
       Objects.requireNonNull(reference, "reference must not be null");
       if (paused) return;
-      channel.sendCommand(
-          ensureParticipation(),
+      sendLocallyAppliedCommand(
           commandId ->
               new ChangeReference(
                   commandId,
@@ -1203,8 +1827,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(reference, "reference must not be null");
       Objects.requireNonNull(referenceValue, "referenceValue must not be null");
       if (paused) return;
-      channel.sendCommand(
-          ensureParticipation(),
+      sendLocallyAppliedCommand(
           commandId ->
               new DeleteReference(
                   commandId,

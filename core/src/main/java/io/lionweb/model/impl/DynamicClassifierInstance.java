@@ -370,7 +370,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       }
       children.add(index, value);
       if (partitionObserverCache != null) {
-        partitionObserverCache.childAdded(this, link, children.size() - 1, value);
+        partitionObserverCache.childAdded(this, link, index, value);
       }
     } else {
       if (index != 0) {

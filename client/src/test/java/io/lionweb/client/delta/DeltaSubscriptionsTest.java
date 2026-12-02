@@ -48,7 +48,9 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
       SignOnResponse response =
           (SignOnResponse)
               channel.sendQuery(
-                  queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2025_1, "recorder"));
+                  queryId ->
+                      new SignOnRequest(
+                          queryId, DeltaProtocolVersion.v2026_1, "recorder", REPOSITORY_ID));
       participationId = response.participationId;
     }
 
@@ -71,7 +73,7 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     server.createPartition("MyRepo", langA, serialization());
     server.createPartition("MyRepo", langB, serialization());
 
-    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client");
+    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
     client.monitorPartition(langA);
 
@@ -138,7 +140,7 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
   public void partitionEventsAreOnlySentToParticipationsSubscribedToThePartitionList() {
     InMemoryServer server = createServerWithRepository();
 
-    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client");
+    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     RecordingParticipant subscribed = new RecordingParticipant(prepareChannel(server));
@@ -162,13 +164,13 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     RecordingParticipant creator = new RecordingParticipant(prepareChannel(server));
     creator.signOn();
     Language language = new Language("New Language", "new-lang", "new-lang-key");
-    DeltaClient creatorClient = new DeltaClient(creator.channel, "creator");
+    DeltaClient creatorClient = new DeltaClient(creator.channel, "creator", REPOSITORY_ID);
     // Bind the client to the same participation as the recorder
     creatorClient.sendReconnectRequest(creator.participationId, 0);
     creatorClient.sendAddPartitionCommand(language);
     int eventsAfterCreation = creator.events.size();
 
-    DeltaClient other = new DeltaClient(prepareChannel(server), "other");
+    DeltaClient other = new DeltaClient(prepareChannel(server), "other", REPOSITORY_ID);
     other.sendSignOnRequest();
     Language otherCopy =
         (Language) server.retrieveAsClassifierInstance("MyRepo", "new-lang", serialization());
@@ -185,7 +187,7 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     Language language = new Language("Language A", "lang-a", "lang-a-key");
     server.createPartition("MyRepo", language, serialization());
 
-    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client");
+    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
     client.monitorPartition(language);
 
@@ -205,7 +207,15 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     // Reconnect the same participation on a new channel
     DeltaChannel newChannel = prepareChannel(server);
     DeltaQueryResponse response =
-        newChannel.sendQuery(queryId -> new ReconnectRequest(queryId, recorder.participationId, 1));
+        newChannel.sendQuery(
+            queryId ->
+                new ReconnectRequest(
+                    queryId,
+                    DeltaProtocolVersion.v2026_1,
+                    "recorder",
+                    REPOSITORY_ID,
+                    recorder.participationId,
+                    1));
     ReconnectResponse reconnectResponse = assertInstanceOf(ReconnectResponse.class, response);
     assertEquals(lastSequenceNumber, reconnectResponse.lastSentSequenceNumber);
   }
@@ -218,7 +228,15 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
 
     DeltaQueryResponse response =
         prepareChannel(server)
-            .sendQuery(queryId -> new ReconnectRequest(queryId, recorder.participationId, 0));
+            .sendQuery(
+                queryId ->
+                    new ReconnectRequest(
+                        queryId,
+                        DeltaProtocolVersion.v2026_1,
+                        "recorder",
+                        REPOSITORY_ID,
+                        recorder.participationId,
+                        0));
     ReconnectResponse reconnectResponse = assertInstanceOf(ReconnectResponse.class, response);
     assertEquals(0, reconnectResponse.lastSentSequenceNumber);
   }
@@ -230,7 +248,7 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     recorder.signOn();
     recorder.channel.sendQuery(SignOffRequest::new);
 
-    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client");
+    DeltaClient client = new DeltaClient(prepareChannel(server), "my-client", REPOSITORY_ID);
     ErrorEventReceivedException e =
         assertThrows(
             ErrorEventReceivedException.class,

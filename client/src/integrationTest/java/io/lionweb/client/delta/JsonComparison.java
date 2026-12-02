@@ -9,6 +9,15 @@ import java.util.List;
 import java.util.Set;
 
 class JsonComparison {
+  /**
+   * Explicit allow-list of the message kinds that may be skipped: split messages ({@code
+   * Continued*}) and custom messages ({@code Custom_*}) are not supported yet (issue #474). Every
+   * other message kind of the fixtures must have a Java class.
+   */
+  static boolean isNotYetSupportedKind(String messageKind) {
+    return messageKind.startsWith("Continued") || messageKind.startsWith("Custom_");
+  }
+
   static void assertJSONEquivalence(String expected, String actual, String message) {
     List<String> diffs =
         findJsonDiffs(JsonParser.parseString(expected), JsonParser.parseString(actual), "<ROOT>");

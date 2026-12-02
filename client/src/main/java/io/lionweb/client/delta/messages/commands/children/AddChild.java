@@ -1,6 +1,6 @@
 package io.lionweb.client.delta.messages.commands.children;
 
-import io.lionweb.client.delta.messages.DeltaCommand;
+import io.lionweb.client.delta.messages.SplittableDeltaCommand;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
  * the repository. Nodes in that subtree MAY have references to already existing nodes, and already
  * existing nodes MAY have references to nodes in that subtree.
  */
-public final class AddChild extends DeltaCommand {
+public final class AddChild extends SplittableDeltaCommand {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newChild;
   public final @NotNull MetaPointer containment;

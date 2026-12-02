@@ -132,13 +132,15 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       handleMoveAnnotationFromOtherParent((MoveAnnotationFromOtherParent) command, data, source);
     else if (command instanceof ReplaceAnnotation)
       handleReplaceAnnotation((ReplaceAnnotation) command, data, source);
-    else if (command instanceof MoveChildInSameContainment)
-      handleMoveChildInSameContainment((MoveChildInSameContainment) command, data, source);
+    else if (command instanceof MoveChildInSameContainmentInSameParent)
+      handleMoveChildInSameContainmentInSameParent(
+          (MoveChildInSameContainmentInSameParent) command, data, source);
     else if (command instanceof MoveChildFromOtherContainmentInSameParent)
       handleMoveChildFromOtherContainmentInSameParent(
           (MoveChildFromOtherContainmentInSameParent) command, data, source);
-    else if (command instanceof MoveChildFromOtherContainment)
-      handleMoveChildFromOtherContainment((MoveChildFromOtherContainment) command, data, source);
+    else if (command instanceof MoveChildFromContainmentInOtherParent)
+      handleMoveChildFromContainmentInOtherParent(
+          (MoveChildFromContainmentInOtherParent) command, data, source);
     else if (command instanceof ReplaceChild)
       handleReplaceChild((ReplaceChild) command, data, source);
     else if (command instanceof AddProperty) handleAddProperty((AddProperty) command, data, source);
@@ -418,8 +420,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
                 .addSource(source));
   }
 
-  private void handleMoveChildInSameContainment(
-      @NotNull MoveChildInSameContainment cmd,
+  private void handleMoveChildInSameContainmentInSameParent(
+      @NotNull MoveChildInSameContainmentInSameParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
     SerializedClassifierInstance parent = requireNode(data, cmd.parent);
@@ -433,7 +435,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
         seqNum ->
-            new ChildMovedInSameContainment(
+            new ChildMovedInSameContainmentInSameParent(
                     seqNum,
                     cmd.indexOffset,
                     cmd.movedChild,
@@ -479,8 +481,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
         });
   }
 
-  private void handleMoveChildFromOtherContainment(
-      @NotNull MoveChildFromOtherContainment cmd,
+  private void handleMoveChildFromContainmentInOtherParent(
+      @NotNull MoveChildFromContainmentInOtherParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
     SerializedClassifierInstance oldParent = requireNode(data, cmd.oldParent);
@@ -511,8 +513,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     sendEventToSubscribers(
         partitionIds,
         seqNum -> {
-          ChildMovedFromOtherContainment event =
-              new ChildMovedFromOtherContainment(
+          ChildMovedFromContainmentInOtherParent event =
+              new ChildMovedFromContainmentInOtherParent(
                   seqNum, cmd.newParent, cmd.newContainment, cmd.newIndex, cmd.movedChild);
           event.oldParent = cmd.oldParent;
           event.oldContainment = cmd.oldContainment;

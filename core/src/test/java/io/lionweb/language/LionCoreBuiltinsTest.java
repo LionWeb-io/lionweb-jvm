@@ -7,6 +7,8 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.validation.LanguageValidator;
 import io.lionweb.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 public class LionCoreBuiltinsTest {
 
@@ -30,24 +32,24 @@ public class LionCoreBuiltinsTest {
         "LionCore-builtins-JSON", LionCoreBuiltins.getJSON(LionWebVersion.v2023_1).getID());
   }
 
-  @Test
-  public void primitiveTypesHaveAgreedIDsv2024() {
+  @ParameterizedTest
+  @EnumSource(
+      value = LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void primitiveTypesHaveAgreedIDsFrom2024_1(LionWebVersion version) {
+    String suffix = "-" + version.getVersionString().replace('.', '-');
+    assertEquals("LionCore-builtins-String" + suffix, LionCoreBuiltins.getString(version).getID());
     assertEquals(
-        "LionCore-builtins-String-2024-1",
-        LionCoreBuiltins.getString(LionWebVersion.v2024_1).getID());
+        "LionCore-builtins-Boolean" + suffix, LionCoreBuiltins.getBoolean(version).getID());
     assertEquals(
-        "LionCore-builtins-Boolean-2024-1",
-        LionCoreBuiltins.getBoolean(LionWebVersion.v2024_1).getID());
-    assertEquals(
-        "LionCore-builtins-Integer-2024-1",
-        LionCoreBuiltins.getInteger(LionWebVersion.v2024_1).getID());
-    assertThrows(
-        IllegalArgumentException.class, () -> LionCoreBuiltins.getJSON(LionWebVersion.v2024_1));
+        "LionCore-builtins-Integer" + suffix, LionCoreBuiltins.getInteger(version).getID());
+    assertThrows(IllegalArgumentException.class, () -> LionCoreBuiltins.getJSON(version));
   }
 
-  @Test
-  public void lionCoreBuiltinsIsValid() {
-    ValidationResult vr = new LanguageValidator().validate(LionCoreBuiltins.getInstance());
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void lionCoreBuiltinsIsValid(LionWebVersion version) {
+    ValidationResult vr = new LanguageValidator().validate(LionCoreBuiltins.getInstance(version));
     if (!vr.isSuccessful()) {
       throw new RuntimeException("LionCoreBuiltins Language is not valid: " + vr);
     }

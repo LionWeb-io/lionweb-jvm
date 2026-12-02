@@ -1,6 +1,6 @@
 package io.lionweb.client.delta.messages.events.annotations;
 
-import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableDeltaEvent;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Arrays;
 import java.util.Objects;
@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
  * Existing node replacedAnnotation, and all its replacedDescendants, inside parent's annotations at
  * index has been replaced with new node newAnnotation.
  */
-public class AnnotationReplaced extends BaseDeltaEvent<AnnotationReplaced> {
+public class AnnotationReplaced extends SplittableDeltaEvent<AnnotationReplaced> {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newAnnotation;
   public final @NotNull String replacedAnnotation;

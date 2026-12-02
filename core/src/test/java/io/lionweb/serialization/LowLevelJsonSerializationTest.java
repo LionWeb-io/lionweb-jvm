@@ -4,6 +4,7 @@ import static io.lionweb.serialization.SerializationProvider.getStandardJsonSeri
 import static io.lionweb.serialization.SerializedJsonComparisonUtils.assertEquivalentLionWebJson;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
@@ -239,5 +240,94 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
         jsonSerialization.deserializeSerializationBlock(jsonElement);
     JsonElement reserialized = jsonSerialization.serializeToJsonElement(serializationChunk);
     assertEquivalentLionWebJson(jsonElement.getAsJsonObject(), reserialized.getAsJsonObject());
+  }
+
+  private static SerializationChunk sampleChunk() {
+    SerializationChunk chunk = new SerializationChunk();
+    chunk.setSerializationFormatVersion(LionWebVersion.v2024_1.getVersionString());
+    SerializedClassifierInstance instance = new SerializedClassifierInstance();
+    instance.setID("node-1");
+    instance.setClassifier(MetaPointer.get("concept-1", null, null));
+    chunk.addClassifierInstance(instance);
+    return chunk;
+  }
+
+  private static int leadingSpacesOfSecondLine(String json) {
+    String[] lines = json.split("\r\n|\n", -1);
+    assertTrue(lines.length > 1, "expected multi-line JSON, got: " + json);
+    int count = 0;
+    while (count < lines[1].length() && lines[1].charAt(count) == ' ') {
+      count++;
+    }
+    return count;
+  }
+
+  private static void assertOnlySystemLineBreaks(String json) {
+    assertTrue(json.contains(System.lineSeparator()), "expected the OS line separator in: " + json);
+    for (String line : json.split("\r\n|\n", -1)) {
+      assertFalse(line.contains("\n"), "found a raw \\n in: " + json);
+      assertFalse(line.contains("\r"), "found a raw \\r in: " + json);
+    }
+  }
+
+  @Test
+  public void formattingFlagsDefaultToGsonPrettyPrinting() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    assertFalse(lljs.isOsDependentEol());
+    assertEquals(IndentationStyle.TwoSpaces, lljs.getIndentationStyle());
+
+    String json = lljs.serializeToJsonString(sampleChunk());
+    // identical to what main produces: Gson's default pretty printing
+    String expected =
+        new GsonBuilder()
+            .serializeNulls()
+            .setPrettyPrinting()
+            .create()
+            .toJson(lljs.serializeToJsonElement(sampleChunk()));
+    assertEquals(expected, json);
+    assertEquals(2, leadingSpacesOfSecondLine(json));
+    assertFalse(json.contains("\r"));
+  }
+
+  @Test
+  public void osDependentEolFlagUsesSystemLineSeparator() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    lljs.setOsDependentEol(true);
+    String json = lljs.serializeToJsonString(sampleChunk());
+    assertOnlySystemLineBreaks(json);
+    // indentation is unaffected
+    assertEquals(2, leadingSpacesOfSecondLine(json));
+  }
+
+  @Test
+  public void fourSpacesIndentationStyle() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    lljs.setIndentationStyle(IndentationStyle.FourSpaces);
+    String json = lljs.serializeToJsonString(sampleChunk());
+    assertEquals(4, leadingSpacesOfSecondLine(json));
+    // EOL is unaffected
+    assertFalse(json.contains("\r"));
+  }
+
+  @Test
+  public void osDependentEolAndFourSpacesCombined() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    lljs.setOsDependentEol(true);
+    lljs.setIndentationStyle(IndentationStyle.FourSpaces);
+    String json = lljs.serializeToJsonString(sampleChunk());
+    assertOnlySystemLineBreaks(json);
+    assertEquals(4, leadingSpacesOfSecondLine(json));
+  }
+
+  @Test
+  public void nullIndentationStyleIsRejected() {
+    LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
+    assertThrows(NullPointerException.class, () -> lljs.setIndentationStyle(null));
+  }
+
+  @Test
+  public void indentationStyleProvidesIndentStrings() {
+    assertEquals("  ", IndentationStyle.TwoSpaces.getIndent());
+    assertEquals("    ", IndentationStyle.FourSpaces.getIndent());
   }
 }

@@ -237,7 +237,7 @@ public class DataTypesValuesSerialization {
               }
             });
     dataTypeDeserializers.put(LionCoreBuiltins.getString(lionWebVersion).getID(), s -> s);
-    if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (!lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       dataTypeDeserializers.put(
           LionCoreBuiltins.getJSON(lionWebVersion).getID(),
           (DataTypeDeserializer<JsonElement>)
@@ -261,7 +261,7 @@ public class DataTypesValuesSerialization {
     dataTypeSerializers.put(
         LionCoreBuiltins.getBoolean(lionWebVersion).getID(),
         (DataTypeSerializer<Boolean>) value -> Boolean.toString(value));
-    if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (!lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       dataTypeSerializers.put(
           LionCoreBuiltins.getJSON(lionWebVersion).getID(),
           (DataTypeSerializer<JsonElement>) value -> new Gson().toJson(value));

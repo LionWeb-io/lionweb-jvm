@@ -125,7 +125,7 @@ class MetamodelRegistryImpl : MetamodelRegistry {
             registerMapping(PrimitiveType::class, LionCore.getPrimitiveType(lionWebVersion), false)
             registerMapping(Property::class, LionCore.getProperty(lionWebVersion), false)
             registerMapping(Reference::class, LionCore.getReference(lionWebVersion), false)
-            if (lionWebVersion != LionWebVersion.v2023_1) {
+            if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
                 registerMapping(StructuredDataType::class, LionCore.getStructuredDataType(lionWebVersion), false)
                 registerMapping(Field::class, LionCore.getField(lionWebVersion), false)
             }

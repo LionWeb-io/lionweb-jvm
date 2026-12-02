@@ -26,6 +26,9 @@ import javax.annotation.Nullable;
  *   <li>containments and annotations are the inverse of parent relationships
  *   <li>no node appears in multiple containments or annotations
  *   <li>there are no cycles in the containment hierarchy
+ *   <li>reference targets specify at least one between reference and resolveInfo
+ *   <li>only roots have no parent: a node listed as child or annotation of another node has that
+ *       node as parent
  * </ul>
  *
  * <p>Children and annotations listed by a node do not need to be present in the chunk, as the
@@ -220,8 +223,17 @@ public class ChunkValidator extends Validator<SerializationChunk> {
         checkFeatureMetaPointer(node, referenceValue.getMetaPointer());
         List<SerializedReferenceValue.Entry> entries = referenceValue.getValue();
         for (int j = 0; j < entries.size(); j++) {
-          String target = entries.get(j).getReference();
-          if (target != null && !IdUtils.isValidID(target)) {
+          SerializedReferenceValue.Entry entry = entries.get(j);
+          String target = entry.getReference();
+          if (target == null && entry.getResolveInfo() == null) {
+            // Specification 2026.1, section 4.4.4
+            validationResult.addError(
+                "Node "
+                    + id
+                    + " has a reference target with neither reference nor resolveInfo: at least"
+                    + " one of them must be specified",
+                id);
+          } else if (target != null && !IdUtils.isValidID(target)) {
             validationResult.addError(
                 "Node " + id + " has an invalid reference target id: " + target, id);
           }

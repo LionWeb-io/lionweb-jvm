@@ -11,14 +11,22 @@ import io.lionweb.model.impl.DynamicNode;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.util.Collections;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 public class NodePopulatorTest {
 
-  @Test
-  public void populateReferenceToBuiltinsValueWithCorrectID() {
+  private static String suffix(LionWebVersion version) {
+    return "-" + version.getVersionString().replace('.', '-');
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void populateReferenceToBuiltinsValueWithCorrectID(LionWebVersion version) {
     AbstractSerialization serialization =
-        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
+        SerializationProvider.getStandardJsonSerialization(version);
     DeserializationStatus deserializationStatus =
         new DeserializationStatus(
             Collections.emptyList(),
@@ -32,14 +40,18 @@ public class NodePopulatorTest {
         new LowLevelJsonSerialization()
             .deserializeSerializationBlock(
                 "{\n"
-                    + "  \"serializationFormatVersion\": \"2024.1\",\n"
+                    + "  \"serializationFormatVersion\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "  \"languages\": [],\n"
                     + "  \"nodes\": [\n"
                     + "    {\n"
                     + "      \"id\": \"my-node\",\n"
                     + "      \"classifier\": {\n"
                     + "        \"language\": \"LionCore-M3\",\n"
-                    + "        \"version\": \"2024.1\",\n"
+                    + "        \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "        \"key\": \"Property\"\n"
                     + "      },\n"
                     + "      \"properties\": [],\n"
@@ -48,13 +60,17 @@ public class NodePopulatorTest {
                     + "        {\n"
                     + "          \"reference\": {\n"
                     + "            \"language\": \"LionCore-M3\",\n"
-                    + "            \"version\": \"2024.1\",\n"
+                    + "            \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "            \"key\": \"Property-type\"\n"
                     + "          },\n"
                     + "          \"targets\": [\n"
                     + "            {\n"
                     + "              \"resolveInfo\": \"LionWeb.LionCore_builtins.Boolean\",\n"
-                    + "              \"reference\": \"LionCore-builtins-Boolean-2024-1\"\n"
+                    + "              \"reference\": \"LionCore-builtins-Boolean"
+                    + suffix(version)
+                    + "\"\n"
                     + "            }\n"
                     + "          ]\n"
                     + "        }\n"
@@ -65,18 +81,21 @@ public class NodePopulatorTest {
                     + "}");
     SerializedClassifierInstance serializedNode = chunk.getClassifierInstances().get(0);
 
-    DynamicNode node = new DynamicNode("my-node", LionCore.getProperty());
+    DynamicNode node = new DynamicNode("my-node", LionCore.getProperty(version));
     nodePopulator.populateClassifierInstance(node, serializedNode);
 
     assertEquals(
-        LionCoreBuiltins.getBoolean(),
+        LionCoreBuiltins.getBoolean(version),
         ClassifierInstanceUtils.getOnlyReferenceValueByReferenceName(node, "type").getReferred());
   }
 
-  @Test
-  public void populateReferenceToBuiltinsValueWithIncorrectID() {
+  @ParameterizedTest
+  @EnumSource(
+      value = LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void populateReferenceToBuiltinsValueWithIncorrectID(LionWebVersion version) {
     AbstractSerialization serialization =
-        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
+        SerializationProvider.getStandardJsonSerialization(version);
     DeserializationStatus deserializationStatus =
         new DeserializationStatus(
             Collections.emptyList(),
@@ -90,14 +109,18 @@ public class NodePopulatorTest {
         new LowLevelJsonSerialization()
             .deserializeSerializationBlock(
                 "{\n"
-                    + "  \"serializationFormatVersion\": \"2024.1\",\n"
+                    + "  \"serializationFormatVersion\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "  \"languages\": [],\n"
                     + "  \"nodes\": [\n"
                     + "    {\n"
                     + "      \"id\": \"my-node\",\n"
                     + "      \"classifier\": {\n"
                     + "        \"language\": \"LionCore-M3\",\n"
-                    + "        \"version\": \"2024.1\",\n"
+                    + "        \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "        \"key\": \"Property\"\n"
                     + "      },\n"
                     + "      \"properties\": [],\n"
@@ -106,7 +129,9 @@ public class NodePopulatorTest {
                     + "        {\n"
                     + "          \"reference\": {\n"
                     + "            \"language\": \"LionCore-M3\",\n"
-                    + "            \"version\": \"2024.1\",\n"
+                    + "            \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "            \"key\": \"Property-type\"\n"
                     + "          },\n"
                     + "          \"targets\": [\n"
@@ -126,7 +151,7 @@ public class NodePopulatorTest {
     SerializedClassifierInstance serializedNode = chunk.getClassifierInstances().get(0);
 
     try {
-      DynamicNode node = new DynamicNode("my-node", LionCore.getProperty());
+      DynamicNode node = new DynamicNode("my-node", LionCore.getProperty(version));
       nodePopulator.populateClassifierInstance(node, serializedNode);
       fail("Exception was expected");
     } catch (DeserializationException t) {
@@ -134,10 +159,13 @@ public class NodePopulatorTest {
     }
   }
 
-  @Test
-  public void populateReferenceToBuiltinsValueWithNoID() {
+  @ParameterizedTest
+  @EnumSource(
+      value = LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void populateReferenceToBuiltinsValueWithNoID(LionWebVersion version) {
     AbstractSerialization serialization =
-        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
+        SerializationProvider.getStandardJsonSerialization(version);
     DeserializationStatus deserializationStatus =
         new DeserializationStatus(
             Collections.emptyList(),
@@ -145,23 +173,24 @@ public class NodePopulatorTest {
             serialization.dataTypesValuesSerialization);
     NodePopulator nodePopulator =
         new NodePopulator(
-            serialization,
-            serialization.getInstanceResolver(),
-            deserializationStatus,
-            LionWebVersion.v2024_1);
+            serialization, serialization.getInstanceResolver(), deserializationStatus, version);
 
     SerializationChunk chunk =
         new LowLevelJsonSerialization()
             .deserializeSerializationBlock(
                 "{\n"
-                    + "  \"serializationFormatVersion\": \"2024.1\",\n"
+                    + "  \"serializationFormatVersion\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "  \"languages\": [],\n"
                     + "  \"nodes\": [\n"
                     + "    {\n"
                     + "      \"id\": \"my-node\",\n"
                     + "      \"classifier\": {\n"
                     + "        \"language\": \"LionCore-M3\",\n"
-                    + "        \"version\": \"2024.1\",\n"
+                    + "        \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "        \"key\": \"Property\"\n"
                     + "      },\n"
                     + "      \"properties\": [],\n"
@@ -170,7 +199,9 @@ public class NodePopulatorTest {
                     + "        {\n"
                     + "          \"reference\": {\n"
                     + "            \"language\": \"LionCore-M3\",\n"
-                    + "            \"version\": \"2024.1\",\n"
+                    + "            \"version\": \""
+                    + version.getVersionString()
+                    + "\",\n"
                     + "            \"key\": \"Property-type\"\n"
                     + "          },\n"
                     + "          \"targets\": [\n"
@@ -187,11 +218,11 @@ public class NodePopulatorTest {
                     + "}");
     SerializedClassifierInstance serializedNode = chunk.getClassifierInstances().get(0);
 
-    DynamicNode node = new DynamicNode("my-node", LionCore.getProperty());
+    DynamicNode node = new DynamicNode("my-node", LionCore.getProperty(version));
     nodePopulator.populateClassifierInstance(node, serializedNode);
 
     assertEquals(
-        LionCoreBuiltins.getBoolean(),
+        LionCoreBuiltins.getBoolean(version),
         ClassifierInstanceUtils.getOnlyReferenceValueByReferenceName(node, "type").getReferred());
   }
 }

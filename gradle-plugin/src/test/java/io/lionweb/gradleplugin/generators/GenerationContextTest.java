@@ -10,10 +10,13 @@ import io.lionweb.language.Concept;
 import io.lionweb.language.Language;
 import io.lionweb.language.LionCoreBuiltins;
 import io.lionweb.language.PrimitiveType;
+import io.lionweb.lioncore.LionCore;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 public class GenerationContextTest {
 
@@ -114,5 +117,23 @@ public class GenerationContextTest {
     assertEquals(
         ClassName.get("com.example.external", "ExternalConceptImpl"),
         context.typeNameFor(externalConcept));
+  }
+
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  void resolveLanguage_resolvesLionCoreAndBuiltinsOfEachVersion(LionWebVersion version) {
+    Language language = CompanyLanguage.getLanguage();
+    GenerationContext context = new GenerationContext(language, "com.example.company");
+
+    assertEquals(
+        "io.lionweb.language.LionCoreBuiltins.getInstance(io.lionweb.LionWebVersion."
+            + version.name()
+            + ")",
+        context.resolveLanguage(LionCoreBuiltins.getInstance(version), language).toString());
+    assertEquals(
+        "io.lionweb.lioncore.LionCore.getInstance(io.lionweb.LionWebVersion."
+            + version.name()
+            + ")",
+        context.resolveLanguage(LionCore.getInstance(version), language).toString());
   }
 }

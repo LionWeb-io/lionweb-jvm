@@ -1,12 +1,12 @@
 package io.lionweb.client.delta.messages.events.children;
 
-import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableDeltaEvent;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
-public final class ChildAdded extends BaseDeltaEvent<ChildAdded> {
+public final class ChildAdded extends SplittableDeltaEvent<ChildAdded> {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newChild;
   public final @NotNull MetaPointer containment;

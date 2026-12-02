@@ -6,7 +6,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
 /** Move existing node movedChild inside newParent's newContainment at newIndex. */
-public final class MoveChildFromOtherContainment extends DeltaCommand {
+public final class MoveChildFromContainmentInOtherParent extends DeltaCommand {
   public final @NotNull String newParent;
   public final @NotNull MetaPointer newContainment;
   public final int newIndex;
@@ -15,7 +15,7 @@ public final class MoveChildFromOtherContainment extends DeltaCommand {
   public final @NotNull MetaPointer oldContainment;
   public final int oldIndex;
 
-  public MoveChildFromOtherContainment(
+  public MoveChildFromContainmentInOtherParent(
       @NotNull String commandId,
       @NotNull String newParent,
       @NotNull MetaPointer newContainment,
@@ -47,7 +47,7 @@ public final class MoveChildFromOtherContainment extends DeltaCommand {
 
   @Override
   public String toString() {
-    return "MoveChildFromOtherContainment{"
+    return "MoveChildFromContainmentInOtherParent{"
         + "newParent='"
         + newParent
         + '\''
@@ -68,8 +68,6 @@ public final class MoveChildFromOtherContainment extends DeltaCommand {
         + ", commandId='"
         + commandId
         + '\''
-        + ", split="
-        + split
         + ", additionalInfos="
         + additionalInfos
         + '}';

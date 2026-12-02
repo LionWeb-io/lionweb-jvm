@@ -2,7 +2,6 @@ package io.lionweb.serialization;
 
 import static io.lionweb.serialization.SerializationProvider.getStandardJsonSerialization;
 
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
@@ -105,12 +104,52 @@ public class JsonSerialization extends AbstractSerialization {
     super(lionWebVersion);
   }
 
+  /**
+   * Whether serialized JSON strings use the line separator of the local OS. Disabled by default, in
+   * which case "\n" is used.
+   */
+  private boolean osDependentEol = false;
+
+  /**
+   * The indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} by default,
+   * matching Gson's default pretty printing.
+   */
+  private IndentationStyle indentationStyle = IndentationStyle.TwoSpaces;
+
+  public boolean isOsDependentEol() {
+    return osDependentEol;
+  }
+
+  /**
+   * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
+   * (false, the default).
+   */
+  public void setOsDependentEol(boolean osDependentEol) {
+    this.osDependentEol = osDependentEol;
+  }
+
+  public IndentationStyle getIndentationStyle() {
+    return indentationStyle;
+  }
+
+  /**
+   * Sets the indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} (the
+   * default) matches Gson's default pretty printing.
+   */
+  public void setIndentationStyle(IndentationStyle indentationStyle) {
+    this.indentationStyle =
+        Objects.requireNonNull(indentationStyle, "indentationStyle should not be null");
+  }
+
   //
   // Serialization
   //
 
   public String serializeToJsonString(SerializationChunk serializationChunk) {
-    return new LowLevelJsonSerialization().serializeToJsonString(serializationChunk);
+    LowLevelJsonSerialization lowLevelJsonSerialization = new LowLevelJsonSerialization();
+    lowLevelJsonSerialization.setOsDependentEol(osDependentEol);
+    lowLevelJsonSerialization.setIndentationStyle(indentationStyle);
+    return lowLevelJsonSerialization.serializeToJsonString(serializationChunk);
   }
 
   public JsonElement serializeTreeToJsonElement(ClassifierInstance<?> classifierInstance) {
@@ -181,7 +220,8 @@ public class JsonSerialization extends AbstractSerialization {
   //
 
   private String jsonElementToString(JsonElement element) {
-    return new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(element);
+    return SerializationUtils.createPrettyPrintingGson(osDependentEol, indentationStyle)
+        .toJson(element);
   }
 
   //

@@ -13,8 +13,8 @@ import io.lionweb.client.delta.messages.commands.annotations.DeleteAnnotation;
 import io.lionweb.client.delta.messages.commands.annotations.ReplaceAnnotation;
 import io.lionweb.client.delta.messages.commands.children.AddChild;
 import io.lionweb.client.delta.messages.commands.children.DeleteChild;
-import io.lionweb.client.delta.messages.commands.children.MoveChildFromOtherContainment;
-import io.lionweb.client.delta.messages.commands.children.MoveChildInSameContainment;
+import io.lionweb.client.delta.messages.commands.children.MoveChildFromContainmentInOtherParent;
+import io.lionweb.client.delta.messages.commands.children.MoveChildInSameContainmentInSameParent;
 import io.lionweb.client.delta.messages.commands.children.ReplaceChild;
 import io.lionweb.client.delta.messages.commands.partitions.AddPartition;
 import io.lionweb.client.delta.messages.commands.partitions.DeletePartition;
@@ -100,7 +100,9 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
     String participation =
         ((SignOnResponse)
                 channel.sendQuery(
-                    queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "client")))
+                    queryId ->
+                        new SignOnRequest(
+                            queryId, DeltaProtocolVersion.v2026_1, "client", REPOSITORY_ID)))
             .participationId;
     channel.registerEventReceiver(
         new DeltaEventReceiver() {
@@ -248,21 +250,21 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
   public void moveChildInSameContainmentWithInvalidOffset() {
     assertRejected(
         StandardErrorCode.INVALID_INDEX_OFFSET.code,
-        id -> new MoveChildInSameContainment(id, 5, "c1", "p", CH, 0));
+        id -> new MoveChildInSameContainmentInSameParent(id, 5, "c1", "p", CH, 0));
   }
 
   @Test
   public void moveChildUnderItsOwnDescendant() {
     assertRejected(
         StandardErrorCode.CIRCULAR_CONTAINMENT.code,
-        id -> new MoveChildFromOtherContainment(id, "g1", CH, 0, "p", CH, 0, "c1"));
+        id -> new MoveChildFromContainmentInOtherParent(id, "g1", CH, 0, "p", CH, 0, "c1"));
   }
 
   @Test
   public void moveChildWithWrongOldParent() {
     assertRejected(
         StandardErrorCode.PARENT_MISMATCH.code,
-        id -> new MoveChildFromOtherContainment(id, "q", CH, 0, "c1", CH, 0, "c2"));
+        id -> new MoveChildFromContainmentInOtherParent(id, "q", CH, 0, "c1", CH, 0, "c2"));
   }
 
   @Test
