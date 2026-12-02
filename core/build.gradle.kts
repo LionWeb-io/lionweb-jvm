@@ -84,10 +84,8 @@ mavenPublishing {
 
 val integrationTestResources : File = File(project.layout.buildDirectory.get().asFile, "integrationTestResources")
 
-// The lionweb-integration-testing commit the integration tests run against. It is pinned so that
-// new fixtures (e.g. for a newer version of the Delta protocol) do not break the build unexpectedly.
-// This commit provides the LionWeb 2026.1 delta fixtures.
-val integrationTestingCommit = "a121a69b2d721986151ed37c727555bed196a463"
+// The lionweb-integration-testing commit the integration tests run against (see gradle.properties)
+val integrationTestingCommit = project.property("lionwebIntegrationTestingCommitID") as String
 
 val downloadIntegrationTestResources = tasks.register("downloadIntegrationTestResources") {
     val repoURL = "https://github.com/LionWeb-io/lionweb-integration-testing.git"
