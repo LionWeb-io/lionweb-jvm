@@ -5,7 +5,6 @@ import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.int
 import com.google.gson.Gson
-import io.lionweb.LionWebVersion
 import io.lionweb.client.delta.DeltaClient
 import io.lionweb.client.delta.DeltaMessageSerialization
 import io.lionweb.client.delta.messages.events.children.ChildAdded
@@ -20,6 +19,7 @@ import io.lionweb.language.LionCoreBuiltins
 import io.lionweb.lioncore.LionCore
 import io.lionweb.serialization.data.SerializedClassifierInstance
 import io.lionweb.server.delta.WebSocketDeltaChannel
+import io.lionweb.server.lionWebVersionOption
 import io.lionweb.server.ui.LoggingDeltaChannel
 import io.lionweb.server.ui.MessageLog
 import io.lionweb.server.ui.MessageLogEntry
@@ -42,6 +42,8 @@ class DemoClientCommand : CliktCommand(name = "demo-client") {
         .int()
         .default(9242)
 
+    private val lionWebVersion by lionWebVersionOption()
+
     private val gson = Gson()
 
     override fun run() {
@@ -63,12 +65,12 @@ class DemoClientCommand : CliktCommand(name = "demo-client") {
         }
 
         val loggingChannel = LoggingDeltaChannel(channel, messageLog, serialization)
-        val deltaClient = DeltaClient(LionWebVersion.v2024_1, loggingChannel, clientId, repositoryId)
+        val deltaClient = DeltaClient(lionWebVersion, loggingChannel, clientId, repositoryId)
 
         val knownLanguages: List<Language> =
             listOf(
-                LionCore.getInstance(LionWebVersion.v2024_1),
-                LionCoreBuiltins.getInstance(LionWebVersion.v2024_1),
+                LionCore.getInstance(lionWebVersion),
+                LionCoreBuiltins.getInstance(lionWebVersion),
             )
         knownLanguages.forEach { deltaClient.registerLanguage(it) }
 

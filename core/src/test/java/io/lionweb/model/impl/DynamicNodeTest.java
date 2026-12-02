@@ -1480,4 +1480,30 @@ public class DynamicNodeTest {
     assertEquals(0, result);
     assertEquals(Arrays.asList(refValue), n1.getReferenceValues(r2));
   }
+
+  @Test
+  public void addChildAtIndexNotifiesObserverWithThatIndex() {
+    Library library = new Library("library1", "My Glorious Library");
+    Book book1 = new Book("book1");
+    Book book2 = new Book("book2");
+    library.addBook(book1);
+    library.addBook(book2);
+    Containment books = library.getClassifier().getContainmentByName("books");
+    MockPartitionObserver observer = new MockPartitionObserver();
+    library.registerPartitionObserver(observer);
+
+    // insert at the beginning
+    Book book0 = new Book("book0");
+    library.addChild(books, book0, 0);
+    // insert in the middle
+    Book bookMid = new Book("bookMid");
+    library.addChild(books, bookMid, 2);
+
+    assertEquals(Arrays.asList(book0, book1, bookMid, book2), library.getChildren(books));
+    assertEquals(
+        Arrays.asList(
+            new MockPartitionObserver.ChildAddedRecord(library, books, 0, book0),
+            new MockPartitionObserver.ChildAddedRecord(library, books, 2, bookMid)),
+        observer.getRecords());
+  }
 }

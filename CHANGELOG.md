@@ -27,6 +27,17 @@
   * Nodes removed by `ChildDeleted`, `ChildReplaced`, `AnnotationDeleted`, `AnnotationReplaced` and by the replacing moves are no longer monitored; annotations of a monitored partition are monitored
   * Setting a property to null (through the observed nodes or `sendSetPropertyCommand`) sends `DeleteProperty`, instead of `AddProperty`/`ChangeProperty` with a null value
 * New `ClassifierInstance.addAnnotation(int index, AnnotationInstance)`, inserting an annotation at a given position; the default implementation supports only appending, `AbstractClassifierInstance` supports any position
+* Functional tests run against the most recent lionweb-server (commit `49c2208` of `develop`, September 2026, instead of `b69b72c`, September 2025), which also accepts LionWeb 2026.1 repositories. The Docker image used by `client-testing` (`AbstractClientFunctionalTest`) now uses Node.js 24, as required by lionweb-server, and starts the server with `node dist/bin/lionweb-server.js --config server-config.json`, which creates the database and the repositories and then starts listening (the `dev-setup` and `dev-run` scripts no longer exist). Projects building their own image from `clienttesting-lionweb-server-Dockerfile` with an older `lionwebServerCommitID` need the previous Dockerfile (issue #580)
+* Server module: `lionweb-server` and `demo-client` accept `--lionweb-version` (e.g. `2023.1`, `2024.1`), defaulting to `LionWebVersion.currentVersion`, instead of always using 2024.1 (issue #580)
+* Support LionWeb 2026.1 (issue #468):
+  * New `LionWebVersion.v2026_1`. LionCore and LionCore builtins for 2026.1 use the `-2026-1` id suffix and match the reference models of the specification exactly (the `-id-Classifier-features`, `-id-Language-dependsOn` and `-id-IKeyed-key` ids, listed as known issues in 2024.1, are correct in 2026.1). `LionWebVersion.currentVersion` remains 2024.1, and so do the published artifact ids
+  * New `LionWebVersion.isAtLeast(LionWebVersion)`, an ordinal comparison now used by all version-specific code instead of identity checks against a single version. In particular, with 2026.1 references to LionCore and builtins elements are serialized without target id and with the qualified resolveInfo, as for 2024.1 (specification section 3.4)
+  * Fix the deserialization of languages with structured data types when the version of the serialization differs from `currentVersion`: the `StructuredDataType` and `Field` instantiators used the `currentVersion` metamodel. New `StructuredDataType(LionWebVersion[, id])` and `Field(LionWebVersion[, id])` constructors
+  * Gradle plugin: the generated code refers to LionCore and builtins of any LionWeb version, and the dependency added to the compilation is derived from the specification version the plugin is built for, instead of being hardcoded to `lionweb-2024.1-core`
+* Fix `DynamicClassifierInstance.addChild(Containment, Node, int)` reporting the wrong index to partition observers: it reported the last position instead of the position the child was inserted at, so `DeltaClient` sent `AddChild` with the wrong index (issue #488)
+* The EOL and indentation style of the exported JSON is now configurable — mainly to be able to avoid problems with OS in combination with Git.
+  Use `setOsDependentEol(true)` and/or `setIndentationStyle(IndentationStyle.FourSpaces)` on `JsonSerialization` or `LowLevelJsonSerialization`.
+  (By default, Gson's standard pretty printing is used, as before.)
 
 ### Version 1.5.1
 

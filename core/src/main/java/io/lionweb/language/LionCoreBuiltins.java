@@ -20,7 +20,7 @@ public class LionCoreBuiltins extends Language {
     super(lionWebVersion, "LionCore_builtins");
     final String versionIDSuffix;
     versionIDSuffix =
-        lionWebVersion != LionWebVersion.v2023_1
+        lionWebVersion.isAtLeast(LionWebVersion.v2024_1)
             ? "-" + IdUtils.cleanString(lionWebVersion.getVersionString())
             : "";
 
@@ -32,7 +32,7 @@ public class LionCoreBuiltins extends Language {
     primitiveTypes.add(string);
     primitiveTypes.add(new PrimitiveType(lionWebVersion).setName("Boolean"));
     primitiveTypes.add(new PrimitiveType(lionWebVersion).setName("Integer"));
-    if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (!lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       primitiveTypes.add(new PrimitiveType(lionWebVersion).setName("JSON"));
     }
     Consumer<LanguageEntity<?>> idAndKeySetter =
@@ -115,7 +115,7 @@ public class LionCoreBuiltins extends Language {
   }
 
   public static PrimitiveType getJSON(@Nonnull LionWebVersion lionWebVersion) {
-    if (!lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       throw new IllegalArgumentException("JSON was present only in v2023.1");
     }
     return getInstance(lionWebVersion).getPrimitiveTypeByName("JSON");

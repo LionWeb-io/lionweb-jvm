@@ -1,5 +1,8 @@
 package io.lionweb.serialization;
 
+import com.google.gson.FormattingStyle;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -14,6 +17,25 @@ class SerializationUtils {
 
   private SerializationUtils() {
     // Prevent instantiation
+  }
+
+  /**
+   * Creates a Gson instance for pretty-printing serialized JSON. By default Gson's standard pretty
+   * printing is used ("\n" newlines, {@link IndentationStyle#TwoSpaces}). When {@code
+   * osDependentEol} is true, the newline is the local OS line separator from {@link
+   * System#lineSeparator()}.
+   */
+  static Gson createPrettyPrintingGson(boolean osDependentEol, IndentationStyle indentationStyle) {
+    GsonBuilder builder = new GsonBuilder().serializeNulls();
+    if (osDependentEol || indentationStyle != IndentationStyle.TwoSpaces) {
+      builder.setFormattingStyle(
+          FormattingStyle.PRETTY
+              .withNewline(osDependentEol ? System.lineSeparator() : "\n")
+              .withIndent(indentationStyle.getIndent()));
+    } else {
+      builder.setPrettyPrinting();
+    }
+    return builder.create();
   }
 
   @Nullable
