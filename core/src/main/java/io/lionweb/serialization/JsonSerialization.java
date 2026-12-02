@@ -240,7 +240,8 @@ public class JsonSerialization extends AbstractSerialization {
 
   /** The stream is not closed. */
   public List<Node> deserializeToNodes(InputStream inputStream, Charset charset) {
-    Reader reader = new BufferedReader(new InputStreamReader(inputStream, charset), 32 * 1024);
+    // No BufferedReader: JsonReader buffers already, an extra buffer only adds allocations
+    Reader reader = new InputStreamReader(inputStream, charset);
     return deserializeToNodes(
         new FilterReader(reader) {
           @Override

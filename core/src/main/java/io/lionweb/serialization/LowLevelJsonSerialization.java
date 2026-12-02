@@ -4,7 +4,6 @@ import com.google.common.base.Charsets;
 import com.google.gson.*;
 import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.*;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -79,7 +78,8 @@ public class LowLevelJsonSerialization {
   public SerializationChunk deserializeSerializationBlock(File file, Charset charset)
       throws FileNotFoundException {
     return deserializeSerializationBlock(
-        new BufferedReader(new InputStreamReader(new FileInputStream(file), charset), 32 * 1024));
+        // No BufferedReader: JsonReader buffers already, an extra buffer only adds allocations
+        new InputStreamReader(new FileInputStream(file), charset));
   }
 
   /**

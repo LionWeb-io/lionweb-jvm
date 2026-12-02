@@ -76,7 +76,9 @@ public final class SerializationChunkWriter implements Closeable, Flushable {
       @Nonnull OutputStream outputStream, @Nullable String serializationFormatVersion) {
     Objects.requireNonNull(outputStream, "outputStream should not be null");
     return open(
-        new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8), 32 * 1024),
+        // JsonWriter emits many tiny writes, so a buffer is needed; 1K chars is as fast as larger
+        // ones and keeps the allocations low for small chunks
+        new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8), 1024),
         serializationFormatVersion);
   }
 

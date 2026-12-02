@@ -64,7 +64,7 @@ final class StreamingChunkRequestBody extends RequestBody {
     BufferedSink gzipSink = Okio.buffer(new GzipSink(sink));
     Writer writer =
         new BufferedWriter(
-            new OutputStreamWriter(gzipSink.outputStream(), StandardCharsets.UTF_8), 16 * 1024);
+            new OutputStreamWriter(gzipSink.outputStream(), StandardCharsets.UTF_8), 1024);
     try {
       // The writer is deliberately not closed: on failure the body must stay incomplete, and on
       // success closing gzipSink is enough

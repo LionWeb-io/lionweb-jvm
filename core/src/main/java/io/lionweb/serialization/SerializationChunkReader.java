@@ -111,7 +111,8 @@ public final class SerializationChunkReader
   public static @Nonnull SerializationChunkReader open(@Nonnull InputStream inputStream) {
     Objects.requireNonNull(inputStream, "inputStream should not be null");
     return open(
-        new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8), 32 * 1024));
+        // No BufferedReader: JsonReader buffers already, an extra buffer only adds allocations
+        new InputStreamReader(inputStream, StandardCharsets.UTF_8));
   }
 
   /**
