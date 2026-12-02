@@ -456,10 +456,6 @@ public class ProtobufSerializationTest extends SerializationTest {
 
     ProtoBufSerialization serialization = SerializationProvider.getStandardProtoBufSerialization();
     byte[] bytes = serialization.serializeTreesToByteArray(myLanguage);
-    // Reference targets with neither reference nor resolveInfo are not written (specification
-    // 2026.1, section 4.4.4), so the reference value does not survive the round trip
-    myConcept.setReferenceValues(
-        myConcept.getClassifier().getReferenceByName("extends"), Collections.emptyList());
     assertInstancesAreEquals(myLanguage, serialization.deserializeToNodes(bytes).get(0));
   }
 

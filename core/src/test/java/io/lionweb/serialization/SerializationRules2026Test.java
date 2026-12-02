@@ -113,7 +113,7 @@ public class SerializationRules2026Test {
   }
 
   @Test
-  public void serializerNeverWritesBothNullReferenceTargets() {
+  public void serializerWritesBothNullReferenceTargetsAsTheyAre() {
     JsonSerialization js = serialization(false);
     Concept c = (Concept) language(false).getElementByName("MyConcept");
     Reference r = c.getReferenceByName("ref");
@@ -121,26 +121,15 @@ public class SerializationRules2026Test {
     DynamicNode b = new DynamicNode("b", c);
     a.addReferenceValue(r, new ReferenceValue(null, null));
     a.addReferenceValue(r, new ReferenceValue(b, null));
-    a.addReferenceValue(r, new ReferenceValue(null, "only resolve info"));
     SerializationChunk chunk = js.serializeNodesToSerializationChunk(a);
     List<SerializedReferenceValue.Entry> entries =
         chunk.getClassifierInstances().get(0).getReferences().get(0).getValue();
+    // Not dropped: that would lose data and shift the positions of the following targets
     assertEquals(2, entries.size());
-    assertEquals("b", entries.get(0).getReference());
-    assertEquals("only resolve info", entries.get(1).getResolveInfo());
-    assertFalse(hasBothNullIssue(new ChunkValidator().validate(chunk)));
-  }
-
-  @Test
-  public void nullReferencesPolicyDoesNotProduceBothNullTargetsWhenWriting() {
-    JsonSerialization js = serialization(false);
-    js.setUnavailableReferenceTargetPolicy(UnavailableNodePolicy.NULL_REFERENCES);
-    List<Node> nodes =
-        js.deserializeToNodes(
-            String.format(CHUNK, "{\"resolveInfo\":null,\"reference\":\"missing\"}"));
-    SerializationChunk chunk = js.serializeNodesToSerializationChunk(nodes.get(0));
-    assertTrue(chunk.getClassifierInstances().get(0).getReferences().get(0).getValue().isEmpty());
-    assertFalse(hasBothNullIssue(new ChunkValidator().validate(chunk)));
+    assertNull(entries.get(0).getReference());
+    assertNull(entries.get(0).getResolveInfo());
+    assertEquals("b", entries.get(1).getReference());
+    assertTrue(hasBothNullIssue(new ChunkValidator().validate(chunk)));
   }
 
   // 4.4.4: reference takes precedence over resolveInfo

@@ -75,7 +75,7 @@ It cannot detect unspecified members or duplicate JSON keys, because these are l
 is parsed. For the same reason it cannot see the languages that were added automatically or
 dropped while reading.
 
-## The reader accepts reference targets without `reference` and `resolveInfo`, and non-root nodes with `parent: null`
+## Reference targets without `reference` and `resolveInfo`, and non-root nodes with `parent: null`, are read and written
 
 Decided in [#469](https://github.com/LionWeb-io/lionweb-jvm/issues/469).
 
@@ -84,6 +84,8 @@ requires that `resolveInfo` and `reference` are not both null in a reference tar
 and that `parent` is null only for root nodes (section 4.4.6). The deserializers do not enforce
 these rules: a target with both null is read (the example of section 5.5 of the specification
 itself contains one), and a node listed as child of another node but with `parent: null` is read
-too. `ChunkValidator` reports both situations, and the serializer never writes a target with both
-null, so the data we produce is conformant. Rejecting them while reading would make us fail on data
-other tools produce, and the checks would add work to the hottest path of the library.
+too. The serializer writes a target with both null as it is: dropping it would lose data and shift
+the positions of the following targets, and refusing to serialize would break models that can be
+built and read today (e.g., with the `NULL_REFERENCES` policy). `ChunkValidator` reports both
+situations. Rejecting them while reading would make us fail on data other tools produce, and the
+checks would add work to the hottest path of the library.
