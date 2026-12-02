@@ -1,5 +1,13 @@
 # Changelog
 
+### Version 1.6.0
+
+* Fix four bugs of `DeltaClient` (issues #489, #490, #491, #492):
+  * `AddChild`, `AddPartition` and `ReplaceChild` commands are now sent with the descendants of the added node, instead of the node alone
+  * Property values are converted with the primitive values serialization of the client's serialization, so that `Integer`, enumeration and other non-String values are correctly sent and applied when received. Values received are deserialized using the type of the property
+  * Nodes (and their descendants, including annotations) added by the client itself, or received through `ChildAdded` and `ChildReplaced`, are now monitored, so events concerning them are applied; nodes removed by the client are no longer monitored. A cleared weak reference no longer stops the processing of the other nodes with the same id
+  * Query methods (`sendListPartitionsRequest`, `sendListAndSubscribePartitionsRequest`, `sendSubscribeToPartitionContentsRequest`, `sendUnsubscribeFromPartitionContentsRequest`) throw an `ErrorEventReceivedException` with the code and message received when the repository answers with an `ErrorResponse`, instead of a `ClassCastException`
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):
