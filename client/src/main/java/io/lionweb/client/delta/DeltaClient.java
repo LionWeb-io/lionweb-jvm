@@ -88,37 +88,12 @@ import org.jetbrains.annotations.Nullable;
  * the events received, it will update the local nodes. Based on the changes observed on the local
  * nodes, it will send the changes through the DeltaChannel.
  *
- * <h2>Events caused by the client's own commands</h2>
+ * <p>Events whose origin commands were all produced by observing local changes are ignored, as
+ * those changes are already applied; all other events, including those of commands sent through the
+ * {@code send...Command} methods, are applied. {@link ErrorEvent}s are always delivered to {@link
+ * #onErrorEvent(ErrorEvent)}.
  *
- * The specification lets a client either apply its own changes immediately, ignoring the events
- * correlated to them, or apply them only when the correlated event arrives. This client does both,
- * depending on how the command has been produced:
- *
- * <ul>
- *   <li>commands produced by observing changes to the monitored nodes describe changes already
- *       applied locally. The client keeps track of their ids, and ignores the events whose origin
- *       commands are all among them;
- *   <li>commands sent explicitly through the {@code send...Command} methods describe changes not
- *       applied locally: the events correlated to them are applied when they arrive.
- * </ul>
- *
- * Events having at least one origin command not among those already applied locally (e.g., events
- * resulting from the repository merging concurrent commands of different participations) are
- * applied: they represent the authoritative outcome decided by the repository. Where it is cheap to
- * detect it, changes already present locally are not applied twice. {@link ErrorEvent}s are always
- * delivered to {@link #onErrorEvent(ErrorEvent)}, including those caused by the client's own
- * commands: when such a command had already been applied locally, the local model is no longer in
- * sync with the repository.
- *
- * <h2>Sequence numbers</h2>
- *
- * Events are applied in order of sequence number, as required by the specification. Events received
- * ahead of time are buffered (the buffer is allocated only when this happens) until the events
- * preceding them arrive, or until more than {@link #setMaxBufferedEvents(int)} events are buffered:
- * then the missing events are considered lost. Anomalies are reported to the {@link
- * DeltaEventSequenceListener} set through {@link #setEventSequenceListener}. The sequence number of
- * the last event processed is available through {@link #getLastSequenceNumber()}, and it is used by
- * {@link #sendReconnectRequest(String)}.
+ * <p>Events are applied in order of sequence number; see {@link #setMaxBufferedEvents(int)}.
  *
  * <p>This class is not thread-safe: events must be delivered by one thread at a time.
  */
@@ -216,7 +191,6 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void monitorPartition(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition should not be null");
     synchronized (partition) {
-      // Annotations are monitored too, as events can target them
       monitorTree(partition);
       partition.registerPartitionObserver(observer);
     }
