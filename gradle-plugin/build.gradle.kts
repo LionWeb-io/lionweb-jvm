@@ -88,6 +88,7 @@ buildConfig {
     sourceSets.getByName("main") {
         packageName("io.lionweb.gradleplugin")
         buildConfigField("String", "VERSION", "\"${version}\"")
+        buildConfigField("String", "SPECS_VERSION", "\"${specsVersion}\"")
         useJavaOutput()
     }
 }

@@ -341,11 +341,11 @@ public class ClassifierInstanceUtils {
     // during their initialization
     if (_this.getLanguage() != null
         && "LionCore_M3".equals(_this.getLanguage().getName())
-        && _this.getLionWebVersion() == LionWebVersion.v2024_1) {
+        && _this.getLionWebVersion().isAtLeast(LionWebVersion.v2024_1)) {
       return new ReferenceValue(_this, LIONCORE_AUTORESOLVE_PREFIX + _this.getName());
     } else if (_this.getLanguage() != null
         && _this.getLanguage() instanceof LionCoreBuiltins
-        && _this.getLionWebVersion() == LionWebVersion.v2024_1) {
+        && _this.getLionWebVersion().isAtLeast(LionWebVersion.v2024_1)) {
       return new ReferenceValue(_this, LIONCOREBUILTINS_AUTORESOLVE_PREFIX + _this.getName());
     } else {
       return new ReferenceValue(_this, _this.getName());

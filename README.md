@@ -176,6 +176,7 @@ Key CLI options:
 | `--web-port` | 9241 | Web UI port (requires `--web-ui`) |
 | `--web-ui` | false | Enable the browser-based dashboard |
 | `--repository` | `repo` | Name of the repository created on startup |
+| `--lionweb-version` | `2024.1` | LionWeb version of the repository created on startup |
 
 ## Changelog
 

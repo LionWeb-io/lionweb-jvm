@@ -1,4 +1,5 @@
-FROM nikolaik/python-nodejs:python3.12-nodejs22
+# lionweb-server requires Node.js >= 24 and npm >= 11.
+FROM nikolaik/python-nodejs:python3.12-nodejs24
 ARG lionwebServerCommitID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 RUN apt-get update && apt-get install -y gettext-base
 RUN mkdir lionweb-server
@@ -8,9 +9,13 @@ RUN git fetch --depth 1 https://github.com/LionWeb-io/lionweb-server.git ${lionw
 RUN git checkout FETCH_HEAD
 ADD server-config.template.json packages/server
 RUN npm install
+# The root package is also an npm workspace, so npm links node_modules/@lionweb/server to the
+# repository itself. lionweb-server removes that link before building its own Docker image.
+RUN rm -rf node_modules/@lionweb/server
 RUN npm run build
+# The server creates the database and the repositories listed in the configuration, then starts
+# listening: there are no separate setup and run steps anymore.
 RUN echo "cd packages/server" >> run.sh
 RUN echo "envsubst < server-config.template.json > server-config.json" >> run.sh
-RUN echo "npm run dev-setup" >> run.sh
-RUN echo "npm run dev-run" >> run.sh
+RUN echo "exec node dist/bin/lionweb-server.js --config server-config.json" >> run.sh
 CMD ["sh", "run.sh"]
