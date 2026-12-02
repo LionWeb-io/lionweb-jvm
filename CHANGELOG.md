@@ -2,6 +2,8 @@
 
 ### Version 1.6.0
 
+### Version 1.5.2
+
 * Fix four bugs of `DeltaClient` (issues #489, #490, #491, #492):
   * `AddChild`, `AddPartition` and `ReplaceChild` commands are now sent with the descendants of the added node, instead of the node alone
   * Property values are converted with the primitive values serialization of the client's serialization, so that `Integer`, enumeration and other non-String values are correctly sent and applied when received. Values received are deserialized using the type of the property
