@@ -7,8 +7,8 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Base class used by most delta events. Events that may be split into several parts implement
- * {@link SplittableMessage}.
+ * Base class used by most delta events. Events that may be split into several parts extend {@link
+ * SplittableDeltaEvent}.
  */
 public abstract class BaseDeltaEvent<T extends BaseDeltaEvent<?>> extends DeltaEvent {
   public final int sequenceNumber;
