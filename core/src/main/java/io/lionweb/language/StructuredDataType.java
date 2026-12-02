@@ -1,5 +1,6 @@
 package io.lionweb.language;
 
+import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +23,14 @@ public class StructuredDataType extends DataType<StructuredDataType> implements 
 
   public StructuredDataType(@Nonnull String id) {
     super(id);
+  }
+
+  public StructuredDataType(@Nonnull LionWebVersion lionWebVersion) {
+    super(lionWebVersion);
+  }
+
+  public StructuredDataType(@Nonnull LionWebVersion lionWebVersion, @Nonnull String id) {
+    super(lionWebVersion, id);
   }
 
   public StructuredDataType(
