@@ -15,9 +15,14 @@
     ]
   },
   "logging": {
-    "request": "silent",
-    "database": "silent",
-    "express": "silent"
+    "bulk": "error",
+    "request": "error",
+    "trace": "error",
+    "database": "error",
+    "query": "error",
+    "express": "error",
+    "delta": "error",
+    "message": "error"
   },
   "postgres": {
     "database": {

@@ -1,5 +1,10 @@
 # Changelog
 
+### Version 1.6.0
+
+* Functional tests run against the most recent lionweb-server (commit `49c2208` of `develop`, September 2026, instead of `b69b72c`, September 2025), which also accepts LionWeb 2026.1 repositories. The Docker image used by `client-testing` (`AbstractClientFunctionalTest`) now uses Node.js 24, as required by lionweb-server, and starts the server with `node dist/bin/lionweb-server.js --config server-config.json`, which creates the database and the repositories and then starts listening (the `dev-setup` and `dev-run` scripts no longer exist). Projects building their own image from `clienttesting-lionweb-server-Dockerfile` with an older `lionwebServerCommitID` need the previous Dockerfile (issue #580)
+* Server module: `lionweb-server` and `demo-client` accept `--lionweb-version` (e.g. `2023.1`, `2024.1`), defaulting to `LionWebVersion.currentVersion`, instead of always using 2024.1 (issue #580)
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):
