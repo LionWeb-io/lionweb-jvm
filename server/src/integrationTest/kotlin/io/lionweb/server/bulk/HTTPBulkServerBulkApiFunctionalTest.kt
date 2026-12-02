@@ -12,6 +12,8 @@ import io.lionweb.utils.IdUtils
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.stream.Collectors
+import java.util.stream.Stream
 
 class HTTPBulkServerBulkApiFunctionalTest : AbstractHTTPBulkServerFunctionalTest() {
     @Test
@@ -245,5 +247,34 @@ class HTTPBulkServerBulkApiFunctionalTest : AbstractHTTPBulkServerFunctionalTest
                 )
         assertEquals(1, retrievedNodes1.size)
         assertEquals(p1, retrievedNodes1[0])
+    }
+
+    @Test
+    fun storeChunkFromStreamAndRetrieveAsStream() {
+        val repoName = "repo_storeChunkFromStreamAndRetrieveAsStream"
+        val client = LionWebBulkClient(LionWebVersion.v2023_1, "localhost", serverPort, repoName)
+        client.createRepository(
+            RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED),
+        )
+        client.jsonSerialization.registerLanguage(PropertiesLanguage.propertiesLanguage)
+
+        val p1 = DynamicNode("p1", PropertiesLanguage.propertiesPartition)
+        client.createPartitionsFromChunk(
+            client.jsonSerialization.serializeTreeToSerializationChunk(p1).classifierInstances,
+        )
+        for (i in 0 until 2000) {
+            val file = DynamicNode("f$i", PropertiesLanguage.propertiesFile)
+            ClassifierInstanceUtils.setPropertyValueByName(file, "path", "my-path-$i.txt")
+            ClassifierInstanceUtils.addChild(p1, "files", file)
+        }
+        val nodes = client.jsonSerialization.serializeTreeToSerializationChunk(p1).classifierInstances
+
+        client.storeChunk(nodes.stream())
+
+        val retrieved = client.retrieveAsStreamChunk(Stream.of("p1")).use { it.collect(Collectors.toList()) }
+        assertEquals(nodes.toSet(), retrieved.toSet())
+        assertEquals(retrieved, client.retrieveAsChunk(listOf("p1")))
+        val partitionOnly = client.retrieveAsStreamChunk(Stream.of("p1"), 0).use { it.collect(Collectors.toList()) }
+        assertEquals(listOf("p1"), partitionOnly.map { it.id })
     }
 }

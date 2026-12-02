@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import okhttp3.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -386,6 +387,20 @@ public class LionWebBulkClient
   public List<SerializedClassifierInstance> retrieveAsChunk(@Nullable List<String> nodeIds)
       throws IOException {
     return this.chunkLevelBulkAPIs.retrieveAsChunk(nodeIds);
+  }
+
+  @Nullable
+  @Override
+  public RepositoryVersionToken storeChunk(@NotNull Stream<SerializedClassifierInstance> nodes)
+      throws IOException {
+    return this.chunkLevelBulkAPIs.storeChunk(nodes);
+  }
+
+  @NotNull
+  @Override
+  public Stream<SerializedClassifierInstance> retrieveAsStreamChunk(
+      @NotNull Stream<String> nodeIds, int limit) throws IOException {
+    return this.chunkLevelBulkAPIs.retrieveAsStreamChunk(nodeIds, limit);
   }
 
   //
