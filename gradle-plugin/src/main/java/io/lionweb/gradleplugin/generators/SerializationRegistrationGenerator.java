@@ -3,10 +3,12 @@ package io.lionweb.gradleplugin.generators;
 import static io.lionweb.gradleplugin.generators.NamingUtils.pascalCase;
 
 import com.palantir.javapoet.*;
+import io.lionweb.language.Annotation;
 import io.lionweb.language.Concept;
 import io.lionweb.language.Enumeration;
 import io.lionweb.language.EnumerationLiteral;
 import io.lionweb.language.Language;
+import io.lionweb.model.impl.DynamicAnnotationInstance;
 import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.DataTypesValuesSerialization;
 import io.lionweb.serialization.Instantiator;
@@ -26,7 +28,8 @@ import org.jetbrains.annotations.Nullable;
  * Generates, for each language for which node classes are generated, a class named {@code
  * <Language>Serialization} that registers everything a serialization needs to deserialize nodes
  * into the generated classes: the language itself, an instantiator for each concrete concept class
- * and a serializer and deserializer for each generated enumeration.
+ * (and one producing a {@link DynamicAnnotationInstance} for each annotation) and a serializer and
+ * deserializer for each generated enumeration.
  *
  * <p>Example of generated code:
  *
@@ -136,6 +139,17 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
           concept.getID(),
           generationContext.getConceptType(concept));
     }
+    // No class is generated for annotations: their instances are deserialized as
+    // DynamicAnnotationInstance
+    for (Annotation annotation : language.getAnnotationDefinitions()) {
+      registerInstantiators.addStatement(
+          "instantiator.registerCustomDeserializer(\n$S,\n"
+              + "(classifier, serializedInstance, deserializedInstancesByID, propertiesValues) ->"
+              + "\nnew $T(serializedInstance.getID(), ($T) classifier))",
+          annotation.getID(),
+          DynamicAnnotationInstance.class,
+          Annotation.class);
+    }
     registrationClass.addMethod(registerInstantiators.build());
 
     MethodSpec.Builder registerDataTypes =
@@ -154,6 +168,12 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
                 "$T.requireNonNull(dataTypesValuesSerialization, $S)",
                 Objects.class,
                 "dataTypesValuesSerialization should not be null");
+    if (!language.getStructuredDataTypes().isEmpty()) {
+      // No class is generated for structured data types: their values are represented as
+      // DynamicStructuredDataTypeInstance
+      registerDataTypes.addStatement(
+          "dataTypesValuesSerialization.enableDynamicStructuredDataTypes()");
+    }
     List<MethodSpec> enumConversionMethods = new ArrayList<>();
     for (Enumeration enumeration : language.getEnumerations()) {
       TypeName enumType = generationContext.typeNameFor(enumeration);

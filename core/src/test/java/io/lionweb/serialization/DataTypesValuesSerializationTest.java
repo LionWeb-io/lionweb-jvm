@@ -683,4 +683,27 @@ public class DataTypesValuesSerializationTest {
           serialization.serialize(testStructuredDataType.getID(), "not a structured data type");
         });
   }
+
+  @Test
+  public void testStructuredDataTypeDeserializationWithoutDynamicNodes() {
+    serialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.v2024_1);
+    serialization.registerLanguage(testLanguage);
+    String serialized = "{\"stringField\":\"hello\",\"intField\":\"42\"}";
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> serialization.deserialize(testStructuredDataType, serialized, false));
+
+    serialization.enableDynamicStructuredDataTypes();
+    Object deserialized = serialization.deserialize(testStructuredDataType, serialized, false);
+    assertTrue(deserialized instanceof DynamicStructuredDataTypeInstance);
+    StructuredDataTypeInstance sdtInstance = (StructuredDataTypeInstance) deserialized;
+    assertEquals(
+        "hello", sdtInstance.getFieldValue(testStructuredDataType.getFieldByName("stringField")));
+    assertEquals(42, sdtInstance.getFieldValue(testStructuredDataType.getFieldByName("intField")));
+    // Enumerations still require dynamic nodes or a registered deserializer
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> serialization.deserialize(testEnumeration, "option_two", true));
+  }
 }

@@ -148,7 +148,7 @@ public class Db2SqlCodeGenerationIntegrationTest {
     Class<?> selectClass = cls("DB2SQLSelectStatement");
     Object select = newNode(selectClass, "select-1");
 
-    selectClass.getMethod("setDistinct", boolean.class).invoke(select, Boolean.TRUE);
+    selectClass.getMethod("setDistinct", Boolean.class).invoke(select, Boolean.TRUE);
     Boolean distinct = (Boolean) selectClass.getMethod("getDistinct").invoke(select);
     assertTrue(distinct, "distinct should be true");
   }
@@ -188,7 +188,7 @@ public class Db2SqlCodeGenerationIntegrationTest {
     Object item = newNode(explicitItemClass, "item-1");
 
     // SET distinct = true on the SELECT
-    selectClass.getMethod("setDistinct", boolean.class).invoke(select, Boolean.TRUE);
+    selectClass.getMethod("setDistinct", Boolean.class).invoke(select, Boolean.TRUE);
 
     // Wire FROM clause onto SELECT
     invoke(selectClass, "setFromClause", select, from);

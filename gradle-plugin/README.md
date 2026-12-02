@@ -71,7 +71,14 @@ Key settings:
 ## Tasks
 
 - `generateLWLanguages`: Generates Java `Language` classes from serialized language definitions.
-- `generateLWNodeClasses`: Generates Java node classes (concepts, interfaces, enumerations).
+- `generateLWNodeClasses`: Generates Java node classes (concepts, interfaces, enumerations) and,
+  for each language, a `<Language>Serialization` class registering them on a serialization.
+
+The generated concept classes store feature values in plain fields and implement the reflective
+`Node` API (`getPropertyValue`, `getChildren`, `addChild`, `removeChild`, `getReferenceValues`,
+`addReferenceValue`, `removeReferenceValue`, etc.) by dispatching on the feature key, without
+reflection or maps. Optional properties of types mapped to Java primitive types (`Integer`,
+`Boolean`) use the boxed types, so they can be null.
 
 Both tasks:
 
@@ -100,4 +107,8 @@ See [TESTING.md](../TESTING.md) for details.
 ## Limitations
 
 - Protobuf (`.pb`) language files are discovered but not yet supported.
-- Structured data types are not yet supported.
+- No class is generated for structured data types: their values are represented as
+  `StructuredDataTypeInstance` (deserialized as `DynamicStructuredDataTypeInstance`).
+- No class is generated for annotations: their instances are `DynamicAnnotationInstance`.
+- Values of the `JSON` primitive type (LionWeb 2023.1) are typed as `Object`, unless mapped with
+  `primitiveTypes`.
