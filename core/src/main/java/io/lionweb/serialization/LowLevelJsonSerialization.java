@@ -4,10 +4,14 @@ import com.google.common.base.Charsets;
 import com.google.gson.*;
 import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.*;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.StringReader;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +61,9 @@ public class LowLevelJsonSerialization {
    * whenever is possible, in the measure that it is possible.
    */
   public SerializationChunk deserializeSerializationBlock(String json) {
-    return deserializeSerializationBlock(JsonParser.parseString(json));
+    // Reading the chunk directly, without building the JSON tree first, is faster and allocates
+    // about half the memory
+    return deserializeSerializationBlock(new StringReader(json));
   }
 
   /**
@@ -73,7 +79,29 @@ public class LowLevelJsonSerialization {
   public SerializationChunk deserializeSerializationBlock(File file, Charset charset)
       throws FileNotFoundException {
     return deserializeSerializationBlock(
-        JsonParser.parseReader(new InputStreamReader(new FileInputStream(file), charset)));
+        new BufferedReader(new InputStreamReader(new FileInputStream(file), charset), 32 * 1024));
+  }
+
+  /**
+   * Reads a chunk from the given reader, without building the JSON tree of the whole chunk. The
+   * reader is closed once the chunk has been read. To process the nodes one at a time, without
+   * keeping them all in memory, use {@link SerializationChunkReader} instead.
+   *
+   * <p>The members of the chunk can appear in any order.
+   */
+  public SerializationChunk deserializeSerializationBlock(Reader reader) {
+    return SerializationChunkReader.open(reader).readChunk();
+  }
+
+  /**
+   * Reads a chunk, encoded in UTF-8, from the given stream, without building the JSON tree of the
+   * whole chunk. The stream is closed once the chunk has been read. To process the nodes one at a
+   * time, without keeping them all in memory, use {@link SerializationChunkReader} instead.
+   *
+   * <p>The members of the chunk can appear in any order.
+   */
+  public SerializationChunk deserializeSerializationBlock(InputStream inputStream) {
+    return SerializationChunkReader.open(inputStream).readChunk();
   }
 
   public SerializationChunk deserializeSerializationBlock(File file) throws FileNotFoundException {

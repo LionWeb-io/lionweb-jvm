@@ -51,6 +51,10 @@ public interface ChunkLevelBulkAPIClient {
   RepositoryVersionToken storeChunk(@NotNull List<SerializedClassifierInstance> nodes)
       throws IOException;
 
+  /**
+   * Store the given nodes. Implementations may consume the stream while sending the request,
+   * without holding all the nodes in memory (the HTTP client does so). The stream is not closed.
+   */
   @Nullable
   default RepositoryVersionToken storeChunk(@NotNull Stream<SerializedClassifierInstance> nodes)
       throws IOException {
@@ -68,6 +72,12 @@ public interface ChunkLevelBulkAPIClient {
   List<SerializedClassifierInstance> retrieveAsChunk(@NotNull List<String> nodeIds, int limit)
       throws IOException;
 
+  /**
+   * Retrieve the given nodes and their descendants, up to the given depth. Implementations may
+   * return the nodes while they are read from the response, without holding them all in memory (the
+   * HTTP client does so): the returned stream should then be closed, e.g. with a try-with-resources
+   * statement, if it is not consumed completely.
+   */
   @NotNull
   default Stream<SerializedClassifierInstance> retrieveAsStreamChunk(
       @NotNull Stream<String> nodeIds, int limit) throws IOException {

@@ -19,6 +19,7 @@ import io.lionweb.client.inmemory.InMemoryServer
 import io.lionweb.serialization.LowLevelJsonSerialization
 import io.lionweb.serialization.data.SerializationChunk
 import io.lionweb.serialization.data.SerializedClassifierInstance
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.URLDecoder
@@ -287,18 +288,18 @@ class HTTPBulkServer(
         return if (number.bitLength() > 31) Int.MAX_VALUE else number.toInt()
     }
 
+    // The chunk is read while it is received, without holding its text in memory
     private fun HttpExchange.readSerializationChunk(): SerializationChunk =
-        lowLevelJsonSerialization.deserializeSerializationBlock(readRequestBodyText())
+        lowLevelJsonSerialization.deserializeSerializationBlock(requestBodyStream())
 
-    private fun HttpExchange.readRequestBodyText(): String {
-        val stream =
-            if (requestHeaders.getFirst("Content-Encoding")?.equals("gzip", ignoreCase = true) == true) {
-                GZIPInputStream(requestBody)
-            } else {
-                requestBody
-            }
-        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-    }
+    private fun HttpExchange.readRequestBodyText(): String = requestBodyStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+    private fun HttpExchange.requestBodyStream(): InputStream =
+        if (requestHeaders.getFirst("Content-Encoding")?.equals("gzip", ignoreCase = true) == true) {
+            GZIPInputStream(requestBody)
+        } else {
+            requestBody
+        }
 
     private fun chunkResponse(
         repository: String,

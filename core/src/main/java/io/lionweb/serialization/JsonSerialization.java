@@ -4,7 +4,6 @@ import static io.lionweb.serialization.SerializationProvider.getStandardJsonSeri
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonParser;
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
 import io.lionweb.model.ClassifierInstance;
@@ -190,7 +189,13 @@ public class JsonSerialization extends AbstractSerialization {
   //
 
   public List<Node> deserializeToNodes(File file) throws FileNotFoundException {
-    return deserializeToNodes(new FileInputStream(file));
+    try (InputStream inputStream = new FileInputStream(file)) {
+      return deserializeToNodes(inputStream);
+    } catch (FileNotFoundException e) {
+      throw e;
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   public List<Node> deserializeToNodes(JsonElement jsonElement) {
@@ -201,10 +206,27 @@ public class JsonSerialization extends AbstractSerialization {
   }
 
   public List<ClassifierInstance<?>> deserializeToClassifierInstances(JsonElement jsonElement) {
-    SerializationChunk serializationBlock =
-        new LowLevelJsonSerialization().deserializeSerializationBlock(jsonElement);
+    return deserializeToClassifierInstances(
+        new LowLevelJsonSerialization().deserializeSerializationBlock(jsonElement));
+  }
+
+  private List<ClassifierInstance<?>> deserializeToClassifierInstances(
+      SerializationChunk serializationBlock) {
     validateSerializationBlock(serializationBlock);
     return deserializeSerializationChunk(serializationBlock);
+  }
+
+  /**
+   * Reads the chunk directly from the text, without building the JSON tree first, which is faster
+   * and allocates less memory.
+   */
+  private List<Node> deserializeToNodes(Reader reader) {
+    return deserializeToClassifierInstances(
+            new LowLevelJsonSerialization().deserializeSerializationBlock(reader))
+        .stream()
+        .filter(ci -> ci instanceof Node)
+        .map(ci -> (Node) ci)
+        .collect(Collectors.toList());
   }
 
   public List<Node> deserializeToNodes(URL url) throws IOException {
@@ -213,11 +235,19 @@ public class JsonSerialization extends AbstractSerialization {
   }
 
   public List<Node> deserializeToNodes(String json) {
-    return deserializeToNodes(JsonParser.parseString(json));
+    return deserializeToNodes(new StringReader(json));
   }
 
+  /** The stream is not closed. */
   public List<Node> deserializeToNodes(InputStream inputStream, Charset charset) {
-    return deserializeToNodes(JsonParser.parseReader(new InputStreamReader(inputStream, charset)));
+    Reader reader = new BufferedReader(new InputStreamReader(inputStream, charset), 32 * 1024);
+    return deserializeToNodes(
+        new FilterReader(reader) {
+          @Override
+          public void close() {
+            // The stream belongs to the caller
+          }
+        });
   }
 
   public List<Node> deserializeToNodes(InputStream inputStream) {
