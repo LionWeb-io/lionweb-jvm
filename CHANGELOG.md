@@ -7,6 +7,7 @@
   * New `LionWebVersion.isAtLeast(LionWebVersion)`, an ordinal comparison now used by all version-specific code instead of identity checks against a single version. In particular, with 2026.1 references to LionCore and builtins elements are serialized without target id and with the qualified resolveInfo, as for 2024.1 (specification section 3.4)
   * Fix the deserialization of languages with structured data types when the version of the serialization differs from `currentVersion`: the `StructuredDataType` and `Field` instantiators used the `currentVersion` metamodel. New `StructuredDataType(LionWebVersion[, id])` and `Field(LionWebVersion[, id])` constructors
   * Gradle plugin: the generated code refers to LionCore and builtins of any LionWeb version, and the dependency added to the compilation is derived from the specification version the plugin is built for, instead of being hardcoded to `lionweb-2024.1-core`
+* Fix `DynamicClassifierInstance.addChild(Containment, Node, int)` reporting the wrong index to partition observers: it reported the last position instead of the position the child was inserted at, so `DeltaClient` sent `AddChild` with the wrong index (issue #488)
 
 ### Version 1.5.1
 
