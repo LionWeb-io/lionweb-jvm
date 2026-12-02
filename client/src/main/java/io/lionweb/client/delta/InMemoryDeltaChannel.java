@@ -72,26 +72,6 @@ public class InMemoryDeltaChannel implements DeltaChannel {
     eventReceivers.forEach(receiver -> receiver.receiveEvent(eventProducer.apply(nextEventId++)));
   }
 
-  @Deprecated
-  @Override
-  public boolean supportsTargetedEvents() {
-    return true;
-  }
-
-  /** Delivers the event only to the receivers bound to the given participation. */
-  @Deprecated
-  @Override
-  public void sendEvent(
-      @NotNull String participationId, @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    Objects.requireNonNull(participationId, "participationId must not be null");
-    Objects.requireNonNull(eventProducer, "eventProducer must not be null");
-    for (DeltaEventReceiver receiver : eventReceivers) {
-      if (participationId.equals(receiver.getParticipationId())) {
-        receiver.receiveEvent(eventProducer.apply(nextEventId++));
-      }
-    }
-  }
-
   /**
    * Delivers the event, numbered by the repository, only to the receivers bound to the given
    * participation.

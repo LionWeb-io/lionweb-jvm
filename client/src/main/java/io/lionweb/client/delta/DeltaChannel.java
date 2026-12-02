@@ -32,31 +32,6 @@ public interface DeltaChannel {
   void sendEvent(@NotNull Function<Integer, DeltaEvent> eventProducer);
 
   /**
-   * Whether this channel supports delivering events to specific participations, through {@link
-   * #sendEvent(String, Function)}.
-   *
-   * @deprecated the {@link io.lionweb.client.inmemory.InMemoryServer} now delivers the events
-   *     through {@link #sendEvent(String, DeltaEvent)}, and it does not use this method anymore
-   */
-  @Deprecated
-  default boolean supportsTargetedEvents() {
-    return false;
-  }
-
-  /**
-   * Events sent by the repository to a specific participation. The event producer is invoked once
-   * for each delivery and receives the sequence number assigned to it by the channel.
-   *
-   * @deprecated sequence numbers are assigned by the repository, per participation: use {@link
-   *     #sendEvent(String, DeltaEvent)}
-   */
-  @Deprecated
-  default void sendEvent(
-      @NotNull String participationId, @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    throw new UnsupportedOperationException("This channel does not support targeted events");
-  }
-
-  /**
    * Sends an event to the given participation. It is used by the repository side of a channel: the
    * channel is the connection the participation is bound to, and the event already carries the
    * sequence number assigned to it by the repository (sequence numbers are per participation).

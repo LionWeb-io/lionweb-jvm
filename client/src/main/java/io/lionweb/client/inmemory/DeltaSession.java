@@ -2,6 +2,7 @@ package io.lionweb.client.inmemory;
 
 import io.lionweb.client.delta.DeltaChannel;
 import io.lionweb.client.delta.messages.DeltaEvent;
+import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,8 +22,8 @@ final class DeltaSession {
   volatile @Nullable ParticipationManager.Participation participation;
 
   DeltaSession(@NotNull String repositoryName, @NotNull DeltaChannel channel) {
-    this.repositoryName = repositoryName;
-    this.channel = channel;
+    this.repositoryName = Objects.requireNonNull(repositoryName, "repositoryName must not be null");
+    this.channel = Objects.requireNonNull(channel, "channel must not be null");
   }
 
   /** Sends an event, already numbered for the given participation, through this connection. */
