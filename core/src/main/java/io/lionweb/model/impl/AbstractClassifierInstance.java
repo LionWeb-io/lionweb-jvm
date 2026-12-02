@@ -130,6 +130,30 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
     return index;
   }
 
+  @Override
+  public void addAnnotation(int index, @Nonnull AnnotationInstance instance) {
+    Objects.requireNonNull(instance, "instance should not be null");
+    int size = annotations == null ? 0 : annotations.size();
+    if (index < 0 || index > size) {
+      throw new IndexOutOfBoundsException("Index " + index + " out of range [0, " + size + "]");
+    }
+    if (this.annotations == null) {
+      this.annotations = new ArrayList<>();
+    }
+    if (containsAnnotation(instance.getID(), instance)) {
+      throw new IllegalArgumentException("Annotation " + instance.getID() + " is already present");
+    }
+    // The instance is inserted before setting its parent: in this way the addAnnotation invoked by
+    // setAnnotated finds it already present and does not append it a second time
+    this.annotations.add(index, instance);
+    if (instance instanceof DynamicAnnotationInstance) {
+      ((DynamicAnnotationInstance) instance).setAnnotated(this);
+    }
+    if (partitionObserverCache != null) {
+      partitionObserverCache.annotationAdded(this, index, instance);
+    }
+  }
+
   // Public methods for containments
 
   @Override
