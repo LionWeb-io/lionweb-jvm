@@ -46,6 +46,36 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
    */
   int removeAnnotation(@Nonnull AnnotationInstance instance);
 
+  /**
+   * Add the annotation at the given position among the annotations of this classifier instance. The
+   * annotations at positions greater than or equal to {@code index} are shifted by one.
+   *
+   * <p>The default implementation only supports appending (i.e., {@code index} equal to the number
+   * of annotations): implementations able to insert annotations at arbitrary positions should
+   * override it.
+   *
+   * @param index the position at which the annotation is inserted, between 0 and the number of
+   *     annotations (inclusive)
+   * @param instance the annotation to add
+   * @throws IndexOutOfBoundsException if the index is out of range
+   * @throws IllegalArgumentException if the annotation is already present
+   * @throws UnsupportedOperationException if the implementation does not support inserting the
+   *     annotation at the given position
+   */
+  default void addAnnotation(int index, @Nonnull AnnotationInstance instance) {
+    int size = getAnnotations().size();
+    if (index < 0 || index > size) {
+      throw new IndexOutOfBoundsException("Index " + index + " out of range [0, " + size + "]");
+    }
+    if (index != size) {
+      throw new UnsupportedOperationException(
+          "Inserting annotations at a given position is not supported by " + getClass().getName());
+    }
+    if (!addAnnotation(instance)) {
+      throw new IllegalArgumentException("Annotation " + instance.getID() + " is already present");
+    }
+  }
+
   String getID();
 
   T getClassifier();
