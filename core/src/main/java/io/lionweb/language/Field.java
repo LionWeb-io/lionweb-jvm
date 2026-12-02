@@ -1,5 +1,6 @@
 package io.lionweb.language;
 
+import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.ClassifierInstanceUtils;
 import io.lionweb.model.impl.M3Node;
@@ -10,6 +11,15 @@ import javax.annotation.Nullable;
 public class Field extends M3Node<Field> implements NamespacedEntity, IKeyed<Field> {
 
   public Field() {}
+
+  public Field(@Nonnull LionWebVersion lionWebVersion) {
+    super(lionWebVersion);
+  }
+
+  public Field(@Nonnull LionWebVersion lionWebVersion, @Nullable String id) {
+    super(lionWebVersion);
+    setID(id);
+  }
 
   public Field(@Nullable String name) {
     setName(name);

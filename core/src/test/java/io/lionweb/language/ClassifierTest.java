@@ -41,6 +41,10 @@ public class ClassifierTest {
         LionCore.getLanguage(LionWebVersion.v2024_1).getPropertyByName("name"),
         LionCore.getLanguage(LionWebVersion.v2024_1)
             .getPropertyByID("LionCore-builtins-INamed-name-2024-1"));
+    assertEquals(
+        LionCore.getLanguage(LionWebVersion.v2026_1).getPropertyByName("name"),
+        LionCore.getLanguage(LionWebVersion.v2026_1)
+            .getPropertyByID("LionCore-builtins-INamed-name-2026-1"));
   }
 
   @Test
@@ -52,6 +56,10 @@ public class ClassifierTest {
         LionCore.getLanguage(LionWebVersion.v2024_1).getContainmentByName("entities"),
         LionCore.getLanguage(LionWebVersion.v2024_1)
             .getContainmentByID("-id-Language-entities-2024-1"));
+    assertEquals(
+        LionCore.getLanguage(LionWebVersion.v2026_1).getContainmentByName("entities"),
+        LionCore.getLanguage(LionWebVersion.v2026_1)
+            .getContainmentByID("-id-Language-entities-2026-1"));
   }
 
   @Test
@@ -63,6 +71,10 @@ public class ClassifierTest {
         LionCore.getLanguage(LionWebVersion.v2024_1).getReferenceByName("dependsOn"),
         LionCore.getLanguage(LionWebVersion.v2024_1)
             .getReferenceByID("-id-Language-dependsOn-2024-1"));
+    assertEquals(
+        LionCore.getLanguage(LionWebVersion.v2026_1).getReferenceByName("dependsOn"),
+        LionCore.getLanguage(LionWebVersion.v2026_1)
+            .getReferenceByID("-id-Language-dependsOn-2026-1"));
   }
 
   @Test
