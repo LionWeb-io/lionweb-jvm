@@ -1,12 +1,12 @@
 package io.lionweb.client.delta.messages.events.annotations;
 
-import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableDeltaEvent;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
 /** New node newAnnotation has been added to parent's annotations at index. */
-public class AnnotationAdded extends BaseDeltaEvent<AnnotationAdded> {
+public class AnnotationAdded extends SplittableDeltaEvent<AnnotationAdded> {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newAnnotation;
   public final int index;

@@ -25,6 +25,18 @@ public class ListPartitionsRequest extends DeltaQuery {
     super(queryId);
   }
 
+  /**
+   * @param depthLimit the maximum depth of the node tree to include in the response (0 = partitions
+   *     only)
+   */
+  public ListPartitionsRequest(@NotNull String queryId, int depthLimit) {
+    super(queryId);
+    if (depthLimit < 0) {
+      throw new IllegalArgumentException("depthLimit must be non-negative");
+    }
+    this.depthLimit = depthLimit;
+  }
+
   @Override
   public String toString() {
     return "ListPartitionsRequest{" + "queryId='" + queryId + '\'' + '}';

@@ -35,11 +35,11 @@ public class DeltaNodeMutationsTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -70,11 +70,11 @@ public class DeltaNodeMutationsTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -105,11 +105,11 @@ public class DeltaNodeMutationsTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -162,11 +162,11 @@ public class DeltaNodeMutationsTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -207,10 +207,10 @@ public class DeltaNodeMutationsTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
 
     // Use the MetaPointer of an arbitrary target classifier

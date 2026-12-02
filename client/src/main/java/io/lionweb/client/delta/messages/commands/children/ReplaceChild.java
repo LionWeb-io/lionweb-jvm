@@ -1,6 +1,6 @@
 package io.lionweb.client.delta.messages.commands.children;
 
-import io.lionweb.client.delta.messages.DeltaCommand;
+import io.lionweb.client.delta.messages.SplittableDeltaCommand;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
  * Delete current child replacedChild inside parent's containment at index, and all its descendants
  * (including annotation instances). Does NOT change references to any of the deleted nodes
  */
-public final class ReplaceChild extends DeltaCommand {
+public final class ReplaceChild extends SplittableDeltaCommand {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newChild;
   public final @NotNull MetaPointer containment;

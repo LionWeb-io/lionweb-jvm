@@ -56,6 +56,49 @@ public class AbstractClassifierInstanceTest {
   }
 
   @Test
+  public void addAnnotationAtIndex() {
+    Annotation annotation = new Annotation();
+    annotation.setID("annotation-A");
+    Concept concept = new Concept();
+    concept.setID("concept-A");
+    concept.setPartition(true);
+
+    DynamicNode n1 = new DynamicNode("n1", concept);
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+    DynamicAnnotationInstance ann1 = new DynamicAnnotationInstance("ann1", annotation);
+    DynamicAnnotationInstance ann2 = new DynamicAnnotationInstance("ann2", annotation);
+    DynamicAnnotationInstance ann3 = new DynamicAnnotationInstance("ann3", annotation);
+
+    n1.addAnnotation(0, ann1);
+    n1.addAnnotation(0, ann2);
+    n1.addAnnotation(1, ann3);
+    assertEquals(Arrays.asList(ann2, ann3, ann1), n1.getAnnotations());
+    assertSame(n1, ann1.getParent());
+    assertSame(n1, ann3.getParent());
+    assertEquals(
+        Arrays.asList(
+            new MockPartitionObserver.AnnotationAddedRecord(n1, 0, ann1),
+            new MockPartitionObserver.AnnotationAddedRecord(n1, 0, ann2),
+            new MockPartitionObserver.AnnotationAddedRecord(n1, 1, ann3)),
+        observer.getRecords());
+
+    assertThrows(IndexOutOfBoundsException.class, () -> n1.addAnnotation(4, ann1));
+    assertThrows(IndexOutOfBoundsException.class, () -> n1.addAnnotation(-1, ann1));
+    assertThrows(IllegalArgumentException.class, () -> n1.addAnnotation(0, ann1));
+    assertEquals(Arrays.asList(ann2, ann3, ann1), n1.getAnnotations());
+
+    // An annotation attached to another node is moved
+    DynamicNode n2 = new DynamicNode("n2", concept);
+    DynamicAnnotationInstance ann4 = new DynamicAnnotationInstance("ann4", annotation);
+    n2.addAnnotation(ann4);
+    n1.addAnnotation(3, ann4);
+    assertEquals(Arrays.asList(ann2, ann3, ann1, ann4), n1.getAnnotations());
+    assertEquals(Collections.emptyList(), n2.getAnnotations());
+    assertSame(n1, ann4.getParent());
+  }
+
+  @Test
   public void removeAnnotation() {
     Annotation annotation = new Annotation();
     annotation.setID("annotation-A");

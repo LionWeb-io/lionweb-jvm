@@ -10,16 +10,20 @@ import org.jetbrains.annotations.NotNull;
 
 public abstract class AbstractDeltaProtocolTest {
 
+  /** The id of the repository created by {@link #createServerWithRepository()}. */
+  protected static final String REPOSITORY_ID = "MyRepo";
+
   protected @NotNull InMemoryServer createServerWithRepository() {
     InMemoryServer server = new InMemoryServer();
     server.createRepository(
-        new RepositoryConfiguration("MyRepo", LionWebVersion.v2024_1, HistorySupport.DISABLED));
+        new RepositoryConfiguration(
+            REPOSITORY_ID, LionWebVersion.v2024_1, HistorySupport.DISABLED));
     return server;
   }
 
   protected @NotNull DeltaChannel prepareChannel(@NotNull InMemoryServer server) {
     DeltaChannel channel = new InMemoryDeltaChannel();
-    server.monitorDeltaChannel("MyRepo", channel);
+    server.monitorDeltaChannel(REPOSITORY_ID, channel);
     return channel;
   }
 

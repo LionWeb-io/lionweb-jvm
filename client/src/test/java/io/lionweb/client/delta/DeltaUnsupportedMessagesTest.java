@@ -56,7 +56,9 @@ public class DeltaUnsupportedMessagesTest extends AbstractDeltaProtocolTest {
 
     DeltaQueryResponse signOn =
         channel.sendQuery(
-            queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "my-client-1"));
+            queryId ->
+                new SignOnRequest(
+                    queryId, DeltaProtocolVersion.v2026_1, "my-client-1", REPOSITORY_ID));
     String participationId = ((SignOnResponse) signOn).participationId;
 
     // Error events are delivered only to the participation which issued the command

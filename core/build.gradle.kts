@@ -84,32 +84,45 @@ mavenPublishing {
 
 val integrationTestResources : File = File(project.layout.buildDirectory.get().asFile, "integrationTestResources")
 
+// The lionweb-integration-testing commit the integration tests run against (see gradle.properties)
+val integrationTestingCommit = project.property("lionwebIntegrationTestingCommitID") as String
+
 val downloadIntegrationTestResources = tasks.register("downloadIntegrationTestResources") {
     val repoURL = "https://github.com/LionWeb-io/lionweb-integration-testing.git"
     doLast {
         val destinationDir = integrationTestResources
-        if (destinationDir.exists()) {
+        val pinFile = File(destinationDir, ".pinned-commit")
+        if (destinationDir.exists() && pinFile.exists() && pinFile.readText().trim() == integrationTestingCommit) {
             logger.info("Not downloading integration test resources as directory ${destinationDir.absolutePath} exist")
         } else {
-            val cmdLine = "git clone --depth 1 $repoURL ${destinationDir.absolutePath}"
-            logger.info("About to download integration test using this command: $cmdLine")
-            val process = ProcessBuilder()
-                .command(cmdLine.split(" "))
-                .directory(project.layout.buildDirectory.get().asFile)
-                .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-                .redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start()
-            val finished = process.waitFor(60, TimeUnit.SECONDS)
-            if (logger.isInfoEnabled) {
-                logger.info("--- Git process output - start ---")
-                logger.info(process.inputStream.reader().readText())
-                logger.info("--- Git process output - end ---")
+            // Missing, or a clone of a different (or unpinned) commit: download it again
+            destinationDir.deleteRecursively()
+            destinationDir.mkdirs()
+            fun git(vararg args: String) {
+                val cmdLine = listOf("git") + args
+                logger.info("About to download integration test resources using this command: $cmdLine")
+                val process = ProcessBuilder()
+                    .command(cmdLine)
+                    .directory(destinationDir)
+                    .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+                    .redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .start()
+                val finished = process.waitFor(60, TimeUnit.SECONDS)
+                if (!finished) {
+                    throw RuntimeException("Unable to run $cmdLine for $repoURL in 60 seconds, giving up")
+                }
+                if (process.exitValue() != 0) {
+                    throw RuntimeException("Command $cmdLine for $repoURL failed with exit code ${process.exitValue()}")
+                }
             }
-            if (!finished) {
-                throw RuntimeException("Unable to download the repository $repoURL in 60 seconds, giving up")
-            } else {
-                logger.info("Downloaded integration test resources repo from $repoURL in directory ${destinationDir.absolutePath}")
-            }
+            git("init", "--quiet")
+            git("fetch", "--quiet", "--depth", "1", repoURL, integrationTestingCommit)
+            git("checkout", "--quiet", "FETCH_HEAD")
+            pinFile.writeText(integrationTestingCommit)
+            logger.info(
+                "Downloaded integration test resources repo from $repoURL at $integrationTestingCommit " +
+                    "in directory ${destinationDir.absolutePath}",
+            )
         }
         require(destinationDir.exists() && destinationDir.isDirectory) {
             throw IllegalStateException("Directory $destinationDir does not exist or is not a directory")

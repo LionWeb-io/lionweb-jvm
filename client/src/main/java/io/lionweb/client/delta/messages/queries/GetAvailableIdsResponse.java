@@ -21,6 +21,11 @@ public class GetAvailableIdsResponse extends DeltaQueryResponse {
     this.ids = ids;
   }
 
+  /** The reserved node IDs. The returned array is the one held by this response. */
+  public @NotNull String[] getIds() {
+    return ids;
+  }
+
   @Override
   public String toString() {
     return "GetAvailableIdsResponse{"

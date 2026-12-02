@@ -11,15 +11,15 @@ import org.jetbrains.annotations.NotNull;
  * @see <a href="https://lionweb.io/specification/delta/delta-api.html">LionWeb Delta API
  *     specification</a>
  */
-public class ReconnectRequest extends DeltaQuery {
+public final class ReconnectRequest extends DeltaQuery {
   /** The version of the delta protocol (e.g. "2026.1"). */
-  public DeltaProtocolVersion deltaProtocolVersion;
+  public final @NotNull DeltaProtocolVersion deltaProtocolVersion;
 
   /** The identifier this client uses to identify itself. */
-  public String clientId;
+  public final @NotNull String clientId;
 
   /** The identifier of the repository the client wants to reconnect to. */
-  public String repositoryId;
+  public final @NotNull String repositoryId;
 
   /** The participation ID from the previous session. */
   public final @NotNull String participationId;
@@ -28,8 +28,19 @@ public class ReconnectRequest extends DeltaQuery {
   public final long lastReceivedSequenceNumber;
 
   public ReconnectRequest(
-      @NotNull String queryId, @NotNull String participationId, long lastReceivedSequenceNumber) {
+      @NotNull String queryId,
+      @NotNull DeltaProtocolVersion deltaProtocolVersion,
+      @NotNull String clientId,
+      @NotNull String repositoryId,
+      @NotNull String participationId,
+      long lastReceivedSequenceNumber) {
     super(queryId);
+    Objects.requireNonNull(deltaProtocolVersion, "deltaProtocolVersion must not be null");
+    Objects.requireNonNull(clientId, "clientId must not be null");
+    Objects.requireNonNull(repositoryId, "repositoryId must not be null");
+    this.deltaProtocolVersion = deltaProtocolVersion;
+    this.clientId = clientId;
+    this.repositoryId = repositoryId;
     Objects.requireNonNull(participationId, "participationId must not be null");
     this.participationId = participationId;
     this.lastReceivedSequenceNumber = lastReceivedSequenceNumber;

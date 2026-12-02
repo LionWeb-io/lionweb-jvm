@@ -55,8 +55,6 @@ public final class MoveAnnotationFromOtherParent extends DeltaCommand {
         + ", commandId='"
         + commandId
         + '\''
-        + ", split="
-        + split
         + ", additionalInfos="
         + additionalInfos
         + '}';

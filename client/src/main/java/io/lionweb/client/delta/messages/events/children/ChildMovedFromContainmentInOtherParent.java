@@ -6,8 +6,8 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public final class ChildMovedFromOtherContainment
-    extends BaseDeltaEvent<ChildMovedFromOtherContainment> {
+public final class ChildMovedFromContainmentInOtherParent
+    extends BaseDeltaEvent<ChildMovedFromContainmentInOtherParent> {
   /** The new parent node after the move. */
   public final @NotNull String newParent;
 
@@ -29,7 +29,7 @@ public final class ChildMovedFromOtherContainment
   /** The old index in the containment before the move. */
   public int oldIndex;
 
-  public ChildMovedFromOtherContainment(
+  public ChildMovedFromContainmentInOtherParent(
       int sequenceNumber,
       @NotNull String newParent,
       @NotNull MetaPointer newContainment,
@@ -50,7 +50,7 @@ public final class ChildMovedFromOtherContainment
 
   @Override
   public String toString() {
-    return "ChildMovedFromOtherContainment{"
+    return "ChildMovedFromContainmentInOtherParent{"
         + "newParent='"
         + newParent
         + '\''

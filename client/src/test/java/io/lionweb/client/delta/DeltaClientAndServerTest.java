@@ -45,10 +45,10 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(language1);
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(language2);
 
@@ -82,7 +82,7 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client = new DeltaClient(channel, "my-client-1");
+    DeltaClient client = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     client.monitorPartition(language1);
@@ -116,10 +116,10 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
 
     client1.monitorPartition(language1);
@@ -158,10 +158,10 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
 
     client1.monitorPartition(language1);
@@ -212,7 +212,7 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
-    DeltaClient client = new DeltaClient(channel, "my-client-1");
+    DeltaClient client = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client.sendSignOnRequest();
     client.monitorPartition(language1);
 
@@ -286,10 +286,10 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
 
     client1.monitorPartition(language1);

@@ -1,6 +1,6 @@
 package io.lionweb.client.delta.messages.commands.annotations;
 
-import io.lionweb.client.delta.messages.DeltaCommand;
+import io.lionweb.client.delta.messages.SplittableDeltaCommand;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  * exist in the repository. Nodes in that subtree MAY have references to already existing nodes, and
  * already existing nodes MAY have references to nodes in that subtree.
  */
-public final class AddAnnotation extends DeltaCommand {
+public final class AddAnnotation extends SplittableDeltaCommand {
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newAnnotation;
   public final int index;

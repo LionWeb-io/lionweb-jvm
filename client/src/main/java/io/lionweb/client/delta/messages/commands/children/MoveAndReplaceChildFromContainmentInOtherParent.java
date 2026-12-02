@@ -80,8 +80,6 @@ public final class MoveAndReplaceChildFromContainmentInOtherParent extends Delta
         + ", commandId='"
         + commandId
         + '\''
-        + ", split="
-        + split
         + ", additionalInfos="
         + additionalInfos
         + '}';

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  * @see <a href="https://lionweb.io/specification/delta/delta-api.html">LionWeb Delta API
  *     specification</a>
  */
-public class SignOnRequest extends DeltaQuery {
+public final class SignOnRequest extends DeltaQuery {
   /** The version string of the delta protocol (e.g. "2026.1"). */
   public final @NotNull DeltaProtocolVersion deltaProtocolVersion;
 
@@ -19,17 +19,20 @@ public class SignOnRequest extends DeltaQuery {
   public final @NotNull String clientId;
 
   /** The identifier of the repository the client wants to connect to. */
-  public @NotNull String repositoryId;
+  public final @NotNull String repositoryId;
 
   public SignOnRequest(
       @NotNull String queryId,
       @NotNull DeltaProtocolVersion deltaProtocolVersion,
-      @NotNull String clientId) {
+      @NotNull String clientId,
+      @NotNull String repositoryId) {
     super(queryId);
     Objects.requireNonNull(deltaProtocolVersion, "deltaProtocolVersion must not be null");
     Objects.requireNonNull(clientId, "clientId must not be null");
+    Objects.requireNonNull(repositoryId, "repositoryId must not be null");
     this.deltaProtocolVersion = deltaProtocolVersion;
     this.clientId = clientId;
+    this.repositoryId = repositoryId;
   }
 
   @Override
