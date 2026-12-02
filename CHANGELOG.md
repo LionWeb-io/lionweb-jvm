@@ -1,5 +1,18 @@
 # Changelog
 
+### Version 1.6.0
+
+* Bulk API 2026.1: command ids, additional infos and the depth limit of `listPartitions` (issue #470). The client stays compatible with 2024.1 repositories, such as the current lionweb-repository:
+  * Every bulk command (`ids`, `listPartitions`, `createPartitions`, `deletePartitions`, `store`, `retrieve`) sent by the HTTP client carries a `commandId` query parameter. Ids are generated cheaply (the client id, a random part chosen once per client and a counter) unless given by the caller through the new `BulkCommandOptions` (package `io.lionweb.client.api`), accepted by new overloads of `LionWebBulkClient` (`store`, `createPartitions`, `deletePartitions`, `listPartitions`, `retrieve`, `ids`, `storeChunk`, `createPartitionsFromChunk`, `listPartitionsAsChunk`, `rawStore`, `rawCreatePartitions`) and of the `ClientFor*` classes
+  * `BulkCommandOptions` also carries the additional infos of the request, sent as a JSON array in the `additionalInfos` query parameter, so that the body of `store` and `createPartitions` is still the chunk itself and can be streamed. `ResponseMessage` represents additional infos too: it gains the optional `distribute` flag (`isDistribute()`, new constructor) and `toJson()`. Additional infos to distribute are rejected by the client for `listPartitions`, `retrieve` and `ids`, as in the specification
+  * Responses are read from `additionalInfos` and, when absent, from `messages`, in `ResponseMessage.fromResponse`, `BulkRequestFailureException.getMessages()`, the `ResponseMessagesListener` (also for streamed retrieves) and when reading the `RepoVersion`. Responses with neither, or with malformed messages, no longer fail
+  * New `listPartitions(int depthLimit)` on `BulkAPIClient` and `LionWebBulkClient`, returning the partitions with their descendants up to the given depth reachable from them, and `listPartitionsAsChunk(int depthLimit)` on `ChunkLevelBulkAPIClient`, returning all the nodes. The existing `listPartitions()`, `listPartitionsIDs()` and `listPartitionsWithVersion()` now send `depthLimit=0` explicitly and keep returning only the partitions. Default implementations in the interfaces (used by the in-memory clients) list the partitions and then retrieve them
+* HTTP bulk server: 2026.1 bulk API (issue #470):
+  * **Breaking change**: `listPartitions` honours `depthLimit` and, as in the 2026.1 specification, returns the partitions with all their descendants when `depthLimit` is omitted (it returned only the partitions before). Invalid values are reported with `DepthLimitIncorrect`. Clients of version 1.5.x or earlier, which do not send `depthLimit`, receive the descendants too, but their `listPartitions()` and `listPartitionsIDs()` results are not affected. Other clients should send `depthLimit=0` to list only the partitions
+  * The messages of responses are reported under both `additionalInfos` (2026.1) and `messages` (2024.1, read by clients of version 1.5.x or earlier). `RepoVersion` stays the last message
+  * The `commandId` query parameter is accepted (not required) and echoed in the `commandId` member of the response; the `additionalInfos` query parameter is validated, but otherwise ignored. See `SPEC_DEVIATIONS.md`
+* Kotlin client: `createPartition` accepts partitions with children, as allowed by the 2026.1 specification (issue #470)
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):

@@ -77,10 +77,11 @@ class LionWebClient(
 
     // Partitions
 
+    /**
+     * Create a partition. Since the 2026.1 bulk API specification, the partition can be sent with its descendants. Older
+     * repositories may reject partitions with children.
+     */
     fun createPartition(node: Node) {
-        if (node.children.isNotEmpty()) {
-            throw IllegalArgumentException("When creating a partition, please specify a single node")
-        }
         jRepoClient.createPartition(node)
     }
 

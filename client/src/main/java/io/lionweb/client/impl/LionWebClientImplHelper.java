@@ -2,6 +2,7 @@ package io.lionweb.client.impl;
 
 import com.google.gson.*;
 import io.lionweb.client.BulkRequestFailureException;
+import io.lionweb.client.api.BulkCommandOptions;
 import io.lionweb.client.api.BulkResponseKeys;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.client.api.ResponseMessage;
@@ -77,6 +78,52 @@ abstract class LionWebClientImplHelper {
     return rq;
   }
 
+  /**
+   * Build the request of a bulk command: besides the given query parameters, it carries the command
+   * id (given by the options or generated) and the additional infos of the options, if any.
+   *
+   * @param options the options of the command, or null for requests which are not bulk commands
+   *     (e.g., history requests), which then carry neither command id nor additional infos
+   * @param distributable whether the command accepts additional infos to distribute (only
+   *     createPartitions, deletePartitions and store do)
+   */
+  protected Request.Builder buildCommandRequest(
+      String api,
+      Map<String, String> params,
+      @Nullable BulkCommandOptions options,
+      boolean distributable) {
+    HttpUrl.Builder urlBuilder = buildURL(api, true, true);
+    if (!params.isEmpty()) {
+      for (Map.Entry<String, String> entry : params.entrySet()) {
+        urlBuilder.addQueryParameter(entry.getKey(), entry.getValue());
+      }
+    }
+    if (options != null) {
+      addCommandParameters(urlBuilder, options, distributable);
+    }
+    return considerAuthenticationToken(new Request.Builder().url(urlBuilder.build()));
+  }
+
+  private void addCommandParameters(
+      HttpUrl.Builder urlBuilder, BulkCommandOptions options, boolean distributable) {
+    String commandId = options.getCommandId();
+    urlBuilder.addQueryParameter(
+        BulkResponseKeys.COMMAND_ID, commandId == null ? conf.nextCommandId() : commandId);
+    List<ResponseMessage> additionalInfos = options.getAdditionalInfos();
+    if (!additionalInfos.isEmpty()) {
+      JsonArray array = new JsonArray(additionalInfos.size());
+      for (ResponseMessage additionalInfo : additionalInfos) {
+        if (additionalInfo.isDistribute() && !distributable) {
+          throw new IllegalArgumentException(
+              "Additional infos can be distributed only by the createPartitions, deletePartitions"
+                  + " and store commands");
+        }
+        array.add(additionalInfo.toJson());
+      }
+      urlBuilder.addQueryParameter(BulkResponseKeys.REQUEST_ADDITIONAL_INFOS, gson.toJson(array));
+    }
+  }
+
   protected <R> R performCall(Request request, ResponseHandler<R> responseHandler)
       throws IOException {
     try (Response response = conf.getHttpClient().newCall(request).execute()) {
@@ -135,7 +182,16 @@ abstract class LionWebClientImplHelper {
 
   /** Build the request listing the partitions, for the given API and query parameters. */
   protected Request buildListPartitionsRequest(String api, Map<String, String> params) {
-    return buildRequest(api, true, true, true, params)
+    return buildListPartitionsRequest(api, params, null);
+  }
+
+  /**
+   * Build the request listing the partitions, for the given API, query parameters and command
+   * options (null when the request is not a bulk command).
+   */
+  protected Request buildListPartitionsRequest(
+      String api, Map<String, String> params, @Nullable BulkCommandOptions options) {
+    return buildCommandRequest(api, params, options, false)
         .addHeader("Accept-Encoding", "gzip")
         .post(RequestBody.create(new byte[0], null))
         .build();
@@ -147,17 +203,54 @@ abstract class LionWebClientImplHelper {
     return performJsonCall(request, this::nodesOf);
   }
 
+  protected static final String BULK_LIST_PARTITIONS = "/bulk/listPartitions";
+
+  /**
+   * List the partitions through the bulk API, returning only the partitions themselves (the nodes
+   * without parent): their descendants, if requested through the depth limit, are reachable from
+   * them.
+   */
+  protected List<Node> listPartitionRoots(Map<String, String> params, BulkCommandOptions options)
+      throws IOException {
+    Request request = buildListPartitionsRequest(BULK_LIST_PARTITIONS, params, options);
+    return performJsonCall(request, responseData -> partitionsOf(nodesOf(responseData)));
+  }
+
+  /**
+   * The nodes without parent, i.e., the partitions. A repository not supporting the depth limit of
+   * listPartitions (introduced in 2026.1) returns only partitions anyway.
+   */
+  private static List<Node> partitionsOf(List<Node> nodes) {
+    // Usually the response contains only partitions: no need to copy the list then
+    boolean onlyPartitions = true;
+    for (int i = 0, size = nodes.size(); i < size; i++) {
+      Node n = nodes.get(i);
+      if (n.isProxy() || n.getParent() != null) {
+        onlyPartitions = false;
+        break;
+      }
+    }
+    if (onlyPartitions) {
+      return nodes;
+    }
+    return nodes.stream()
+        .filter(n -> !n.isProxy() && n.getParent() == null)
+        .collect(Collectors.toList());
+  }
+
   /**
    * Like {@link #listPartitionsNodes(String, Map)}, also returning the repository version reported
    * in the same response.
    */
   protected VersionedResult<List<Node>> listPartitionsNodesWithVersion(
-      String api, Map<String, String> params) throws IOException {
-    Request request = buildListPartitionsRequest(api, params);
+      String api, Map<String, String> params, @Nullable BulkCommandOptions options)
+      throws IOException {
+    Request request = buildListPartitionsRequest(api, params, options);
     return performJsonCall(
         request,
         responseData ->
-            new VersionedResult<>(nodesOf(responseData), getRepoVersionFromResponse(responseData)));
+            new VersionedResult<>(
+                partitionsOf(nodesOf(responseData)), getRepoVersionFromResponse(responseData)));
   }
 
   private List<Node> nodesOf(JsonObject responseData) {
@@ -178,8 +271,20 @@ abstract class LionWebClientImplHelper {
 
   protected Request buildRetrieveRequest(
       String api, List<String> nodeIds, Map<String, String> params) {
+    return buildRetrieveRequest(api, nodeIds, params, null);
+  }
+
+  /**
+   * Build a retrieve request, carrying the given command options (null when the request is not a
+   * bulk command).
+   */
+  protected Request buildRetrieveRequest(
+      String api,
+      List<String> nodeIds,
+      Map<String, String> params,
+      @Nullable BulkCommandOptions options) {
     String bodyJson = retrieveRequestBody(nodeIds);
-    return buildRequest(api, true, true, true, params)
+    return buildCommandRequest(api, params, options, false)
         .post(RequestBody.create(bodyJson, JSON))
         .build();
   }
@@ -187,7 +292,20 @@ abstract class LionWebClientImplHelper {
   /** Retrieve the nodes and return only the roots of the trees returned. */
   protected List<Node> retrieveRoots(String api, List<String> nodeIds, Map<String, String> params)
       throws IOException {
-    Request request = buildRetrieveRequest(api, nodeIds, params);
+    return retrieveRoots(api, nodeIds, params, null);
+  }
+
+  /**
+   * Retrieve the nodes and return only the roots of the trees returned, carrying the given command
+   * options (null when the request is not a bulk command).
+   */
+  protected List<Node> retrieveRoots(
+      String api,
+      List<String> nodeIds,
+      Map<String, String> params,
+      @Nullable BulkCommandOptions options)
+      throws IOException {
+    Request request = buildRetrieveRequest(api, nodeIds, params, options);
     return performJsonCall(request, this::rootsOf);
   }
 
@@ -196,8 +314,12 @@ abstract class LionWebClientImplHelper {
    * in the same response.
    */
   protected VersionedResult<List<Node>> retrieveRootsWithVersion(
-      String api, List<String> nodeIds, Map<String, String> params) throws IOException {
-    Request request = buildRetrieveRequest(api, nodeIds, params);
+      String api,
+      List<String> nodeIds,
+      Map<String, String> params,
+      @Nullable BulkCommandOptions options)
+      throws IOException {
+    Request request = buildRetrieveRequest(api, nodeIds, params, options);
     return performJsonCall(
         request,
         responseData ->
@@ -235,26 +357,36 @@ abstract class LionWebClientImplHelper {
 
   /**
    * The version reported by the {@code RepoVersion} message of the response, or null if the
-   * response has no such message.
+   * response has no such message. Messages are read from the {@code additionalInfos} array (2026.1)
+   * or, when it is absent, from the {@code messages} array (2024.1).
    */
   protected @Nullable RepositoryVersionToken getRepoVersionFromResponse(JsonObject responseData) {
-    JsonElement messagesElement = responseData.get(BulkResponseKeys.MESSAGES);
-    if (messagesElement == null || !messagesElement.isJsonArray()) {
+    JsonArray messages = ResponseMessage.messagesArray(responseData);
+    if (messages == null) {
       return null;
     }
-    JsonArray messages = messagesElement.getAsJsonArray();
-    for (int i = 0, size = messages.size(); i < size; i++) {
-      JsonObject message = messages.get(i).getAsJsonObject();
-      if (BulkResponseKeys.REPO_VERSION_KIND.equals(
-          message.get(BulkResponseKeys.MESSAGE_KIND).getAsString())) {
-        long version =
-            message
-                .get(BulkResponseKeys.MESSAGE_DATA)
-                .getAsJsonObject()
-                .get(BulkResponseKeys.REPO_VERSION_VERSION)
-                .getAsLong();
-        return new RepositoryVersionToken(Long.toString(version));
+    // The RepoVersion message is the last one, in the responses of our server
+    for (int i = messages.size() - 1; i >= 0; i--) {
+      JsonElement element = messages.get(i);
+      if (!element.isJsonObject()) {
+        continue;
       }
+      JsonObject message = element.getAsJsonObject();
+      JsonElement kind = message.get(BulkResponseKeys.MESSAGE_KIND);
+      if (kind == null
+          || !kind.isJsonPrimitive()
+          || !BulkResponseKeys.REPO_VERSION_KIND.equals(kind.getAsString())) {
+        continue;
+      }
+      JsonElement data = message.get(BulkResponseKeys.MESSAGE_DATA);
+      JsonElement version =
+          data != null && data.isJsonObject()
+              ? data.getAsJsonObject().get(BulkResponseKeys.REPO_VERSION_VERSION)
+              : null;
+      if (version == null || !version.isJsonPrimitive()) {
+        return null;
+      }
+      return new RepositoryVersionToken(Long.toString(version.getAsLong()));
     }
     return null;
   }

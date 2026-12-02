@@ -30,11 +30,12 @@ import org.jetbrains.annotations.Nullable;
  * The nodes of the chunk contained in the response of a repository (e.g., to a retrieve request),
  * read incrementally from the body of the response, as they are returned.
  *
- * <p>The members of the response other than {@code chunk} ({@code success}, {@code messages}) can
- * precede or follow the chunk. A response reporting failure before the chunk is reported when the
- * instance is created, while one reporting failure after the chunk is reported once the nodes have
- * been read. The messages are passed to the {@link ResponseMessagesListener} once the whole
- * response has been read.
+ * <p>The members of the response other than {@code chunk} ({@code success}, {@code additionalInfos}
+ * or {@code messages}, ...) can precede or follow the chunk. A response reporting failure before
+ * the chunk is reported when the instance is created, while one reporting failure after the chunk
+ * is reported once the nodes have been read. The messages (read from {@code additionalInfos} or,
+ * when absent, from {@code messages}) are passed to the {@link ResponseMessagesListener} once the
+ * whole response has been read.
  *
  * <p>The HTTP response is released when all the nodes have been read, when an error occurs or when
  * the instance is closed.

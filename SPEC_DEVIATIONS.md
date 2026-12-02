@@ -74,3 +74,36 @@ you pay its cost only when you ask for it.
 It cannot detect unspecified members or duplicate JSON keys, because these are lost when the JSON
 is parsed. For the same reason it cannot see the languages that were added automatically or
 dropped while reading.
+
+## Bulk API 2026.1: HTTP binding of command ids and additional infos
+
+Decided in [#470](https://github.com/LionWeb-io/lionweb-jvm/issues/470).
+
+The [2026.1 bulk API specification](https://lionweb.io/specification/2026.1/bulk/repo-access-api.html)
+defines the parameters of the commands, but no HTTP binding. lionweb-repository, the reference
+repository, has not adopted it yet: it still reports `messages` and ignores `commandId`. LionWeb
+JVM stays compatible with it, and with clients of version 1.5.x or earlier, as follows.
+
+### Command ids
+
+- The client sends the command id of every bulk command in the `commandId` query parameter, like
+  the other parameters (`depthLimit`, `count`, ...). It is generated unless the caller gives one.
+- The specification says every command MUST carry a command id. The HTTP bulk server does not
+  require it, as older clients do not send it, and does not check its format.
+- The specification defines no command id in responses. The HTTP bulk server echoes the command
+  id, when given, in a `commandId` member of the response.
+
+### Additional infos
+
+- The client sends the additional infos of a request as a JSON array in the `additionalInfos`
+  query parameter. The body of `store` and `createPartitions` is the chunk itself (and the client
+  streams it), so it cannot carry them without wrapping the chunk.
+- The HTTP bulk server reports the additional infos of its responses under both `additionalInfos`
+  (2026.1) and `messages` (2024.1, read by clients of version 1.5.x or earlier and by other 2024.1
+  clients), with the same content. The `RepoVersion` message is the last one. The client reads
+  `additionalInfos`, falling back to `messages`.
+- The HTTP bulk server checks the additional infos of requests (a JSON array of objects with a
+  `kind`; `distribute` only for `createPartitions`, `deletePartitions` and `store`) but otherwise
+  ignores them: those with `distribute: true` are not copied to delta events.
+- The kinds of additional infos still marked `#TODO#` in the specification are not used: the
+  existing message kinds (`IdNotFound`, `DepthLimitIncorrect`, ...) are reported as before.

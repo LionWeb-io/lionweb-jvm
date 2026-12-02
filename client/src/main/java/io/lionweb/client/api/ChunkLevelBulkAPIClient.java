@@ -4,6 +4,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -26,6 +27,24 @@ public interface ChunkLevelBulkAPIClient {
 
   @NotNull
   List<String> listPartitionsIDs() throws IOException;
+
+  /**
+   * The partitions, with their descendants up to the given depth limit ({@link
+   * BulkAPIClient#INFINITE_DEPTH} for no limit), as defined by listPartitions in the 2026.1 bulk
+   * API specification. The default implementation lists the partitions and then retrieves them.
+   */
+  @NotNull
+  default List<SerializedClassifierInstance> listPartitionsAsChunk(int depthLimit)
+      throws IOException {
+    if (depthLimit < 0) {
+      throw new IllegalArgumentException("depthLimit should be greater or equal to zero");
+    }
+    List<String> partitionIds = listPartitionsIDs();
+    if (partitionIds.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return retrieveAsChunk(partitionIds, depthLimit);
+  }
 
   @Nullable
   RepositoryVersionToken createPartitionsFromChunk(@NotNull List<SerializedClassifierInstance> data)

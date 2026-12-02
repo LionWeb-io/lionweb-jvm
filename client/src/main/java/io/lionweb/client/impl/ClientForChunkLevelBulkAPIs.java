@@ -2,14 +2,15 @@ package io.lionweb.client.impl;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.api.BulkAPIClient;
+import io.lionweb.client.api.BulkCommandOptions;
 import io.lionweb.client.api.ChunkLevelBulkAPIClient;
-import io.lionweb.client.api.JSONLevelBulkAPIClient;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -27,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public class ClientForChunkLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
     implements ChunkLevelBulkAPIClient {
 
-  private final JSONLevelBulkAPIClient jsonLevelClient;
+  private final ClientForJSONLevelBulkAPIs jsonLevelClient;
 
   public ClientForChunkLevelBulkAPIs(ClientConfiguration clientConfiguration) {
     super(clientConfiguration);
@@ -46,22 +47,59 @@ public class ClientForChunkLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
     return super.listPartitionsIDs();
   }
 
+  /**
+   * The partitions, with their descendants up to the given depth, in a single listPartitions call
+   * (2026.1). A repository not supporting the depth limit returns only the partitions.
+   */
+  @NotNull
+  @Override
+  public List<SerializedClassifierInstance> listPartitionsAsChunk(int depthLimit)
+      throws IOException {
+    return listPartitionsAsChunk(depthLimit, BulkCommandOptions.DEFAULT);
+  }
+
+  /** Like {@link #listPartitionsAsChunk(int)}, with the given command id and additional infos. */
+  @NotNull
+  @Override
+  public List<SerializedClassifierInstance> listPartitionsAsChunk(
+      int depthLimit, @NotNull BulkCommandOptions options) throws IOException {
+    return super.listPartitionsAsChunk(depthLimit, options);
+  }
+
   @Nullable
   @Override
   public RepositoryVersionToken createPartitionsFromChunk(
       @NotNull List<SerializedClassifierInstance> data) throws IOException {
+    return createPartitionsFromChunk(data, BulkCommandOptions.DEFAULT);
+  }
+
+  /**
+   * Like {@link #createPartitionsFromChunk(List)}, with the given command id and additional infos.
+   */
+  @Nullable
+  public RepositoryVersionToken createPartitionsFromChunk(
+      @NotNull List<SerializedClassifierInstance> data, @NotNull BulkCommandOptions options)
+      throws IOException {
     JsonSerialization serialization =
         SerializationProvider.getStandardJsonSerialization(getLionWebVersion());
     String json =
         serialization.serializeToJsonString(
             SerializationChunk.fromNodes(getLionWebVersion(), data));
-    return jsonLevelClient.rawCreatePartitions(json);
+    return jsonLevelClient.rawCreatePartitions(json, options);
   }
 
   @Nullable
   @Override
   public RepositoryVersionToken deletePartitions(List<String> ids) throws IOException {
     return super.deletePartitions(ids);
+  }
+
+  /** Like {@link #deletePartitions(List)}, with the given command id and additional infos. */
+  @Nullable
+  @Override
+  public RepositoryVersionToken deletePartitions(
+      List<String> ids, @NotNull BulkCommandOptions options) throws IOException {
+    return super.deletePartitions(ids, options);
   }
 
   /**
@@ -72,12 +110,21 @@ public class ClientForChunkLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
   @Override
   public RepositoryVersionToken storeChunk(@NotNull List<SerializedClassifierInstance> nodes)
       throws IOException {
+    return storeChunk(nodes, BulkCommandOptions.DEFAULT);
+  }
+
+  /** Like {@link #storeChunk(List)}, with the given command id and additional infos. */
+  @Nullable
+  public RepositoryVersionToken storeChunk(
+      @NotNull List<SerializedClassifierInstance> nodes, @NotNull BulkCommandOptions options)
+      throws IOException {
     Objects.requireNonNull(nodes, "nodes should not be null");
+    Objects.requireNonNull(options, "options should not be null");
     if (nodes.isEmpty()) {
       // As SerializationChunk.fromNodes, previously used here
       throw new IllegalArgumentException("nodes should not be empty");
     }
-    return store(new StreamingChunkRequestBody(versionString(), nodes::iterator, false));
+    return store(new StreamingChunkRequestBody(versionString(), nodes::iterator, false), options);
   }
 
   /**
@@ -88,12 +135,21 @@ public class ClientForChunkLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
   @Override
   public RepositoryVersionToken storeChunk(@NotNull Stream<SerializedClassifierInstance> nodes)
       throws IOException {
+    return storeChunk(nodes, BulkCommandOptions.DEFAULT);
+  }
+
+  /** Like {@link #storeChunk(Stream)}, with the given command id and additional infos. */
+  @Nullable
+  public RepositoryVersionToken storeChunk(
+      @NotNull Stream<SerializedClassifierInstance> nodes, @NotNull BulkCommandOptions options)
+      throws IOException {
     Objects.requireNonNull(nodes, "nodes should not be null");
+    Objects.requireNonNull(options, "options should not be null");
     Iterator<SerializedClassifierInstance> iterator = nodes.iterator();
     if (!iterator.hasNext()) {
       throw new IllegalArgumentException("nodes should not be empty");
     }
-    return store(new StreamingChunkRequestBody(versionString(), () -> iterator, true));
+    return store(new StreamingChunkRequestBody(versionString(), () -> iterator, true), options);
   }
 
   @NotNull
@@ -125,13 +181,20 @@ public class ClientForChunkLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
 
   private StreamingChunkResponse retrieveStreaming(@Nullable List<String> nodeIds, int limit)
       throws IOException {
-    Request request = buildRetrieveRequest("/bulk/retrieve", nodeIds, retrieveParams(limit));
+    Request request =
+        buildRetrieveRequest(
+            "/bulk/retrieve", nodeIds, retrieveParams(limit), BulkCommandOptions.DEFAULT);
     return StreamingChunkResponse.execute(
         conf.getHttpClient(), request, conf.getResponseMessagesListener());
   }
 
-  private @Nullable RepositoryVersionToken store(@NotNull RequestBody body) throws IOException {
-    Request request = addGZipCompressionHeader(buildRequest("/bulk/store")).post(body).build();
+  private @Nullable RepositoryVersionToken store(
+      @NotNull RequestBody body, @NotNull BulkCommandOptions options) throws IOException {
+    Request request =
+        addGZipCompressionHeader(
+                buildCommandRequest("/bulk/store", Collections.emptyMap(), options, true))
+            .post(body)
+            .build();
     return performCall(
         request,
         (response, responseBody) ->
