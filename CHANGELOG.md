@@ -39,6 +39,11 @@
   Use `setOsDependentEol(true)` and/or `setIndentationStyle(IndentationStyle.FourSpaces)` on `JsonSerialization` or `LowLevelJsonSerialization`.
   (By default, Gson's standard pretty printing is used, as before.)
 
+* Serialization rules new in 2026.1 (issue #469), applied whatever the `LionWebVersion`:
+  * `ChunkValidator` reports reference targets with neither `reference` nor `resolveInfo`, forbidden by section 4.4.4. The reader still accepts them and the serializer still writes them as they are, as well as `parent: null` on non-root nodes (see `SPEC_DEVIATIONS.md`); `ChunkValidator` reports a node listed as child or annotation of another node but with `parent: null`, without failing
+  * `ClassifierResolver` does not resolve abstract concepts, so a node cannot be an instance of one (section 4.4): deserialization throws an `UnresolvedClassifierException` saying the concept is abstract. The check has no cost per node: abstract concepts are kept in a separate map consulted only when a resolution fails
+  * The examples of section 5 of the specification are test fixtures, and a test documents that `reference` takes precedence over `resolveInfo`
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):
