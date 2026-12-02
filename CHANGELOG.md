@@ -8,6 +8,12 @@
   * Fix the deserialization of languages with structured data types when the version of the serialization differs from `currentVersion`: the `StructuredDataType` and `Field` instantiators used the `currentVersion` metamodel. New `StructuredDataType(LionWebVersion[, id])` and `Field(LionWebVersion[, id])` constructors
   * Gradle plugin: the generated code refers to LionCore and builtins of any LionWeb version, and the dependency added to the compilation is derived from the specification version the plugin is built for, instead of being hardcoded to `lionweb-2024.1-core`
 
+* Serialization rules new in 2026.1 (issue #469), applied whatever the `LionWebVersion`:
+  * The serializer never writes a reference target with neither `reference` nor `resolveInfo` (e.g., the ones left by the `NULL_REFERENCES` policy for unavailable targets), as section 4.4.4 forbids it
+  * `ChunkValidator` reports reference targets with neither `reference` nor `resolveInfo`. The reader stays tolerant and still accepts them, as well as `parent: null` on non-root nodes (see `SPEC_DEVIATIONS.md`); `ChunkValidator` reports a node listed as child or annotation of another node but with `parent: null`, without failing
+  * `ClassifierResolver` does not resolve abstract concepts, so a node cannot be an instance of one (section 4.4): deserialization throws an `UnresolvedClassifierException` saying the concept is abstract. The check has no cost per node: abstract concepts are kept in a separate map consulted only when a resolution fails
+  * The examples of section 5 of the specification are test fixtures, and a test documents that `reference` takes precedence over `resolveInfo`
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):

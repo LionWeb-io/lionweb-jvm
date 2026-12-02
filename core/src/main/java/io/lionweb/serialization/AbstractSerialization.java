@@ -331,6 +331,10 @@ public abstract class AbstractSerialization {
             reference -> {
               List<SerializedReferenceValue.Entry> entries =
                   classifierInstance.getReferenceValues(reference).stream()
+                      // Specification 2026.1, section 4.4.4: resolveInfo and reference must not
+                      // both be null, so such targets (e.g., produced by the NULL_REFERENCES
+                      // policy) are not written
+                      .filter(rv -> rv.getReferred() != null || rv.getResolveInfo() != null)
                       .map(
                           rv -> {
                             String referredID =

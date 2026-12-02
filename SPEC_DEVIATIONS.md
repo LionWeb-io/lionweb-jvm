@@ -74,3 +74,16 @@ you pay its cost only when you ask for it.
 It cannot detect unspecified members or duplicate JSON keys, because these are lost when the JSON
 is parsed. For the same reason it cannot see the languages that were added automatically or
 dropped while reading.
+
+## The reader accepts reference targets without `reference` and `resolveInfo`, and non-root nodes with `parent: null`
+
+Decided in [#469](https://github.com/LionWeb-io/lionweb-jvm/issues/469).
+
+The [2026.1 serialization specification](https://lionweb.io/specification/2026.1/serialization/serialization.html)
+requires that `resolveInfo` and `reference` are not both null in a reference target (section 4.4.4),
+and that `parent` is null only for root nodes (section 4.4.6). The deserializers do not enforce
+these rules: a target with both null is read (the example of section 5.5 of the specification
+itself contains one), and a node listed as child of another node but with `parent: null` is read
+too. `ChunkValidator` reports both situations, and the serializer never writes a target with both
+null, so the data we produce is conformant. Rejecting them while reading would make us fail on data
+other tools produce, and the checks would add work to the hottest path of the library.
