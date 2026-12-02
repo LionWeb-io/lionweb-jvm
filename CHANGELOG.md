@@ -1,5 +1,11 @@
 # Changelog
 
+### Version 1.6.0
+
+* Gradle plugin: `generateLWNodeClasses` generates a class for each annotation, as it does for concepts: typed accessors for its properties, containments and references (including the features of the implemented interfaces) and the reflective API implemented with direct field access, without reflection or maps. Annotation classes extend the class of the extended annotation, or the new `AbstractAnnotationInstance`; `getAnnotated()` is typed with the annotated concept. The generated `<Language>Serialization` registers the annotation classes, so annotation instances are deserialized into them instead of `DynamicAnnotationInstance`. The annotation classes implement `INamed`, but not the Java interfaces generated for other LionWeb interfaces, which extend `Node` (issue #577)
+* `AnnotationInstance.setAnnotated(ClassifierInstance)` (a default method doing nothing): `AbstractClassifierInstance.addAnnotation` and `removeAnnotation` call it on any annotation instance, rather than only on `DynamicAnnotationInstance`, so that other implementations can keep track of the annotated node. New `AbstractAnnotationInstance`, a base class for statically-typed annotation instances holding the ID and the annotated node. Annotation instances attached to a node of an observed partition now notify the observer of their changes, also when the observer is registered after they are attached, and moving a `DynamicAnnotationInstance` away from a node which is not a `DynamicNode` removes it from that node (issue #577)
+* Fix `SerializedJsonComparisonUtils`, which failed comparing nodes with annotations (issue #577)
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):

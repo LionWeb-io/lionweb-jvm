@@ -205,11 +205,11 @@ public class SerializedJsonComparisonUtils {
     }
     Set<Integer> consumedActual = new HashSet<>();
     for (int i = 0; i < expected.size(); i++) {
-      JsonObject expectedElement = expected.get(i).getAsJsonObject();
+      JsonElement expectedElement = expected.get(i);
       boolean matchFound = false;
       for (int j = 0; j < actual.size() && !matchFound; j++) {
         if (!consumedActual.contains(j)) {
-          if (areEquivalentObjects(expectedElement, actual.get(j).getAsJsonObject())) {
+          if (areEquivalentElements(expectedElement, actual.get(j))) {
             consumedActual.add(j);
             matchFound = true;
           }
@@ -219,6 +219,17 @@ public class SerializedJsonComparisonUtils {
         fail(context + " element " + i + " : no equivalent to " + expectedElement + " found");
       }
     }
+  }
+
+  /**
+   * Objects (e.g., properties or containments) are compared for equivalence, while other elements
+   * (e.g., the IDs listed under annotations) must be equal.
+   */
+  private static boolean areEquivalentElements(JsonElement expected, JsonElement actual) {
+    if (expected.isJsonObject() && actual.isJsonObject()) {
+      return areEquivalentObjects(expected.getAsJsonObject(), actual.getAsJsonObject());
+    }
+    return expected.equals(actual);
   }
 
   private static boolean areEquivalentObjects(JsonObject expected, JsonObject actual) {

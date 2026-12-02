@@ -57,9 +57,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
     if (containsAnnotation(instanceID, instance)) {
       return false;
     }
-    if (instance instanceof DynamicAnnotationInstance) {
-      ((DynamicAnnotationInstance) instance).setAnnotated(this);
-    }
+    instance.setAnnotated(this);
     // setAnnotated may trigger a recursive addAnnotation that already inserted the instance
     if (containsAnnotation(instanceID, instance)) {
       return true;
@@ -93,9 +91,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
       throw new IllegalArgumentException();
     }
     annotations.remove(index);
-    if (instance instanceof DynamicAnnotationInstance) {
-      ((DynamicAnnotationInstance) instance).setAnnotated(null);
-    }
+    instance.setAnnotated(null);
     if (partitionObserverCache != null) {
       partitionObserverCache.annotationRemoved(this, index, instance);
     }
@@ -121,9 +117,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
       return -1;
     }
     annotations.remove(index);
-    if (instance instanceof DynamicAnnotationInstance) {
-      ((DynamicAnnotationInstance) instance).setAnnotated(null);
-    }
+    instance.setAnnotated(null);
     if (partitionObserverCache != null) {
       partitionObserverCache.annotationRemoved(this, index, instance);
     }
@@ -209,6 +203,12 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
       this.partitionObserverCache = observer;
       ClassifierInstanceUtils.getChildren(this)
           .forEach(child -> child.partitionObserverRegistered(observer));
+      // Annotation instances belong to the partition of the node they annotate
+      if (annotations != null) {
+        for (AnnotationInstance annotation : annotations) {
+          annotation.partitionObserverRegistered(observer);
+        }
+      }
     }
   }
 
