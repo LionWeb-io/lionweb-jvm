@@ -1,6 +1,7 @@
 package io.lionweb.client.delta.messages.events.annotations;
 
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableMessage;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Arrays;
 import java.util.Objects;
@@ -10,7 +11,14 @@ import org.jetbrains.annotations.NotNull;
  * Existing node replacedAnnotation, and all its replacedDescendants, inside parent's annotations at
  * index has been replaced with new node newAnnotation.
  */
-public class AnnotationReplaced extends BaseDeltaEvent<AnnotationReplaced> {
+public class AnnotationReplaced extends BaseDeltaEvent<AnnotationReplaced>
+    implements SplittableMessage {
+  /**
+   * Whether more parts of this message follow in {@code Continued*} messages. Only written on the
+   * wire when true.
+   */
+  public boolean split;
+
   public final @NotNull String parent;
   public final @NotNull SerializationChunk newAnnotation;
   public final @NotNull String replacedAnnotation;
@@ -37,6 +45,15 @@ public class AnnotationReplaced extends BaseDeltaEvent<AnnotationReplaced> {
     this.replacedDescendants = replacedDescendants;
     this.parent = parent;
     this.index = index;
+  }
+
+  @Override
+  public boolean isSplit() {
+    return split;
+  }
+
+  public void setSplit(boolean split) {
+    this.split = split;
   }
 
   @Override

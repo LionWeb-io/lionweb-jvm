@@ -30,6 +30,11 @@ class TestClientAppCommand : CliktCommand(name = "test-client") {
         help = "Identifier sent to the server during sign-on",
     ).default("client-1")
 
+    private val repositoryId by option(
+        "--repository-id",
+        help = "Identifier of the repository sent to the server during sign-on",
+    ).default("repo")
+
     private val debugPort by option(
         "--debug-port",
         help = "Port on which the debug WebSocket server listens for test commands",
@@ -41,7 +46,7 @@ class TestClientAppCommand : CliktCommand(name = "test-client") {
         val channel = WebSocketDeltaChannel(URI(serverUrl))
         channel.connectBlocking()
 
-        val deltaClient = DeltaClient(channel, clientId)
+        val deltaClient = DeltaClient(channel, clientId, repositoryId)
 
         val debugServer = DebugWebSocketServer(debugPort, deltaClient, channel, serialization)
         debugServer.start()

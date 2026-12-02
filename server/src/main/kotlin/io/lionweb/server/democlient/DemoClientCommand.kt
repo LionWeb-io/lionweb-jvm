@@ -35,6 +35,9 @@ class DemoClientCommand : CliktCommand(name = "demo-client") {
     private val clientId by option("--client-id", help = "Client identifier")
         .default("demo-client")
 
+    private val repositoryId by option("--repository-id", help = "Identifier of the repository to sign on to")
+        .default("repo")
+
     private val httpPort by option("--http-port", help = "HTTP port for the demo client web UI")
         .int()
         .default(9242)
@@ -60,7 +63,7 @@ class DemoClientCommand : CliktCommand(name = "demo-client") {
         }
 
         val loggingChannel = LoggingDeltaChannel(channel, messageLog, serialization)
-        val deltaClient = DeltaClient(LionWebVersion.v2024_1, loggingChannel, clientId)
+        val deltaClient = DeltaClient(LionWebVersion.v2024_1, loggingChannel, clientId, repositoryId)
 
         val knownLanguages: List<Language> =
             listOf(

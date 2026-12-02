@@ -19,9 +19,9 @@ import io.lionweb.client.delta.messages.events.annotations.AnnotationMovedInSame
 import io.lionweb.client.delta.messages.events.annotations.AnnotationReplaced
 import io.lionweb.client.delta.messages.events.children.ChildAdded
 import io.lionweb.client.delta.messages.events.children.ChildDeleted
-import io.lionweb.client.delta.messages.events.children.ChildMovedFromOtherContainment
+import io.lionweb.client.delta.messages.events.children.ChildMovedFromContainmentInOtherParent
 import io.lionweb.client.delta.messages.events.children.ChildMovedFromOtherContainmentInSameParent
-import io.lionweb.client.delta.messages.events.children.ChildMovedInSameContainment
+import io.lionweb.client.delta.messages.events.children.ChildMovedInSameContainmentInSameParent
 import io.lionweb.client.delta.messages.events.children.ChildReplaced
 import io.lionweb.client.delta.messages.events.partitions.PartitionAdded
 import io.lionweb.client.delta.messages.events.partitions.PartitionDeleted
@@ -246,9 +246,9 @@ class WebSocketDeltaServer(
             is ClassifierChanged -> setOfNotNull(findPartitionOf(event.node))
             is ChildAdded -> setOfNotNull(findPartitionOf(event.parent))
             is ChildDeleted -> setOfNotNull(findPartitionOf(event.parent))
-            is ChildMovedInSameContainment -> setOfNotNull(findPartitionOf(event.parent))
+            is ChildMovedInSameContainmentInSameParent -> setOfNotNull(findPartitionOf(event.parent))
             is ChildMovedFromOtherContainmentInSameParent -> setOfNotNull(findPartitionOf(event.parent ?: throw IllegalStateException()))
-            is ChildMovedFromOtherContainment ->
+            is ChildMovedFromContainmentInOtherParent ->
                 setOfNotNull(findPartitionOf(event.oldParent ?: throw IllegalStateException()), findPartitionOf(event.newParent))
             is ChildReplaced -> setOfNotNull(findPartitionOf(event.parent))
             is ReferenceAdded -> setOfNotNull(findPartitionOf(event.parent))

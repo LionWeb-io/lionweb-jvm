@@ -2,6 +2,7 @@ package io.lionweb.client.delta;
 
 import static io.lionweb.client.delta.JsonComparison.assertJSONEquivalence;
 import static io.lionweb.client.delta.JsonComparison.extractMessageKind;
+import static io.lionweb.client.delta.JsonComparison.isNotYetSupportedKind;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.*;
 
@@ -19,8 +20,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Integration tests verifying that delta query/response JSON examples from
  * lionweb-integration-testing can be deserialized to the correct Java classes.
  *
- * <p>Many tests are expected to fail because the Java delta protocol implementation is incomplete.
- * Failures document what remains to be implemented.
+ * <p>Only split ({@code Continued*}) and custom ({@code Custom_*}) messages, which are not
+ * supported yet, are skipped.
  */
 public class DeltaQueriesIntegrationTest {
 
@@ -44,9 +45,10 @@ public class DeltaQueriesIntegrationTest {
     String json = Files.readString(file);
 
     String messageKind = extractMessageKind(json);
-    assumeTrue(
-        DESERIALIZER.isKnownKind(messageKind),
-        "Skipping unknown query messageKind: " + messageKind);
+    assumeFalse(
+        isNotYetSupportedKind(messageKind),
+        "Skipping not yet supported messageKind: " + messageKind);
+    assertTrue(DESERIALIZER.isKnownKind(messageKind), "Unknown query messageKind: " + messageKind);
 
     Object result = DESERIALIZER.deserialize(json);
 

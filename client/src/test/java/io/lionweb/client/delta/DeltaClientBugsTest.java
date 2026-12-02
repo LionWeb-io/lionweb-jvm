@@ -69,12 +69,12 @@ public class DeltaClientBugsTest extends AbstractDeltaProtocolTest {
     root2 = (Node) server.retrieveAsClassifierInstance("MyRepo", "root", ser);
     assertNotNull(root2);
 
-    client1 = new DeltaClient(prepareChannel(server), "client-1");
+    client1 = new DeltaClient(prepareChannel(server), "client-1", REPOSITORY_ID);
     client1.registerLanguage(LANG);
     client1.sendSignOnRequest();
     client1.monitorPartition(root1);
 
-    client2 = new DeltaClient(prepareChannel(server), "client-2");
+    client2 = new DeltaClient(prepareChannel(server), "client-2", REPOSITORY_ID);
     client2.registerLanguage(LANG);
     client2.sendSignOnRequest();
     client2.monitorPartition(root2);
@@ -181,7 +181,7 @@ public class DeltaClientBugsTest extends AbstractDeltaProtocolTest {
                 .filter(n -> "root".equals(n.getID()))
                 .findFirst()
                 .get();
-    DeltaClient client3 = new DeltaClient(prepareChannel(server), "client-3");
+    DeltaClient client3 = new DeltaClient(prepareChannel(server), "client-3", REPOSITORY_ID);
     client3.registerLanguage(LANG);
     client3.sendSignOnRequest();
     client3.monitorPartition(root3);
@@ -212,7 +212,7 @@ public class DeltaClientBugsTest extends AbstractDeltaProtocolTest {
     assertTrue(e.getMessage().contains("Unknown partition"));
 
     // A client which did not sign on gets an error for the other queries
-    DeltaClient notSignedOn = new DeltaClient(prepareChannel(server), "client-3");
+    DeltaClient notSignedOn = new DeltaClient(prepareChannel(server), "client-3", REPOSITORY_ID);
     assertThrows(
         ErrorEventReceivedException.class,
         () -> notSignedOn.sendUnsubscribeFromPartitionContentsRequest("root"));

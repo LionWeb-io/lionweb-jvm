@@ -1,6 +1,7 @@
 package io.lionweb.client.delta.messages.queries.subscriptions;
 
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
+import io.lionweb.client.delta.messages.SplittableMessage;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
@@ -11,7 +12,8 @@ import org.jetbrains.annotations.NotNull;
  * @see <a href="https://lionweb.io/specification/delta/delta-api.html">LionWeb Delta API
  *     specification</a>
  */
-public class SubscribeToPartitionContentsResponse extends DeltaQueryResponse {
+public class SubscribeToPartitionContentsResponse extends DeltaQueryResponse
+    implements SplittableMessage {
   /** Whether this message is a continuation of a split/chunked sequence. Absent when false. */
   public final boolean split;
 
@@ -29,5 +31,10 @@ public class SubscribeToPartitionContentsResponse extends DeltaQueryResponse {
   public SubscribeToPartitionContentsResponse(
       @NotNull String queryId, @NotNull SerializationChunk contents) {
     this(queryId, contents, false);
+  }
+
+  @Override
+  public boolean isSplit() {
+    return split;
   }
 }

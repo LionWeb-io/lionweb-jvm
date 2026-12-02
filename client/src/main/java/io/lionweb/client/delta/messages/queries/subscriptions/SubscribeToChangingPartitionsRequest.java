@@ -26,6 +26,16 @@ public class SubscribeToChangingPartitionsRequest extends DeltaQuery {
     this.deletion = deletion;
   }
 
+  /** Whether this client wants to receive events on newly created partitions. */
+  public boolean isCreation() {
+    return creation;
+  }
+
+  /** Whether this client wants to receive events on deleted partitions. */
+  public boolean isDeletion() {
+    return deletion;
+  }
+
   @Override
   public String toString() {
     return "SubscribeToChangingPartitionsRequest{"

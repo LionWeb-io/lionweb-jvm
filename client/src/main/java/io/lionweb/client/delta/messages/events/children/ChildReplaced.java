@@ -1,13 +1,21 @@
 package io.lionweb.client.delta.messages.events.children;
 
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.SplittableMessage;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 
-public final class ChildReplaced extends BaseDeltaEvent<ChildReplaced> {
+public final class ChildReplaced extends BaseDeltaEvent<ChildReplaced>
+    implements SplittableMessage {
+  /**
+   * Whether more parts of this message follow in {@code Continued*} messages. Only written on the
+   * wire when true.
+   */
+  public boolean split;
+
   /** The parent node containing the replaced child. */
   public final @NotNull String parent;
 
@@ -46,6 +54,15 @@ public final class ChildReplaced extends BaseDeltaEvent<ChildReplaced> {
     this.replacedDescendants = replacedDescendants;
     this.containment = containment;
     this.index = index;
+  }
+
+  @Override
+  public boolean isSplit() {
+    return split;
+  }
+
+  public void setSplit(boolean split) {
+    this.split = split;
   }
 
   @Override

@@ -60,8 +60,6 @@ public final class MoveAndReplaceChildInSameContainmentInSameParent extends Delt
         + '\''
         + ", additionalInfos="
         + additionalInfos
-        + ", split="
-        + split
         + ", commandId='"
         + commandId
         + '\''

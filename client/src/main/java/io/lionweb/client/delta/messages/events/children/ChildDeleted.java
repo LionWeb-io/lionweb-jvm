@@ -60,8 +60,6 @@ public final class ChildDeleted extends BaseDeltaEvent<ChildDeleted> {
         + sequenceNumber
         + ", originCommands="
         + originCommands
-        + ", split="
-        + split
         + ", additionalInfos="
         + additionalInfos
         + '}';

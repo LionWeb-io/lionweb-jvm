@@ -34,7 +34,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
   // ---------------------------------------------------------------------------
 
   private DeltaClient signedOnClient(DeltaChannel channel, String clientId) {
-    DeltaClient client = new DeltaClient(channel, clientId);
+    DeltaClient client = new DeltaClient(channel, clientId, REPOSITORY_ID);
     client.registerLanguage(ANN_LANG);
     client.sendSignOnRequest();
     return client;

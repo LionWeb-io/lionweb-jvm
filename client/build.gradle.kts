@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.gson)
     testImplementation(libs.junit.api)
+    // Validates the serialized delta messages against the LionWeb Delta JSON schema
+    testImplementation(libs.jsonSchemaValidator)
     testRuntimeOnly(libs.junit.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
     add("integrationTestImplementation", libs.junit.api)

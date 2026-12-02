@@ -21,8 +21,10 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,8 +53,8 @@ public class DeltaMessageSerialization {
     "commands.CompositeCommand",
     "commands.children.AddChild",
     "commands.children.DeleteChild",
-    "commands.children.MoveChildInSameContainment",
-    "commands.children.MoveChildFromOtherContainment",
+    "commands.children.MoveChildInSameContainmentInSameParent",
+    "commands.children.MoveChildFromContainmentInOtherParent",
     "commands.children.MoveChildFromOtherContainmentInSameParent",
     "commands.children.MoveAndReplaceChildInSameContainmentInSameParent",
     "commands.children.MoveAndReplaceChildFromContainmentInOtherParent",
@@ -79,8 +81,8 @@ public class DeltaMessageSerialization {
     "events.NoOp",
     "events.children.ChildAdded",
     "events.children.ChildDeleted",
-    "events.children.ChildMovedInSameContainment",
-    "events.children.ChildMovedFromOtherContainment",
+    "events.children.ChildMovedInSameContainmentInSameParent",
+    "events.children.ChildMovedFromContainmentInOtherParent",
     "events.children.ChildMovedFromOtherContainmentInSameParent",
     "events.children.ChildMovedAndReplacedInSameContainmentInSameParent",
     "events.children.ChildMovedAndReplacedFromContainmentInOtherParent",
@@ -149,10 +151,11 @@ public class DeltaMessageSerialization {
   public DeltaMessageSerialization() {
     this.gson =
         new GsonBuilder()
-            // Required so that "parent": null in nodes survives the toJsonTree() → write() path.
-            // Optional fields that must be absent when null (split, distribute) are handled
-            // explicitly: split is filtered in createMessageKindAdapter; distribute by
-            // AdditionalInfoAdapter.
+            // Required so that the nulls the 2026.1 schema allows inside nodes ("parent": null,
+            // property "value": null, reference target "resolveInfo"/"reference": null) survive
+            // the toJsonTree() → write() path. No top-level member of a delta message may be
+            // null: createMessageKindAdapter omits null members (and split when false), while
+            // AdditionalInfoAdapter omits distribute when false.
             .serializeNulls()
             .registerTypeAdapterFactory(new DeltaMessageTypeAdapterFactory())
             .create();
@@ -198,6 +201,11 @@ public class DeltaMessageSerialization {
   /** Returns true if the given messageKind has a registered Java class. */
   public boolean isKnownKind(String messageKind) {
     return KIND_TO_CLASS.containsKey(messageKind);
+  }
+
+  /** Returns all the messageKinds that have a registered Java class. */
+  public static @NotNull Set<String> getKnownKinds() {
+    return Collections.unmodifiableSet(KIND_TO_CLASS.keySet());
   }
 
   /** Returns the Java class registered for a given messageKind, or null if unknown. */
@@ -332,8 +340,13 @@ public class DeltaMessageSerialization {
 
     /**
      * Wraps a delegate adapter to prepend the {@code messageKind} field when serializing, so
-     * round-trip JSON includes the discriminator. Null-valued {@code split} entries are omitted
-     * because {@code split} is optional and absent-when-false by protocol convention.
+     * round-trip JSON includes the discriminator.
+     *
+     * <p>Top-level members whose value is null are omitted: the 2026.1 schema does not allow null
+     * for any top-level member of a delta message (optional members such as {@code newReference} or
+     * {@code newResolveInfo} must be absent instead). {@code split} is omitted when false, as it is
+     * only meaningful when true. Nulls nested inside members (e.g. {@code "parent": null} in nodes)
+     * are kept.
      */
     private static <T> TypeAdapter<T> createMessageKindAdapter(
         TypeAdapter<T> delegate, TypeAdapter<JsonElement> elementAdapter, String kind) {
@@ -350,13 +363,18 @@ public class DeltaMessageSerialization {
           JsonObject result = new JsonObject();
           result.addProperty("messageKind", kind);
           for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
-            // split is optional — omit it when false
-            if ("split".equals(entry.getKey())
-                && entry.getValue().isJsonPrimitive()
-                && !entry.getValue().getAsBoolean()) {
+            JsonElement entryValue = entry.getValue();
+            // no top-level member of a delta message may be null: omit it
+            if (entryValue.isJsonNull()) {
               continue;
             }
-            result.add(entry.getKey(), entry.getValue());
+            // split is optional — omit it when false
+            if ("split".equals(entry.getKey())
+                && entryValue.isJsonPrimitive()
+                && !entryValue.getAsBoolean()) {
+              continue;
+            }
+            result.add(entry.getKey(), entryValue);
           }
           elementAdapter.write(out, result);
         }
@@ -389,7 +407,13 @@ public class DeltaMessageSerialization {
         in.nextNull();
         return null;
       }
-      return DeltaProtocolVersion.fromWireString(in.nextString());
+      if (in.peek() != JsonToken.STRING) {
+        in.skipValue();
+        return null;
+      }
+      // Unknown versions are read as null instead of failing the whole message, so that the
+      // repository can answer with an unsupportedProtocolVersion error.
+      return DeltaProtocolVersion.lookupWireString(in.nextString());
     }
   }
 
@@ -566,8 +590,12 @@ public class DeltaMessageSerialization {
         out.name("distribute").value(info.distribute);
       }
       out.name("message").value(info.message);
-      if (info.data != null) {
-        out.name("data");
+      // data is required by the schema: write an empty object when it is missing
+      out.name("data");
+      if (info.data == null || info.data.isJsonNull()) {
+        out.beginObject();
+        out.endObject();
+      } else {
         new Gson().toJson(info.data, out);
       }
       out.endObject();

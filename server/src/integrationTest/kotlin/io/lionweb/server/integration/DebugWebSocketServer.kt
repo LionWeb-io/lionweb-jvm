@@ -110,7 +110,17 @@ class DebugWebSocketServer(
                 // Call channel.sendQuery directly so we can inspect the typed response.
                 // DeltaClient.sendReconnectRequest discards the return value, making
                 // success/failure indistinguishable when starting from a CONNECTED state.
-                val response = channel.sendQuery { queryId -> ReconnectRequest(queryId, pid, lastSeqNum) }
+                val response =
+                    channel.sendQuery { queryId ->
+                        ReconnectRequest(
+                            queryId,
+                            deltaClient.getDeltaProtocolVersion(),
+                            deltaClient.getClientId(),
+                            deltaClient.getRepositoryId(),
+                            pid,
+                            lastSeqNum,
+                        )
+                    }
                 if (response is ReconnectResponse) "OK:$pid" else "ERROR:reconnect rejected"
             }
 

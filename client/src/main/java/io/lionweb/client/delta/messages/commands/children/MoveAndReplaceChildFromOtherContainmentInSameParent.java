@@ -75,8 +75,6 @@ public final class MoveAndReplaceChildFromOtherContainmentInSameParent extends D
         + ", commandId='"
         + commandId
         + '\''
-        + ", split="
-        + split
         + ", additionalInfos="
         + additionalInfos
         + '}';
