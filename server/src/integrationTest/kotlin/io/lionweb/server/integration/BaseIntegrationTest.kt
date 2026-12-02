@@ -47,6 +47,8 @@ abstract class BaseIntegrationTest {
                 "ws://localhost:$serverPort",
                 "--client-id",
                 CLIENT1_ID,
+                "--repository-id",
+                REPOSITORY,
                 "--debug-port",
                 "$client1DebugPort",
             )
@@ -60,6 +62,8 @@ abstract class BaseIntegrationTest {
                 "ws://localhost:$serverPort",
                 "--client-id",
                 CLIENT2_ID,
+                "--repository-id",
+                REPOSITORY,
                 "--debug-port",
                 "$client2DebugPort",
             )
