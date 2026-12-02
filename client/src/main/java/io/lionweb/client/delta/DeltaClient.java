@@ -224,10 +224,16 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       process(event);
       return;
     }
-    // Events left buffered because processing a previous event failed are processed first
-    if (bufferedEvents != null && !bufferedEvents.isEmpty()) drainBufferedEvents();
     BaseDeltaEvent<?> baseEvent = (BaseDeltaEvent<?>) event;
     long sequenceNumber = baseEvent.sequenceNumber;
+    if (sequenceNumber == 0) {
+      // Not part of any participation's sequence, e.g. an ErrorEvent answering a command sent
+      // after sign-off (see SPEC_DEVIATIONS.md): processed immediately
+      process(event);
+      return;
+    }
+    // Events left buffered because processing a previous event failed are processed first
+    if (bufferedEvents != null && !bufferedEvents.isEmpty()) drainBufferedEvents();
     if (sequenceNumber == lastSequenceNumber + 1) {
       processInOrder(baseEvent);
       if (bufferedEvents != null && !bufferedEvents.isEmpty()) drainBufferedEvents();
