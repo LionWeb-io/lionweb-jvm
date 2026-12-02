@@ -1,11 +1,13 @@
 package io.lionweb.language;
 
 import static io.lionweb.LionWebVersion.v2023_1;
-import static io.lionweb.LionWebVersion.v2024_1;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.lionweb.LionWebVersion;
 import io.lionweb.lioncore.LionCore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 public class BuiltinIDsAndKeysTest {
 
@@ -73,127 +75,142 @@ public class BuiltinIDsAndKeysTest {
     assertEquals("-id-Reference", LionCore.getReference(v2023_1).getID());
   }
 
-  @Test
-  public void M3ElementsHasExpectedIDsIn2024_1() {
-    assertEquals("-id-Concept-2024-1", LionCore.getConcept(v2024_1).getID());
+  @ParameterizedTest
+  @EnumSource(
+      value = LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void M3ElementsHasExpectedIDsFrom2024_1(LionWebVersion version) {
+    String suffix = "-" + version.getVersionString().replace('.', '-');
+    assertEquals("-id-Concept" + suffix, LionCore.getConcept(version).getID());
     assertEquals(
-        "-id-Concept-abstract-2024-1",
-        LionCore.getConcept(v2024_1).getPropertyByName("abstract").getID());
+        "-id-Concept-abstract" + suffix,
+        LionCore.getConcept(version).getPropertyByName("abstract").getID());
     assertEquals(
-        "-id-Concept-extends-2024-1",
-        LionCore.getConcept(v2024_1).getReferenceByName("extends").getID());
+        "-id-Concept-extends" + suffix,
+        LionCore.getConcept(version).getReferenceByName("extends").getID());
     assertEquals(
-        "-id-Concept-implements-2024-1",
-        LionCore.getConcept(v2024_1).getReferenceByName("implements").getID());
+        "-id-Concept-implements" + suffix,
+        LionCore.getConcept(version).getReferenceByName("implements").getID());
 
-    assertEquals("-id-Interface-2024-1", LionCore.getInterface(v2024_1).getID());
+    assertEquals("-id-Interface" + suffix, LionCore.getInterface(version).getID());
     assertEquals(
-        "-id-Interface-extends-2024-1",
-        LionCore.getInterface(v2024_1).getReferenceByName("extends").getID());
+        "-id-Interface-extends" + suffix,
+        LionCore.getInterface(version).getReferenceByName("extends").getID());
 
-    assertEquals("-id-Containment-2024-1", LionCore.getContainment(v2024_1).getID());
+    assertEquals("-id-Containment" + suffix, LionCore.getContainment(version).getID());
 
-    assertEquals("-id-DataType-2024-1", LionCore.getDataType(v2024_1).getID());
+    assertEquals("-id-DataType" + suffix, LionCore.getDataType(version).getID());
 
-    assertEquals("-id-Enumeration-2024-1", LionCore.getEnumeration(v2024_1).getID());
+    assertEquals("-id-Enumeration" + suffix, LionCore.getEnumeration(version).getID());
     assertEquals(
-        "-id-Enumeration-literals-2024-1",
-        LionCore.getEnumeration(v2024_1).getContainmentByName("literals").getID());
+        "-id-Enumeration-literals" + suffix,
+        LionCore.getEnumeration(version).getContainmentByName("literals").getID());
 
-    assertEquals("-id-EnumerationLiteral-2024-1", LionCore.getEnumerationLiteral(v2024_1).getID());
+    assertEquals(
+        "-id-EnumerationLiteral" + suffix, LionCore.getEnumerationLiteral(version).getID());
 
-    assertEquals("-id-Feature-2024-1", LionCore.getFeature(v2024_1).getID());
+    assertEquals("-id-Feature" + suffix, LionCore.getFeature(version).getID());
     assertEquals(
-        "-id-Feature-optional-2024-1",
-        LionCore.getFeature(v2024_1).getPropertyByName("optional").getID());
+        "-id-Feature-optional" + suffix,
+        LionCore.getFeature(version).getPropertyByName("optional").getID());
 
-    assertEquals("-id-Classifier-2024-1", LionCore.getClassifier(v2024_1).getID());
+    assertEquals("-id-Classifier" + suffix, LionCore.getClassifier(version).getID());
     assertEquals(
-        "-id-Classifier-features-2024-1",
-        LionCore.getClassifier(v2024_1).getContainmentByName("features").getID());
+        "-id-Classifier-features" + suffix,
+        LionCore.getClassifier(version).getContainmentByName("features").getID());
 
-    assertEquals("-id-Link-2024-1", LionCore.getLink(v2024_1).getID());
+    assertEquals("-id-Link" + suffix, LionCore.getLink(version).getID());
     assertEquals(
-        "-id-Link-multiple-2024-1",
-        LionCore.getLink(v2024_1).getPropertyByName("multiple").getID());
+        "-id-Link-multiple" + suffix,
+        LionCore.getLink(version).getPropertyByName("multiple").getID());
     assertEquals(
-        "-id-Link-type-2024-1", LionCore.getLink(v2024_1).getReferenceByName("type").getID());
+        "-id-Link-type" + suffix, LionCore.getLink(version).getReferenceByName("type").getID());
 
-    assertEquals("-id-Language-2024-1", LionCore.getLanguage(v2024_1).getID());
+    assertEquals("-id-Language" + suffix, LionCore.getLanguage(version).getID());
     assertEquals(
-        "LionCore-builtins-INamed-name-2024-1",
-        LionCore.getLanguage(v2024_1).getPropertyByName("name").getID());
+        "LionCore-builtins-INamed-name" + suffix,
+        LionCore.getLanguage(version).getPropertyByName("name").getID());
     assertEquals(
-        "-id-IKeyed-key-2024-1", LionCore.getLanguage(v2024_1).getPropertyByName("key").getID());
+        "-id-IKeyed-key" + suffix, LionCore.getLanguage(version).getPropertyByName("key").getID());
     assertEquals(
-        "-id-Language-dependsOn-2024-1",
-        LionCore.getLanguage(v2024_1).getReferenceByName("dependsOn").getID());
+        "-id-Language-dependsOn" + suffix,
+        LionCore.getLanguage(version).getReferenceByName("dependsOn").getID());
     assertEquals(
-        "-id-Language-entities-2024-1",
-        LionCore.getLanguage(v2024_1).getContainmentByName("entities").getID());
+        "-id-Language-entities" + suffix,
+        LionCore.getLanguage(version).getContainmentByName("entities").getID());
 
-    assertEquals("-id-LanguageEntity-2024-1", LionCore.getLanguageEntity(v2024_1).getID());
+    assertEquals("-id-LanguageEntity" + suffix, LionCore.getLanguageEntity(version).getID());
 
-    assertEquals("-id-PrimitiveType-2024-1", LionCore.getPrimitiveType(v2024_1).getID());
+    assertEquals("-id-PrimitiveType" + suffix, LionCore.getPrimitiveType(version).getID());
 
-    assertEquals("-id-Property-2024-1", LionCore.getProperty(v2024_1).getID());
+    assertEquals("-id-Property" + suffix, LionCore.getProperty(version).getID());
     assertEquals(
-        "-id-Property-type-2024-1",
-        LionCore.getProperty(v2024_1).getReferenceByName("type").getID());
+        "-id-Property-type" + suffix,
+        LionCore.getProperty(version).getReferenceByName("type").getID());
 
-    assertEquals("-id-Reference-2024-1", LionCore.getReference(v2024_1).getID());
+    assertEquals("-id-Reference" + suffix, LionCore.getReference(version).getID());
   }
 
-  @Test
-  public void M3ElementsHasExpectedKeys() {
-    assertEquals("Concept", LionCore.getConcept().getKey());
-    assertEquals("Concept-abstract", LionCore.getConcept().getPropertyByName("abstract").getKey());
-    assertEquals("Concept-extends", LionCore.getConcept().getReferenceByName("extends").getKey());
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void M3ElementsHasExpectedKeys(LionWebVersion version) {
+    assertEquals("Concept", LionCore.getConcept(version).getKey());
     assertEquals(
-        "Concept-implements", LionCore.getConcept().getReferenceByName("implements").getKey());
-
-    assertEquals("Interface", LionCore.getInterface().getKey());
+        "Concept-abstract", LionCore.getConcept(version).getPropertyByName("abstract").getKey());
     assertEquals(
-        "Interface-extends", LionCore.getInterface().getReferenceByName("extends").getKey());
+        "Concept-extends", LionCore.getConcept(version).getReferenceByName("extends").getKey());
+    assertEquals(
+        "Concept-implements",
+        LionCore.getConcept(version).getReferenceByName("implements").getKey());
 
-    assertEquals("Containment", LionCore.getContainment().getKey());
+    assertEquals("Interface", LionCore.getInterface(version).getKey());
+    assertEquals(
+        "Interface-extends", LionCore.getInterface(version).getReferenceByName("extends").getKey());
 
-    assertEquals("DataType", LionCore.getDataType().getKey());
+    assertEquals("Containment", LionCore.getContainment(version).getKey());
 
-    assertEquals("Enumeration", LionCore.getEnumeration().getKey());
+    assertEquals("DataType", LionCore.getDataType(version).getKey());
+
+    assertEquals("Enumeration", LionCore.getEnumeration(version).getKey());
     assertEquals(
         "Enumeration-literals",
-        LionCore.getEnumeration().getContainmentByName("literals").getKey());
+        LionCore.getEnumeration(version).getContainmentByName("literals").getKey());
 
-    assertEquals("EnumerationLiteral", LionCore.getEnumerationLiteral().getKey());
+    assertEquals("EnumerationLiteral", LionCore.getEnumerationLiteral(version).getKey());
 
-    assertEquals("Feature", LionCore.getFeature().getKey());
-    assertEquals("Feature-optional", LionCore.getFeature().getPropertyByName("optional").getKey());
-
-    assertEquals("Classifier", LionCore.getClassifier().getKey());
+    assertEquals("Feature", LionCore.getFeature(version).getKey());
     assertEquals(
-        "Classifier-features", LionCore.getClassifier().getContainmentByName("features").getKey());
+        "Feature-optional", LionCore.getFeature(version).getPropertyByName("optional").getKey());
 
-    assertEquals("Link", LionCore.getLink().getKey());
-    assertEquals("Link-multiple", LionCore.getLink().getPropertyByName("multiple").getKey());
-    assertEquals("Link-type", LionCore.getLink().getReferenceByName("type").getKey());
-
-    assertEquals("Language", LionCore.getLanguage().getKey());
+    assertEquals("Classifier", LionCore.getClassifier(version).getKey());
     assertEquals(
-        "LionCore-builtins-INamed-name", LionCore.getLanguage().getPropertyByName("name").getKey());
-    assertEquals("IKeyed-key", LionCore.getLanguage().getPropertyByName("key").getKey());
+        "Classifier-features",
+        LionCore.getClassifier(version).getContainmentByName("features").getKey());
+
+    assertEquals("Link", LionCore.getLink(version).getKey());
+    assertEquals("Link-multiple", LionCore.getLink(version).getPropertyByName("multiple").getKey());
+    assertEquals("Link-type", LionCore.getLink(version).getReferenceByName("type").getKey());
+
+    assertEquals("Language", LionCore.getLanguage(version).getKey());
     assertEquals(
-        "Language-dependsOn", LionCore.getLanguage().getReferenceByName("dependsOn").getKey());
+        "LionCore-builtins-INamed-name",
+        LionCore.getLanguage(version).getPropertyByName("name").getKey());
+    assertEquals("IKeyed-key", LionCore.getLanguage(version).getPropertyByName("key").getKey());
     assertEquals(
-        "Language-entities", LionCore.getLanguage().getContainmentByName("entities").getKey());
+        "Language-dependsOn",
+        LionCore.getLanguage(version).getReferenceByName("dependsOn").getKey());
+    assertEquals(
+        "Language-entities",
+        LionCore.getLanguage(version).getContainmentByName("entities").getKey());
 
-    assertEquals("LanguageEntity", LionCore.getLanguageEntity().getKey());
+    assertEquals("LanguageEntity", LionCore.getLanguageEntity(version).getKey());
 
-    assertEquals("PrimitiveType", LionCore.getPrimitiveType().getKey());
+    assertEquals("PrimitiveType", LionCore.getPrimitiveType(version).getKey());
 
-    assertEquals("Property", LionCore.getProperty().getKey());
-    assertEquals("Property-type", LionCore.getProperty().getReferenceByName("type").getKey());
+    assertEquals("Property", LionCore.getProperty(version).getKey());
+    assertEquals(
+        "Property-type", LionCore.getProperty(version).getReferenceByName("type").getKey());
 
-    assertEquals("Reference", LionCore.getReference().getKey());
+    assertEquals("Reference", LionCore.getReference(version).getKey());
   }
 }

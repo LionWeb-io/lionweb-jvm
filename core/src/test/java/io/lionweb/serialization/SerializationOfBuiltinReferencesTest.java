@@ -8,6 +8,8 @@ import io.lionweb.serialization.data.SerializedClassifierInstance;
 import io.lionweb.serialization.data.SerializedReferenceValue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Regression tests for issue #411: references to LionCore-builtins elements (LionWeb 2024.1) must
@@ -158,5 +160,67 @@ public class SerializationOfBuiltinReferencesTest extends SerializationTest {
         singleTypeEntry(chunk, "a-id", "Annotation-implements");
     assertNull(implementsEntry.getReference(), "Reference id to builtin should be null");
     assertEquals("LionWeb.LionCore_builtins.INamed", implementsEntry.getResolveInfo());
+  }
+
+  /**
+   * From 2024.1 onwards (including 2026.1) references to builtins and M3 elements are serialized
+   * without a target id and with a qualified resolveInfo, and they are resolved back on
+   * deserialization.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = io.lionweb.LionWebVersion.class,
+      names = {"v2024_1", "v2026_1"})
+  public void referencesToBuiltinsAndM3AreDanglingFrom2024_1(io.lionweb.LionWebVersion version) {
+    Language language =
+        new Language(version).setID("l-id").setKey("l-key").setName("MyLanguage").setVersion("1");
+    Concept concept =
+        new Concept(version).setID("c-id").setKey("c-key").setName("MyConcept").setParent(language);
+    concept.setExtendedConcept(LionCoreBuiltins.getNode(version));
+    Property property =
+        Property.createOptional(version, "name", LionCoreBuiltins.getString(version))
+            .setID("p-id")
+            .setKey("p-key");
+    concept.addFeature(property);
+    language.addElement(concept);
+    Annotation annotation =
+        new Annotation(version)
+            .setID("a-id")
+            .setKey("a-key")
+            .setName("MyAnnotation")
+            .setParent(language)
+            .setAnnotates(io.lionweb.lioncore.LionCore.getConcept(version));
+    language.addElement(annotation);
+
+    JsonSerialization serialization = SerializationProvider.getStandardJsonSerialization(version);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(language);
+    assertEquals(version.getVersionString(), chunk.getSerializationFormatVersion());
+
+    SerializedReferenceValue.Entry typeEntry = singleTypeEntry(chunk, "p-id", "Property-type");
+    assertNull(typeEntry.getReference());
+    assertEquals(STRING_RESOLVE_INFO, typeEntry.getResolveInfo());
+
+    SerializedReferenceValue.Entry extendsEntry = singleTypeEntry(chunk, "c-id", "Concept-extends");
+    assertNull(extendsEntry.getReference());
+    assertEquals("LionWeb.LionCore_builtins.Node", extendsEntry.getResolveInfo());
+
+    SerializedReferenceValue.Entry annotatesEntry =
+        singleTypeEntry(chunk, "a-id", "Annotation-annotates");
+    assertNull(annotatesEntry.getReference());
+    assertEquals("LionWeb.LionCore_M3.Concept", annotatesEntry.getResolveInfo());
+
+    Language deserialized =
+        (Language)
+            serialization
+                .deserializeToNodes(serialization.serializeTreesToJsonString(language))
+                .get(0);
+    Concept deserializedConcept = deserialized.getConceptByName("MyConcept");
+    assertEquals(LionCoreBuiltins.getNode(version), deserializedConcept.getExtendedConcept());
+    assertEquals(
+        LionCoreBuiltins.getString(version),
+        deserializedConcept.getPropertyByName("name").getType());
+    assertEquals(
+        io.lionweb.lioncore.LionCore.getConcept(version),
+        ((Annotation) deserialized.getElementByName("MyAnnotation")).getAnnotates());
   }
 }

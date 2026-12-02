@@ -9,7 +9,8 @@ import javax.annotation.Nonnull;
  */
 public enum LionWebVersion {
   v2023_1("2023.1"),
-  v2024_1("2024.1");
+  v2024_1("2024.1"),
+  v2026_1("2026.1");
   public static final LionWebVersion currentVersion = LionWebVersion.v2024_1;
   private final @Nonnull String versionString;
 
@@ -32,5 +33,17 @@ public enum LionWebVersion {
 
   public @Nonnull String getVersionString() {
     return versionString;
+  }
+
+  /**
+   * Return true if this version is the same as, or more recent than, the given version. Versions
+   * are declared in chronological order, so this is a single ordinal comparison and it is cheap
+   * enough to be used in hot paths.
+   *
+   * @param other the version to compare with
+   * @return true if this version is equal to or follows {@code other}
+   */
+  public boolean isAtLeast(@Nonnull LionWebVersion other) {
+    return this.ordinal() >= other.ordinal();
   }
 }
