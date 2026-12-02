@@ -140,9 +140,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
     // The instance is inserted before setting its parent: in this way the addAnnotation invoked by
     // setAnnotated finds it already present and does not append it a second time
     this.annotations.add(index, instance);
-    if (instance instanceof DynamicAnnotationInstance) {
-      ((DynamicAnnotationInstance) instance).setAnnotated(this);
-    }
+    instance.setAnnotated(this);
     if (partitionObserverCache != null) {
       partitionObserverCache.annotationAdded(this, index, instance);
     }

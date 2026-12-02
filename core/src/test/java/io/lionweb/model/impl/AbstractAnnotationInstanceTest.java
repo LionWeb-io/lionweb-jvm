@@ -166,6 +166,30 @@ public class AbstractAnnotationInstanceTest {
   }
 
   @Test
+  public void addingAtIndexSetsTheAnnotatedNodeAndMovesTheAnnotation() {
+    DynamicNode n1 = new DynamicNode("n1", CONCEPT);
+    DynamicNode n2 = new DynamicNode("n2", CONCEPT);
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+    LabelAnnotation a = new LabelAnnotation("a");
+    LabelAnnotation b = new LabelAnnotation("b");
+    n1.addAnnotation(b);
+    n2.addAnnotation(a);
+    observer.clearRecords();
+
+    n1.addAnnotation(0, a);
+    assertEquals(Arrays.asList(a, b), n1.getAnnotations());
+    assertEquals(Collections.emptyList(), n2.getAnnotations());
+    assertSame(n1, a.getAnnotated());
+    a.setLabel("x");
+    assertEquals(
+        Arrays.asList(
+            new MockPartitionObserver.AnnotationAddedRecord(n1, 0, a),
+            new MockPartitionObserver.PropertyChangedRecord(a, LABEL, null, "x")),
+        observer.getRecords());
+  }
+
+  @Test
   public void dynamicAnnotationsAreRemovedFromStaticallyTypedNodes() {
     // A node which is not a DynamicNode
     Node node = new ProxyNode("p");
