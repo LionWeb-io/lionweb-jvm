@@ -1236,4 +1236,79 @@ public class JsonSerializationTest extends SerializationTest {
     assertEquals(1, capturedMissingClassifierIds.size());
     assertEquals("node1", capturedMissingClassifierIds.get(0));
   }
+
+  private static int leadingSpacesOfSecondLine(String json) {
+    String[] lines = json.split("\r\n|\n", -1);
+    assertTrue(lines.length > 1, "expected multi-line JSON, got: " + json);
+    int count = 0;
+    while (count < lines[1].length() && lines[1].charAt(count) == ' ') {
+      count++;
+    }
+    return count;
+  }
+
+  private static void assertOnlySystemLineBreaks(String json) {
+    assertTrue(json.contains(System.lineSeparator()), "expected the OS line separator in: " + json);
+    for (String line : json.split("\r\n|\n", -1)) {
+      assertFalse(line.contains("\n"), "found a raw \\n in: " + json);
+      assertFalse(line.contains("\r"), "found a raw \\r in: " + json);
+    }
+  }
+
+  @Test
+  public void formattingFlagsDefaultToGsonPrettyPrinting() {
+    JsonSerialization js =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    assertFalse(js.isOsDependentEol());
+    assertEquals(IndentationStyle.TwoSpaces, js.getIndentationStyle());
+    Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
+    String json = js.serializeNodesToJsonString(book);
+    assertEquals(2, leadingSpacesOfSecondLine(json));
+    assertFalse(json.contains("\r"));
+  }
+
+  @Test
+  public void serializeNodesToJsonStringRespectsIndentationStyle() {
+    JsonSerialization js =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
+    assertEquals(2, leadingSpacesOfSecondLine(js.serializeNodesToJsonString(book)));
+    js.setIndentationStyle(IndentationStyle.FourSpaces);
+    String json = js.serializeNodesToJsonString(book);
+    assertEquals(4, leadingSpacesOfSecondLine(json));
+    // EOL is unaffected
+    assertFalse(json.contains("\r"));
+  }
+
+  @Test
+  public void serializeNodesToJsonStringRespectsOsDependentEol() {
+    JsonSerialization js =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    js.setOsDependentEol(true);
+    Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
+    String json = js.serializeNodesToJsonString(book);
+    assertOnlySystemLineBreaks(json);
+    // indentation is unaffected
+    assertEquals(2, leadingSpacesOfSecondLine(json));
+  }
+
+  @Test
+  public void serializeToJsonStringChunkPropagatesFormattingSettings() {
+    JsonSerialization js =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
+    SerializationChunk chunk = js.serializeNodesToSerializationChunk(book);
+    js.setOsDependentEol(true);
+    js.setIndentationStyle(IndentationStyle.FourSpaces);
+    String json = js.serializeToJsonString(chunk);
+    assertOnlySystemLineBreaks(json);
+    assertEquals(4, leadingSpacesOfSecondLine(json));
+  }
+
+  @Test
+  public void nullIndentationStyleIsRejected() {
+    JsonSerialization js =
+        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
+    assertThrows(NullPointerException.class, () -> js.setIndentationStyle(null));
+  }
 }
