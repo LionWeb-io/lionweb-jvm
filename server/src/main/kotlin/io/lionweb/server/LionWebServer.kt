@@ -9,7 +9,6 @@ import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.validate
 import com.github.ajalt.clikt.parameters.types.int
-import io.lionweb.LionWebVersion
 import io.lionweb.client.api.HistorySupport
 import io.lionweb.client.api.RepositoryConfiguration
 import io.lionweb.client.inmemory.InMemoryServer
@@ -38,10 +37,12 @@ class LionWebServerCommand : CliktCommand(name = "lionweb-server") {
         .int()
         .default(9241)
 
+    private val lionWebVersion by lionWebVersionOption()
+
     override fun run() {
         val inMemoryServer = InMemoryServer()
         inMemoryServer.createRepository(
-            RepositoryConfiguration(repository, LionWebVersion.v2024_1, HistorySupport.DISABLED),
+            RepositoryConfiguration(repository, lionWebVersion, HistorySupport.DISABLED),
         )
 
         val messageLog = MessageLog()
@@ -66,7 +67,10 @@ class LionWebServerCommand : CliktCommand(name = "lionweb-server") {
                 }
             }
         }
-        echo("LionWeb Delta Server listening on port $wsPort (repository: $repository)")
+        echo(
+            "LionWeb Delta Server listening on port $wsPort " +
+                "(repository: $repository, LionWeb version: ${lionWebVersion.versionString})",
+        )
 
         val httpBulkServer = HTTPBulkServer(inMemoryServer, httpPort)
         httpBulkServer.start()

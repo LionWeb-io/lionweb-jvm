@@ -74,7 +74,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  *
  * <p>One instance of every registered message class is serialized and validated. The test also
  * fails if a message kind of the schema, other than the split ({@code Continued*}) and custom
- * ({@code Custom*}) messages which are not supported yet, has no Java class.
+ * ({@code Custom*}) messages which are not supported yet (issue #474), has no Java class.
  */
 public class DeltaMessageSchemaTest {
 
@@ -140,7 +140,7 @@ public class DeltaMessageSchemaTest {
     return kinds;
   }
 
-  /** Message kinds that are not supported yet: split and custom messages. */
+  /** Message kinds that are not supported yet (issue #474): split and custom messages. */
   private static boolean isNotYetSupported(String kind) {
     return kind.startsWith("Continued") || kind.startsWith("Custom");
   }

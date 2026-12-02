@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
  * Abstract base for commands sent by a client to request model changes via the LionWeb Delta
  * protocol. A DeltaCommand is uniquely identified by a {@code commandId}.
  *
- * <p>Commands that may be split into several parts implement {@link SplittableMessage}.
+ * <p>Commands that may be split into several parts extend {@link SplittableDeltaCommand}.
  *
  * @see <a href="https://lionweb.io/specification/2026.1/delta/delta-api.html">LionWeb Delta API
  *     specification</a>

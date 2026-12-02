@@ -110,7 +110,7 @@ public abstract class AbstractSerialization {
     // target reference id, relying on the resolveInfo (autoresolve) instead. See specification
     // section 3.4 "Serialization of predefined keys". This is only possible from 2024.1 onwards, as
     // earlier versions do not carry the qualified resolveInfo required to resolve them back.
-    this.builtinsReferenceDangling = lionWebVersion == LionWebVersion.v2024_1;
+    this.builtinsReferenceDangling = lionWebVersion.isAtLeast(LionWebVersion.v2024_1);
     // prevent public access
     classifierResolver = new ClassifierResolver();
     instantiator = new Instantiator();

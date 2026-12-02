@@ -250,7 +250,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     assertEquals(List.of("ann-2"), annotationIds(lang2));
 
     // A third client annotates the replacement: client2 must apply it to the new annotation
-    DeltaClient client3 = signedOnClient(channel, "my-client-3");
+    DeltaClient client3 = signedOnClient(prepareChannel(server), "my-client-3");
     client3.sendAddAnnotationCommand(
         "ann-2", new DynamicAnnotationInstance("ann-on-ann", COMMENT_ANN), 0);
     assertEquals(List.of("ann-on-ann"), annotationIds(lang2.getAnnotations().get(0)));

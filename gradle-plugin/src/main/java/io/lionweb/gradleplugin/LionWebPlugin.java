@@ -77,7 +77,12 @@ public class LionWebPlugin implements Plugin<Project> {
                 // 2) Add dependencies to implementation
                 project
                     .getDependencies()
-                    .add("implementation", "io.lionweb:lionweb-2024.1-core:" + BuildConfig.VERSION);
+                    .add(
+                        "implementation",
+                        "io.lionweb:lionweb-"
+                            + BuildConfig.SPECS_VERSION
+                            + "-core:"
+                            + BuildConfig.VERSION);
                 project.getDependencies().add("implementation", "org.jetbrains:annotations:17.0.0");
               });
 

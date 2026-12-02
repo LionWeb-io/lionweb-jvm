@@ -21,7 +21,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * lionweb-integration-testing can be deserialized to the correct Java classes.
  *
  * <p>Only split ({@code Continued*}) and custom ({@code Custom_*}) messages, which are not
- * supported yet, are skipped.
+ * supported yet (issue #474), are skipped.
  */
 public class DeltaQueriesIntegrationTest {
 

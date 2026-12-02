@@ -123,15 +123,15 @@ public class Instantiator {
         LionCore.getAnnotation(lionWebVersion).getID(),
         (concept, serializedNode, deserializedNodesByID, propertiesValues) ->
             new Annotation(lionWebVersion).setID(serializedNode.getID()));
-    if (lionWebVersion != LionWebVersion.v2023_1) {
+    if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       customDeserializers.put(
-          LionCore.getStructuredDataType().getID(),
+          LionCore.getStructuredDataType(lionWebVersion).getID(),
           (concept, serializedNode, deserializedNodesByID, propertiesValues) ->
-              new StructuredDataType(null, null, serializedNode.getID()));
+              new StructuredDataType(lionWebVersion, serializedNode.getID()));
       customDeserializers.put(
-          LionCore.getField().getID(),
+          LionCore.getField(lionWebVersion).getID(),
           (concept, serializedNode, deserializedNodesByID, propertiesValues) ->
-              new Field(null, null, serializedNode.getID()));
+              new Field(lionWebVersion, serializedNode.getID()));
     }
   }
 }

@@ -148,7 +148,7 @@ public class LionCore {
   }
 
   public static @Nonnull Concept getStructuredDataType(@Nonnull LionWebVersion lionWebVersion) {
-    if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (!lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       throw new IllegalArgumentException("StructuredDataTypes have been introduced in v2024.1");
     }
     return getInstance(lionWebVersion).requireConceptByName("StructuredDataType");
@@ -159,7 +159,7 @@ public class LionCore {
   }
 
   public static @Nonnull Concept getField(@Nonnull LionWebVersion lionWebVersion) {
-    if (lionWebVersion.equals(LionWebVersion.v2023_1)) {
+    if (!lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       throw new IllegalArgumentException("StructuredDataTypes have been introduced in v2024.1");
     }
     return getInstance(lionWebVersion).requireConceptByName("Field");
@@ -172,7 +172,7 @@ public class LionCore {
   public static @Nonnull Language getInstance(@Nonnull LionWebVersion lionWebVersion) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     String versionIDSuffix = "";
-    if (lionWebVersion != LionWebVersion.v2023_1) {
+    if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
       versionIDSuffix = "-" + IdUtils.cleanString(lionWebVersion.getVersionString());
     }
     if (!INSTANCES.containsKey(lionWebVersion)) {
@@ -194,7 +194,7 @@ public class LionCore {
           instance.addElement(new Concept(lionWebVersion, "EnumerationLiteral"));
       Concept feature = instance.addElement(new Concept(lionWebVersion, "Feature"));
       Concept field = null;
-      if (lionWebVersion != LionWebVersion.v2023_1) {
+      if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
         field = instance.addElement(new Concept(lionWebVersion, "Field"));
       }
       Concept classifier = instance.addElement(new Concept(lionWebVersion, "Classifier"));
@@ -206,7 +206,7 @@ public class LionCore {
       Concept property = instance.addElement(new Concept(lionWebVersion, "Property"));
       Concept reference = instance.addElement(new Concept(lionWebVersion, "Reference"));
       Concept structuredDataType = null;
-      if (lionWebVersion != LionWebVersion.v2023_1) {
+      if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
         structuredDataType = instance.addElement(new Concept(lionWebVersion, "StructuredDataType"));
       }
 
@@ -327,7 +327,7 @@ public class LionCore {
           Reference.createMultiple(
               lionWebVersion, "implements", iface, "-id-Annotation-implements" + versionIDSuffix));
 
-      if (lionWebVersion != LionWebVersion.v2023_1) {
+      if (lionWebVersion.isAtLeast(LionWebVersion.v2024_1)) {
         structuredDataType.setExtendedConcept(dataType);
         structuredDataType.addFeature(
             Containment.createMultiple(
