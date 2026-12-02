@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.6.0
+
+* Fix `DynamicClassifierInstance.addChild(Containment, Node, int)` reporting the wrong index to partition observers: it reported the last position instead of the position the child was inserted at, so `DeltaClient` sent `AddChild` with the wrong index (issue #488)
+
 ### Version 1.5.1
 
 * Streaming of serialization chunks (issue #218):
