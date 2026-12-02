@@ -33,7 +33,8 @@ import org.openjdk.jmh.annotations.Warmup;
 /**
  * JMH benchmark for the delta commands handled by the {@link InMemoryServer}, sent through an
  * {@link InMemoryDeltaChannel}. The participation sending the commands is not subscribed to the
- * partition, so that the cost of delivering events is not measured.
+ * partition and no event receiver is registered on the channel: since 1.6.0 the sender always gets
+ * the events of its own commands, so they are created, but not delivered to anyone.
  *
  * <p>It only uses the public API, so that the same source can be compiled against different
  * versions of the server, to compare them.

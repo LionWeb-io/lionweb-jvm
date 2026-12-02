@@ -3,7 +3,7 @@ package io.lionweb.client.inmemory;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.api.*;
 import io.lionweb.client.delta.DeltaChannel;
-import io.lionweb.client.delta.messages.DeltaEvent;
+import io.lionweb.client.delta.messages.events.ErrorEvent;
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.model.Node;
 import io.lionweb.serialization.AbstractSerialization;
@@ -12,8 +12,8 @@ import io.lionweb.serialization.data.SerializedClassifierInstance;
 import io.lionweb.validation.ValidationResult;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Lock;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -38,10 +38,14 @@ public class InMemoryServer {
 
   private final boolean materializeClassifierIndex;
 
-  private final ParticipationManager participationManager = new ParticipationManager();
+  /** Generates the participation ids, unique across all the repositories of this server. */
+  private final AtomicLong participationIdGenerator = new AtomicLong();
 
-  /** The delta channels monitored for each repository. */
-  private final Map<String, Set<DeltaChannel>> deltaChannels = new ConcurrentHashMap<>();
+  /** The participations of each repository. */
+  private final Map<String, ParticipationManager> participationManagers = new ConcurrentHashMap<>();
+
+  /** The server side of each monitored delta channel: each channel is a connection. */
+  private final Map<DeltaChannel, DeltaSession> deltaSessions = new ConcurrentHashMap<>();
 
   public InMemoryServer() {
     this(true);
@@ -100,7 +104,8 @@ public class InMemoryServer {
       throw new IllegalArgumentException();
     }
     repositories.remove(repositoryName);
-    deltaChannels.remove(repositoryName);
+    participationManagers.remove(repositoryName);
+    deltaSessions.values().removeIf(session -> session.repositoryName.equals(repositoryName));
   }
 
   /**
@@ -344,24 +349,27 @@ public class InMemoryServer {
    * responsible for processing client-initiated commands, while the query receiver handles queries
    * requesting information from the repository.
    *
+   * <p>Each channel is one connection of one client. The participation of the client is bound to
+   * the channel by {@code SignOnRequest} and {@code ReconnectRequest}, and it is not taken from the
+   * messages: subscriptions and commands received through the channel are attributed to it, and the
+   * events addressed to it are sent through the channel (see {@link DeltaChannel#sendEvent(String,
+   * io.lionweb.client.delta.messages.DeltaEvent)}). A participation can be resumed on another
+   * channel with a {@code ReconnectRequest}.
+   *
    * <p>The server keeps track, for each participation, of the partitions it is subscribed to
    * (through {@code SubscribeToPartitionContentsRequest}, {@code
-   * UnsubscribeFromPartitionContentsRequest}, and by creating a partition), and of whether it is
-   * subscribed to changes to the list of partitions (through {@code
-   * ListAndSubscribePartitionsRequest}). Events concerning the contents of a partition are sent
-   * only to the participations subscribed to that partition, while events concerning the creation
-   * or deletion of partitions are also sent to the participations subscribed to the list of
-   * partitions. Error events are sent only to the participation that issued the failing command.
-   * Events are delivered to participations connected through any of the channels monitored for the
-   * same repository. The server also tracks the sequence number of the last event sent to each
-   * participation, and reports it in {@code ReconnectResponse}.
+   * UnsubscribeFromPartitionContentsRequest}, {@code ListAndSubscribePartitionsRequest}, and by
+   * creating a partition), and of whether it is subscribed to changes to the list of partitions
+   * (through {@code ListAndSubscribePartitionsRequest}). The participation which sent a command
+   * always receives the events it causes; the other participations receive the events concerning
+   * the partitions they are subscribed to, and the events concerning the creation or deletion of
+   * partitions if they are subscribed to the list of partitions. Error events are sent only to the
+   * participation that issued the failing command.
    *
-   * <p>Subscriptions are attributed to the participation bound to the channel (the last one that
-   * signed on or reconnected through it), so each participation should use its own channel. Events
-   * are delivered to specific participations only through channels supporting it (see {@link
-   * DeltaChannel#supportsTargetedEvents()}), such as {@link
-   * io.lionweb.client.delta.InMemoryDeltaChannel}. Other channels receive each event once and are
-   * responsible for routing it to the interested participations.
+   * <p>Each participation has its own sequence of event numbers, starting at 1 and without gaps.
+   * Events are numbered and sent in the order in which the commands causing them are applied. While
+   * a participation is not bound to any channel it receives no events; {@code ReconnectResponse}
+   * reports the number of the last event sent to it.
    *
    * @param repositoryName the name of the repository associated with the DeltaChannel
    * @param channel the DeltaChannel to monitor; must not be null
@@ -370,59 +378,105 @@ public class InMemoryServer {
   public void monitorDeltaChannel(@NotNull String repositoryName, @NotNull DeltaChannel channel) {
     Objects.requireNonNull(repositoryName, "RepositoryName should not be null");
     Objects.requireNonNull(channel, "Channel should not be null");
-    deltaChannels.computeIfAbsent(repositoryName, k -> new CopyOnWriteArraySet<>()).add(channel);
-    channel.registerCommandReceiver(
-        new DeltaCommandReceiverImpl(repositoryName, channel, participationManager, this));
-    channel.registerQueryReceiver(
-        new DeltaQueryReceiverImpl(repositoryName, participationManager, this));
+    DeltaSession session = new DeltaSession(repositoryName, channel);
+    DeltaSession previous = deltaSessions.put(channel, session);
+    if (previous != null) {
+      closeSession(previous);
+    }
+    channel.registerCommandReceiver(new DeltaCommandReceiverImpl(session, this));
+    channel.registerQueryReceiver(new DeltaQueryReceiverImpl(session, this));
+  }
+
+  /**
+   * Stops monitoring the given channel, for example because the connection it represents has been
+   * closed. The participation bound to the channel, if any, stays active: it receives no events
+   * until it is resumed on another channel with a {@code ReconnectRequest}.
+   */
+  public void unmonitorDeltaChannel(@NotNull DeltaChannel channel) {
+    Objects.requireNonNull(channel, "Channel should not be null");
+    DeltaSession session = deltaSessions.remove(channel);
+    if (session != null) {
+      closeSession(session);
+    }
+  }
+
+  /**
+   * The id of the participation currently bound to the given monitored channel, or null if the
+   * channel is not monitored or no participation is bound to it.
+   */
+  public @Nullable String getParticipationId(@NotNull DeltaChannel channel) {
+    ParticipationManager.Participation participation = participationOf(channel);
+    return participation == null ? null : participation.id;
+  }
+
+  /**
+   * The id of the client of the participation currently bound to the given monitored channel, or
+   * null if the channel is not monitored or no participation is bound to it.
+   */
+  public @Nullable String getClientId(@NotNull DeltaChannel channel) {
+    ParticipationManager.Participation participation = participationOf(channel);
+    return participation == null ? null : participation.clientId;
+  }
+
+  /**
+   * Sends an {@link ErrorEvent} to the participation bound to the given monitored channel, for
+   * example because the channel received a message which it could not understand. The event is
+   * numbered like the other events of the participation. If no participation is bound to the
+   * channel, the event is sent with sequence number 0, as it does not belong to any participation.
+   */
+  public void sendErrorEvent(
+      @NotNull DeltaChannel channel, @NotNull String errorCode, @Nullable String message) {
+    Objects.requireNonNull(channel, "Channel should not be null");
+    Objects.requireNonNull(errorCode, "errorCode should not be null");
+    DeltaSession session = deltaSessions.get(channel);
+    if (session == null) {
+      throw new IllegalArgumentException("The channel is not monitored");
+    }
+    RepositoryData repositoryData = getRepository(session.repositoryName);
+    Lock lock = repositoryData.lock.writeLock();
+    lock.lock();
+    try {
+      ParticipationManager.Participation participation = session.participation;
+      if (participation != null) {
+        participationManager(session.repositoryName)
+            .sendTo(participation, seqNum -> new ErrorEvent(seqNum, errorCode, message));
+      } else {
+        channel.sendEvent(ignoredSequenceNumber -> new ErrorEvent(0, errorCode, message));
+      }
+    } finally {
+      lock.unlock();
+    }
   }
 
   //
   // Package-protected methods
   //
 
-  /**
-   * Sends an event to the given participations, through all the channels monitored for the given
-   * repository, keeping track of the sequence number of the last event sent to each participation.
-   * Channels not supporting targeted events receive the event once, and are responsible for routing
-   * it.
-   */
-  void sendEvent(
-      @NotNull String repositoryName,
-      @NotNull Collection<String> participationIds,
-      @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    Set<DeltaChannel> channels = deltaChannels.getOrDefault(repositoryName, Collections.emptySet());
-    for (DeltaChannel channel : channels) {
-      sendEvent(channel, participationIds, eventProducer);
-    }
+  /** The participations of the given repository. */
+  @NotNull
+  ParticipationManager participationManager(@NotNull String repositoryName) {
+    return participationManagers.computeIfAbsent(
+        repositoryName, k -> new ParticipationManager(participationIdGenerator));
   }
 
-  /**
-   * Sends an event to the given participations, through the given channel, keeping track of the
-   * sequence number of the last event sent to each participation. If the channel does not support
-   * targeted events, the event is sent once and it is up to the channel to route it.
-   */
-  void sendEvent(
-      @NotNull DeltaChannel channel,
-      @NotNull Collection<String> participationIds,
-      @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    if (channel.supportsTargetedEvents()) {
-      for (String participationId : participationIds) {
-        channel.sendEvent(
-            participationId,
-            sequenceNumber -> {
-              participationManager.recordSentEvent(participationId, sequenceNumber);
-              return eventProducer.apply(sequenceNumber);
-            });
-      }
-    } else {
-      channel.sendEvent(
-          sequenceNumber -> {
-            participationIds.forEach(
-                participationId ->
-                    participationManager.recordSentEvent(participationId, sequenceNumber));
-            return eventProducer.apply(sequenceNumber);
-          });
+  private @Nullable ParticipationManager.Participation participationOf(
+      @NotNull DeltaChannel channel) {
+    Objects.requireNonNull(channel, "Channel should not be null");
+    DeltaSession session = deltaSessions.get(channel);
+    return session == null ? null : session.participation;
+  }
+
+  private void closeSession(@NotNull DeltaSession session) {
+    RepositoryData repositoryData = repositories.get(session.repositoryName);
+    if (repositoryData == null) {
+      return;
+    }
+    Lock lock = repositoryData.lock.writeLock();
+    lock.lock();
+    try {
+      participationManager(session.repositoryName).close(session);
+    } finally {
+      lock.unlock();
     }
   }
 

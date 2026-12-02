@@ -164,7 +164,7 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
     RecordingParticipant creator = new RecordingParticipant(prepareChannel(server));
     creator.signOn();
     Language language = new Language("New Language", "new-lang", "new-lang-key");
-    DeltaClient creatorClient = new DeltaClient(creator.channel, "creator", REPOSITORY_ID);
+    DeltaClient creatorClient = new DeltaClient(creator.channel, "recorder", REPOSITORY_ID);
     // Bind the client to the same participation as the recorder
     creatorClient.sendReconnectRequest(creator.participationId, 0);
     creatorClient.sendAddPartitionCommand(language);

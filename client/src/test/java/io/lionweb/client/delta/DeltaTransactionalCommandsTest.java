@@ -24,6 +24,7 @@ import io.lionweb.client.delta.messages.events.ClassifierChanged;
 import io.lionweb.client.delta.messages.events.CustomErrorCode;
 import io.lionweb.client.delta.messages.events.ErrorEvent;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
+import io.lionweb.client.delta.messages.events.children.ChildDeleted;
 import io.lionweb.client.delta.messages.queries.participations.SignOnRequest;
 import io.lionweb.client.delta.messages.queries.participations.SignOnResponse;
 import io.lionweb.client.inmemory.InMemoryServer;
@@ -117,6 +118,11 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
           }
         });
     return participation;
+  }
+
+  private static void assertNoErrorEvents(List<DeltaEvent> received) {
+    assertTrue(
+        received.stream().noneMatch(e -> e instanceof ErrorEvent), "Events received: " + received);
   }
 
   private void send(Function<String, DeltaCommand> commandProducer) {
@@ -342,7 +348,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
         id ->
             new AddChild(
                 id, "p", chunk(node("n", OTHER_ITEM, null, "m"), node("m", NOTE, "n")), CH, 2));
-    assertTrue(events.isEmpty(), "Events received: " + events);
+    assertNoErrorEvents(events);
     assertEquals(
         List.of("c1", "c2", "n"),
         server.retrieve(REPO, List.of("p"), 0).get(0).getContainmentValues(CH));
@@ -352,7 +358,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
         Set.of("a1", "m"), indexAsText().get(new ClassifierKey("tx-lang", "Note").toString()));
 
     send(id -> new DeleteChild(id, "p", CH, 2, "n"));
-    assertTrue(events.isEmpty(), "Events received: " + events);
+    assertNoErrorEvents(events);
     assertNull(indexAsText().get(new ClassifierKey("tx-lang", "OtherItem").toString()));
     assertEquals(Set.of("a1"), indexAsText().get(new ClassifierKey("tx-lang", "Note").toString()));
     assertTrue(server.checkConsistency().isSuccessful());
@@ -400,7 +406,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
     List<List<DeltaEvent>> receivedEvents = new ArrayList<>();
     for (int t = 0; t < deltaThreads; t++) {
       // Each thread uses its own channel and participation, which is not subscribed to any
-      // partition: it receives only the error events
+      // partition: it receives only the events caused by its own commands
       DeltaChannel threadChannel = prepareChannel(server);
       List<DeltaEvent> threadEvents = Collections.synchronizedList(new ArrayList<>());
       receivedEvents.add(threadEvents);
@@ -442,7 +448,8 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
                       threadChannel.sendCommand(
                           threadParticipation,
                           id -> new DeleteChild(id, "c1", CH, index, previous));
-                      if (threadEvents.isEmpty()) {
+                      assertEquals(1, threadEvents.size(), threadEvents.toString());
+                      if (threadEvents.get(0) instanceof ChildDeleted) {
                         break;
                       }
                       ErrorEvent error = (ErrorEvent) threadEvents.get(0);
@@ -502,7 +509,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
     }
 
     for (List<DeltaEvent> threadEvents : receivedEvents) {
-      assertTrue(threadEvents.isEmpty(), "Unexpected events: " + threadEvents);
+      assertNoErrorEvents(threadEvents);
     }
     ValidationResult consistency = server.checkConsistency();
     assertTrue(consistency.isSuccessful(), consistency.toString());

@@ -33,22 +33,41 @@ public interface DeltaChannel {
 
   /**
    * Whether this channel supports delivering events to specific participations, through {@link
-   * #sendEvent(String, Function)}. Channels not supporting it receive all the events through {@link
-   * #sendEvent(Function)}, and are responsible for routing them to the interested participations.
+   * #sendEvent(String, Function)}.
+   *
+   * @deprecated the {@link io.lionweb.client.inmemory.InMemoryServer} now delivers the events
+   *     through {@link #sendEvent(String, DeltaEvent)}, and it does not use this method anymore
    */
+  @Deprecated
   default boolean supportsTargetedEvents() {
     return false;
   }
 
   /**
-   * Events sent by the repository to a specific participation, for example because it is subscribed
-   * to the partition affected by the event. The event producer is invoked once for each delivery
-   * and receives the sequence number assigned to it. Only used if {@link #supportsTargetedEvents()}
-   * returns true.
+   * Events sent by the repository to a specific participation. The event producer is invoked once
+   * for each delivery and receives the sequence number assigned to it by the channel.
+   *
+   * @deprecated sequence numbers are assigned by the repository, per participation: use {@link
+   *     #sendEvent(String, DeltaEvent)}
    */
+  @Deprecated
   default void sendEvent(
       @NotNull String participationId, @NotNull Function<Integer, DeltaEvent> eventProducer) {
     throw new UnsupportedOperationException("This channel does not support targeted events");
+  }
+
+  /**
+   * Sends an event to the given participation. It is used by the repository side of a channel: the
+   * channel is the connection the participation is bound to, and the event already carries the
+   * sequence number assigned to it by the repository (sequence numbers are per participation).
+   *
+   * <p>Channels supporting several clients use the participation id to deliver the event only to
+   * the receivers bound to it (see {@link DeltaEventReceiver#getParticipationId()}). The default
+   * implementation sends the event through {@link #sendEvent(Function)}, ignoring the sequence
+   * number passed by the channel.
+   */
+  default void sendEvent(@NotNull String participationId, @NotNull DeltaEvent event) {
+    sendEvent(ignoredSequenceNumber -> event);
   }
 
   void registerEventReceiver(@NotNull DeltaEventReceiver deltaEventReceiver);

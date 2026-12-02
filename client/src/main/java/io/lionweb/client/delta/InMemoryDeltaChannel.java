@@ -2,17 +2,20 @@ package io.lionweb.client.delta;
 
 import io.lionweb.client.delta.messages.*;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * An in-process {@link DeltaChannel} that routes messages directly between registered receivers
  * without any network or serialization overhead. Useful for testing and single-JVM deployments.
+ *
+ * <p>For a repository, each channel is one connection, bound to the participation of the client
+ * which signed on (or reconnected) through it: each client should use its own channel.
  */
 public class InMemoryDeltaChannel implements DeltaChannel {
-  private final @NotNull Set<DeltaEventReceiver> eventReceivers = new HashSet<>();
+  private final @NotNull Set<DeltaEventReceiver> eventReceivers = new CopyOnWriteArraySet<>();
   private @Nullable DeltaCommandReceiver commandReceiver;
   private @Nullable DeltaQueryReceiver queryReceiver;
   private final @NotNull List<DeltaQueryResponseReceiver> queryResponseReceivers =
@@ -69,21 +72,39 @@ public class InMemoryDeltaChannel implements DeltaChannel {
     eventReceivers.forEach(receiver -> receiver.receiveEvent(eventProducer.apply(nextEventId++)));
   }
 
+  @Deprecated
   @Override
   public boolean supportsTargetedEvents() {
     return true;
   }
 
   /** Delivers the event only to the receivers bound to the given participation. */
+  @Deprecated
   @Override
   public void sendEvent(
       @NotNull String participationId, @NotNull Function<Integer, DeltaEvent> eventProducer) {
     Objects.requireNonNull(participationId, "participationId must not be null");
     Objects.requireNonNull(eventProducer, "eventProducer must not be null");
-    eventReceivers.stream()
-        .filter(receiver -> participationId.equals(receiver.getParticipationId()))
-        .collect(Collectors.toList())
-        .forEach(receiver -> receiver.receiveEvent(eventProducer.apply(nextEventId++)));
+    for (DeltaEventReceiver receiver : eventReceivers) {
+      if (participationId.equals(receiver.getParticipationId())) {
+        receiver.receiveEvent(eventProducer.apply(nextEventId++));
+      }
+    }
+  }
+
+  /**
+   * Delivers the event, numbered by the repository, only to the receivers bound to the given
+   * participation.
+   */
+  @Override
+  public void sendEvent(@NotNull String participationId, @NotNull DeltaEvent event) {
+    Objects.requireNonNull(participationId, "participationId must not be null");
+    Objects.requireNonNull(event, "event must not be null");
+    for (DeltaEventReceiver receiver : eventReceivers) {
+      if (participationId.equals(receiver.getParticipationId())) {
+        receiver.receiveEvent(event);
+      }
+    }
   }
 
   @Override
