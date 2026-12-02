@@ -3,6 +3,7 @@ package io.lionweb.client.delta;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
 import io.lionweb.client.delta.messages.DeltaEvent;
+import io.lionweb.client.delta.messages.DeltaQuery;
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
 import io.lionweb.client.delta.messages.commands.ChangeClassifier;
 import io.lionweb.client.delta.messages.commands.annotations.AddAnnotation;
@@ -45,14 +46,15 @@ import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartiti
 import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartitionContentsResponse;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsRequest;
 import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsResponse;
+import io.lionweb.language.Classifier;
 import io.lionweb.language.Containment;
+import io.lionweb.language.DataType;
 import io.lionweb.language.Language;
 import io.lionweb.language.Property;
 import io.lionweb.language.Reference;
 import io.lionweb.model.*;
 import io.lionweb.model.impl.ProxyNode;
 import io.lionweb.serialization.AbstractSerialization;
-import io.lionweb.serialization.DataTypesValuesSerialization;
 import io.lionweb.serialization.MetaPointerUtils;
 import io.lionweb.serialization.SerializationProvider;
 import io.lionweb.serialization.UnavailableNodePolicy;
@@ -68,6 +70,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,8 +84,6 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   private final @NotNull MonitoringObserver observer = new MonitoringObserver();
   private final @NotNull HashMap<String, Set<WeakReference<ClassifierInstance<?>>>> nodes =
       new HashMap<>();
-  private final @NotNull DataTypesValuesSerialization dataTypesValuesSerialization =
-      new DataTypesValuesSerialization();
   private final @NotNull AbstractSerialization serialization;
   private final @NotNull Set<String> queriesSent = new HashSet<>();
   private final @NotNull String clientId;
@@ -109,8 +110,6 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     this.channel = channel;
     this.channel.registerEventReceiver(this);
     this.channel.registerQueryResponseReceiver(this);
-    this.dataTypesValuesSerialization.registerLionBuiltinsPrimitiveSerializersAndDeserializers(
-        lionWebVersion);
     this.serialization = SerializationProvider.getStandardJsonSerialization(lionWebVersion);
     this.serialization.setUnavailableParentPolicy(UnavailableNodePolicy.PROXY_NODES);
     this.serialization.setUnavailableReferenceTargetPolicy(UnavailableNodePolicy.PROXY_NODES);
@@ -127,13 +126,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void monitorPartition(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition should not be null");
     synchronized (partition) {
-      partition
-          .thisAndAllDescendants()
-          .forEach(
-              n ->
-                  nodes
-                      .computeIfAbsent(n.getID(), id -> new HashSet<>())
-                      .add(new WeakReference<>(n)));
+      partition.thisAndAllDescendants().forEach(this::register);
       partition.registerPartitionObserver(observer);
     }
     if (monitoredPartitions.add(partition.getID()) && state == ParticipationState.CONNECTED) {
@@ -281,14 +274,29 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     }
   }
 
-  /** Requests the list of partitions currently held in the repository. */
-  public @NotNull ListPartitionsResponse sendListPartitionsRequest() {
-    return (ListPartitionsResponse)
+  /**
+   * Sends a query and returns its response, which must be of the expected type.
+   *
+   * @throws ErrorEventReceivedException if the repository answered with an {@link ErrorResponse}
+   */
+  private <R extends DeltaQueryResponse> @NotNull R sendQueryExpecting(
+      @NotNull Class<R> expectedResponseClass, @NotNull Function<String, DeltaQuery> producer) {
+    DeltaQueryResponse response =
         channel.sendQuery(
             queryId -> {
               queriesSent.add(queryId);
-              return new ListPartitionsRequest(queryId);
+              return producer.apply(queryId);
             });
+    if (response instanceof ErrorResponse) {
+      ErrorResponse error = (ErrorResponse) response;
+      throw new ErrorEventReceivedException(error.errorCode, error.message);
+    }
+    return expectedResponseClass.cast(response);
+  }
+
+  /** Requests the list of partitions currently held in the repository. */
+  public @NotNull ListPartitionsResponse sendListPartitionsRequest() {
+    return sendQueryExpecting(ListPartitionsResponse.class, ListPartitionsRequest::new);
   }
 
   /**
@@ -296,12 +304,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * events.
    */
   public @NotNull ListAndSubscribePartitionsResponse sendListAndSubscribePartitionsRequest() {
-    return (ListAndSubscribePartitionsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new ListAndSubscribePartitionsRequest(queryId);
-            });
+    return sendQueryExpecting(
+        ListAndSubscribePartitionsResponse.class, ListAndSubscribePartitionsRequest::new);
   }
 
   /**
@@ -312,12 +316,9 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public @NotNull SubscribeToPartitionContentsResponse sendSubscribeToPartitionContentsRequest(
       @NotNull String partitionId) {
     Objects.requireNonNull(partitionId, "partitionId must not be null");
-    return (SubscribeToPartitionContentsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new SubscribeToPartitionContentsRequest(queryId, partitionId);
-            });
+    return sendQueryExpecting(
+        SubscribeToPartitionContentsResponse.class,
+        queryId -> new SubscribeToPartitionContentsRequest(queryId, partitionId));
   }
 
   /**
@@ -328,12 +329,9 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public @NotNull UnsubscribeFromPartitionContentsResponse
       sendUnsubscribeFromPartitionContentsRequest(@NotNull String partitionId) {
     Objects.requireNonNull(partitionId, "partitionId must not be null");
-    return (UnsubscribeFromPartitionContentsResponse)
-        channel.sendQuery(
-            queryId -> {
-              queriesSent.add(queryId);
-              return new UnsubscribeFromPartitionContentsRequest(queryId, partitionId);
-            });
+    return sendQueryExpecting(
+        UnsubscribeFromPartitionContentsResponse.class,
+        queryId -> new UnsubscribeFromPartitionContentsRequest(queryId, partitionId));
   }
 
   /**
@@ -343,7 +341,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    */
   public void sendAddPartitionCommand(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(partition);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(partition);
     channel.sendCommand(ensureParticipation(), commandId -> new AddPartition(commandId, chunk));
   }
 
@@ -482,7 +480,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(newChild, "newChild must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(newChild);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newChild);
     channel.sendCommand(
         ensureParticipation(),
         commandId -> new ReplaceChild(commandId, chunk, parent, containment, index, replacedChild));
@@ -502,7 +500,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(parentId, "parentId must not be null");
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(child, "child must not be null");
-    SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(child);
+    SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(child);
     // The server validates that any node with parentNodeID=null is a registered partition.
     // For AddChild, the root of the subtree being added must have its parentNodeID set to the
     // parent so the server can place it correctly in the tree.
@@ -668,7 +666,38 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
 
   protected void monitorNode(@NotNull Node node) {
     Objects.requireNonNull(node, "node must not be null");
-    nodes.computeIfAbsent(node.getID(), id -> new HashSet<>()).add(new WeakReference<>(node));
+    register(node);
+  }
+
+  /** Starts tracking {@code instance}, unless that very instance is already tracked. */
+  private void register(@NotNull ClassifierInstance<?> instance) {
+    Set<WeakReference<ClassifierInstance<?>>> refs =
+        nodes.computeIfAbsent(instance.getID(), id -> new HashSet<>());
+    for (WeakReference<ClassifierInstance<?>> ref : refs) {
+      if (ref.get() == instance) return;
+    }
+    refs.add(new WeakReference<>(instance));
+  }
+
+  /**
+   * Stops tracking {@code root} and all its descendants, including annotations. Only the removed
+   * instances are untracked: other instances with the same id (e.g. other local copies) are kept.
+   */
+  private void unmonitorTree(@NotNull ClassifierInstance<?> root) {
+    List<ClassifierInstance<?>> instances = new ArrayList<>();
+    ClassifierInstance.collectSelfAndDescendants(root, true, instances);
+    for (ClassifierInstance<?> instance : instances) {
+      String id = instance.getID();
+      if (id == null) continue;
+      Set<WeakReference<ClassifierInstance<?>>> refs = nodes.get(id);
+      if (refs == null) continue;
+      refs.removeIf(
+          ref -> {
+            ClassifierInstance<?> registered = ref.get();
+            return registered == null || registered == instance;
+          });
+      if (refs.isEmpty()) nodes.remove(id);
+    }
   }
 
   /**
@@ -696,11 +725,32 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   private void onPropertyChanged(@NotNull PropertyChanged event) {
+    setPropertyFromEvent(event.node, event.property, event.newValue);
+  }
+
+  /**
+   * Sets, on every local copy of the node, the property value received (serialized) in an event.
+   */
+  private void setPropertyFromEvent(
+      @NotNull String nodeId, @NotNull MetaPointer propertyMetaPointer, @Nullable String value) {
     forEachNode(
-        event.node,
-        instance ->
-            MetaPointerUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+        nodeId,
+        instance -> {
+          Classifier<?> classifier = instance.getClassifier();
+          Property property = classifier.getPropertyByMetaPointer(propertyMetaPointer);
+          if (property == null) {
+            throw new IllegalStateException(
+                "Property not found for " + instance + " using metapointer " + propertyMetaPointer);
+          }
+          DataType<?> type = property.getType();
+          Object deserialized =
+              type == null || value == null
+                  ? value
+                  : serialization
+                      .getPrimitiveValuesSerialization()
+                      .deserialize(type, value, property.isRequired());
+          instance.setPropertyValue(property, deserialized);
+        });
   }
 
   /**
@@ -716,7 +766,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     if (refs == null) return;
     for (WeakReference<ClassifierInstance<?>> ref : refs) {
       ClassifierInstance<?> instance = ref.get();
-      if (instance == null) return;
+      if (instance == null) continue;
       nodeOperation.accept(instance);
     }
   }
@@ -737,7 +787,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                   serialization
                       .deserializeSerializationChunk(withSerializationFormatVersion(event.newChild))
                       .get(0);
-          monitorNode(child);
+          monitorTree(child);
           Containment containment =
               instance.getClassifier().getContainmentByMetaPointer(event.containment);
           if (containment == null) {
@@ -785,11 +835,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   private void onPropertyAdded(@NotNull PropertyAdded event) {
-    forEachNode(
-        event.node,
-        instance ->
-            MetaPointerUtils.setPropertyValueByMetaPointer(
-                instance, event.property, event.newValue));
+    setPropertyFromEvent(event.node, event.property, event.newValue);
   }
 
   private void onPropertyDeleted(@NotNull PropertyDeleted event) {
@@ -926,7 +972,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
                   serialization
                       .deserializeSerializationChunk(withSerializationFormatVersion(event.newChild))
                       .get(0);
-          monitorNode(newChild);
+          monitorTree(newChild);
           instance.addChild(containment, newChild, event.index);
         });
   }
@@ -1004,9 +1050,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     List<ClassifierInstance<?>> instances = new ArrayList<>();
     ClassifierInstance.collectSelfAndDescendants(root, true, instances);
     for (ClassifierInstance<?> instance : instances) {
-      nodes
-          .computeIfAbsent(instance.getID(), id -> new HashSet<>())
-          .add(new WeakReference<>(instance));
+      register(instance);
     }
   }
 
@@ -1058,9 +1102,11 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(classifierInstance, "classifierInstance must not be null");
       Objects.requireNonNull(property, "property must not be null");
       if (paused) return;
-      String typeId = property.getType() != null ? property.getType().getID() : null;
+      DataType<?> type = property.getType();
       String serializedNew =
-          newValue != null ? dataTypesValuesSerialization.serialize(typeId, newValue) : null;
+          newValue != null && type != null
+              ? serialization.getPrimitiveValuesSerialization().serialize(type.getID(), newValue)
+              : null;
       MetaPointer mp = property.toMetaPointer();
       String nodeId = classifierInstance.getID();
       if (oldValue == null) {
@@ -1087,10 +1133,11 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(containment, "containment must not be null");
       Objects.requireNonNull(newChild, "newChild must not be null");
       if (paused) return;
-      SerializationChunk chunk = serialization.serializeNodesToSerializationChunk(newChild);
       if (newChild.getID() == null) {
         throw new IllegalStateException("Child id must not be null");
       }
+      SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newChild);
+      monitorTree(newChild);
       channel.sendCommand(
           ensureParticipation(),
           commandId ->
@@ -1112,6 +1159,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       Objects.requireNonNull(removedChild, "removedChild must not be null");
       String removedChildId = removedChild.getID();
       Objects.requireNonNull(removedChildId, "removedChildId must not be null");
+      unmonitorTree(removedChild);
       channel.sendCommand(
           ensureParticipation(),
           commandId ->
@@ -1128,6 +1176,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         @NotNull ClassifierInstance<?> node, int index, @NotNull AnnotationInstance newAnnotation) {
       if (paused) return;
       SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newAnnotation);
+      monitorTree(newAnnotation);
       channel.sendCommand(
           ensureParticipation(),
           commandId -> new AddAnnotation(commandId, node.getID(), chunk, index));
@@ -1139,6 +1188,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
         int index,
         @NotNull AnnotationInstance removedAnnotation) {
       if (paused) return;
+      unmonitorTree(removedAnnotation);
       channel.sendCommand(
           ensureParticipation(),
           commandId ->
