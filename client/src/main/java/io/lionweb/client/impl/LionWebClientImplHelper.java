@@ -6,6 +6,7 @@ import io.lionweb.client.api.BulkResponseKeys;
 import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.client.api.ResponseMessage;
 import io.lionweb.client.api.ResponseMessagesListener;
+import io.lionweb.client.api.VersionedResult;
 import io.lionweb.model.Node;
 import io.lionweb.utils.IdUtils;
 import java.io.IOException;
@@ -143,8 +144,24 @@ abstract class LionWebClientImplHelper {
   protected List<Node> listPartitionsNodes(String api, Map<String, String> params)
       throws IOException {
     Request request = buildListPartitionsRequest(api, params);
+    return performJsonCall(request, this::nodesOf);
+  }
+
+  /**
+   * Like {@link #listPartitionsNodes(String, Map)}, also returning the repository version reported
+   * in the same response.
+   */
+  protected VersionedResult<List<Node>> listPartitionsNodesWithVersion(
+      String api, Map<String, String> params) throws IOException {
+    Request request = buildListPartitionsRequest(api, params);
     return performJsonCall(
-        request, data -> conf.getJsonSerialization().deserializeToNodes(data.get("chunk")));
+        request,
+        responseData ->
+            new VersionedResult<>(nodesOf(responseData), getRepoVersionFromResponse(responseData)));
+  }
+
+  private List<Node> nodesOf(JsonObject responseData) {
+    return conf.getJsonSerialization().deserializeToNodes(responseData.get("chunk"));
   }
 
   /** Verify the IDs are valid and build the JSON body of a retrieve request. */
@@ -171,26 +188,35 @@ abstract class LionWebClientImplHelper {
   protected List<Node> retrieveRoots(String api, List<String> nodeIds, Map<String, String> params)
       throws IOException {
     Request request = buildRetrieveRequest(api, nodeIds, params);
+    return performJsonCall(request, this::rootsOf);
+  }
+
+  /**
+   * Like {@link #retrieveRoots(String, List, Map)}, also returning the repository version reported
+   * in the same response.
+   */
+  protected VersionedResult<List<Node>> retrieveRootsWithVersion(
+      String api, List<String> nodeIds, Map<String, String> params) throws IOException {
+    Request request = buildRetrieveRequest(api, nodeIds, params);
     return performJsonCall(
         request,
-        responseData -> {
-          List<Node> allNodes =
-              conf.getJsonSerialization().deserializeToNodes(responseData.get("chunk"));
-          Set<String> idsReturned =
-              allNodes.stream()
-                  .filter(n -> !n.isProxy())
-                  .map(n -> n.getID())
-                  .collect(Collectors.toSet());
-          // We want to return only the roots of the trees returned. From those, the other nodes can
-          // be accessed
-          return allNodes.stream()
-              .filter(
-                  n ->
-                      !n.isProxy()
-                          && (n.getParent() == null
-                              || !idsReturned.contains(n.getParent().getID())))
-              .collect(Collectors.toList());
-        });
+        responseData ->
+            new VersionedResult<>(rootsOf(responseData), getRepoVersionFromResponse(responseData)));
+  }
+
+  /** Deserialize the chunk of a retrieve response and return only the roots of the trees. */
+  private List<Node> rootsOf(JsonObject responseData) {
+    List<Node> allNodes = nodesOf(responseData);
+    Set<String> idsReturned =
+        allNodes.stream().filter(n -> !n.isProxy()).map(n -> n.getID()).collect(Collectors.toSet());
+    // We want to return only the roots of the trees returned. From those, the other nodes can
+    // be accessed
+    return allNodes.stream()
+        .filter(
+            n ->
+                !n.isProxy()
+                    && (n.getParent() == null || !idsReturned.contains(n.getParent().getID())))
+        .collect(Collectors.toList());
   }
 
   protected Request.Builder considerAuthenticationToken(Request.Builder builder) {
@@ -207,8 +233,16 @@ abstract class LionWebClientImplHelper {
     return getRepoVersionFromResponse(JsonParser.parseString(responseBody).getAsJsonObject());
   }
 
+  /**
+   * The version reported by the {@code RepoVersion} message of the response, or null if the
+   * response has no such message.
+   */
   protected @Nullable RepositoryVersionToken getRepoVersionFromResponse(JsonObject responseData) {
-    JsonArray messages = responseData.get(BulkResponseKeys.MESSAGES).getAsJsonArray();
+    JsonElement messagesElement = responseData.get(BulkResponseKeys.MESSAGES);
+    if (messagesElement == null || !messagesElement.isJsonArray()) {
+      return null;
+    }
+    JsonArray messages = messagesElement.getAsJsonArray();
     for (int i = 0, size = messages.size(); i < size; i++) {
       JsonObject message = messages.get(i).getAsJsonObject();
       if (BulkResponseKeys.REPO_VERSION_KIND.equals(

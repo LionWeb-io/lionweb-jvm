@@ -4,6 +4,7 @@ import io.lionweb.LionWebVersion;
 import io.lionweb.client.api.BulkAPIClient;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
 import io.lionweb.client.api.RepositoryVersionToken;
+import io.lionweb.client.api.VersionedResult;
 import io.lionweb.model.ClassifierInstance;
 import io.lionweb.model.Node;
 import java.io.IOException;
@@ -54,6 +55,14 @@ public class ClientForBulkAPIs extends BulkAPIsLionWebClientImplHelper implement
     return listPartitionsNodes("/bulk/listPartitions", Collections.emptyMap());
   }
 
+  /**
+   * Like {@link #listPartitions()}, also returning the version of the repository the partitions
+   * were read from.
+   */
+  public VersionedResult<List<Node>> listPartitionsWithVersion() throws IOException {
+    return listPartitionsNodesWithVersion("/bulk/listPartitions", Collections.emptyMap());
+  }
+
   @Override
   public @Nullable RepositoryVersionToken store(List<Node> nodes) throws IOException {
     if (nodes.isEmpty()) {
@@ -71,5 +80,17 @@ public class ClientForBulkAPIs extends BulkAPIsLionWebClientImplHelper implement
       return List.of();
     }
     return retrieveRoots("/bulk/retrieve", nodeIds, retrieveParams(limit));
+  }
+
+  /**
+   * Like {@link #retrieve(List, int)}, also returning the version of the repository the nodes were
+   * read from. When no ids are given no request is sent and the version is null.
+   */
+  public VersionedResult<List<Node>> retrieveWithVersion(List<String> nodeIds, int limit)
+      throws IOException {
+    if (nodeIds.isEmpty()) {
+      return new VersionedResult<>(List.of(), null);
+    }
+    return retrieveRootsWithVersion("/bulk/retrieve", nodeIds, retrieveParams(limit));
   }
 }

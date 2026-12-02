@@ -92,16 +92,18 @@ class HTTPBulkServer(
 
     private fun handleListPartitions(exchange: HttpExchange) {
         val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
-        val nodes =
+        val (nodes, version) =
             synchronized(inMemoryServer) {
                 val partitionIds = inMemoryServer.listPartitionIDs(repository)
-                if (partitionIds.isEmpty()) {
-                    emptyList()
-                } else {
-                    inMemoryServer.retrieve(repository, partitionIds, 0)
-                }
+                val nodes =
+                    if (partitionIds.isEmpty()) {
+                        emptyList()
+                    } else {
+                        inMemoryServer.retrieve(repository, partitionIds, 0)
+                    }
+                nodes to inMemoryServer.getCurrentVersion(repository)
             }
-        exchange.sendJson(HttpURLConnection.HTTP_OK, chunkResponse(repository, nodes))
+        exchange.sendJson(HttpURLConnection.HTTP_OK, chunkResponse(repository, nodes).withRepoVersion(version))
     }
 
     private fun handleCreatePartitions(exchange: HttpExchange) {
@@ -156,15 +158,15 @@ class HTTPBulkServer(
             }
         if (ids.isEmpty()) {
             // Validate the repository name and the depth limit even if there is nothing to retrieve
-            inMemoryServer.getRepositoryConfiguration(repository)
+            val version = synchronized(inMemoryServer) { inMemoryServer.getCurrentVersion(repository) }
             val response = chunkResponse(repository, emptyList())
             response.getAsJsonArray(MEMBER_MESSAGES).add(message(BulkMessageKind.EMPTY_ID_LIST.kindName, "Empty id list", emptyMap()))
-            exchange.sendJson(HttpURLConnection.HTTP_OK, response)
+            exchange.sendJson(HttpURLConnection.HTTP_OK, response.withRepoVersion(version))
             return
         }
-        val result =
+        val (result, version) =
             synchronized(inMemoryServer) {
-                inMemoryServer.retrieveReportingUnknown(repository, ids, limit)
+                inMemoryServer.retrieveReportingUnknown(repository, ids, limit) to inMemoryServer.getCurrentVersion(repository)
             }
         val response = chunkResponse(repository, result.nodes)
         result.unknownIds.forEach {
@@ -178,7 +180,7 @@ class HTTPBulkServer(
                 ),
             )
         }
-        exchange.sendJson(HttpURLConnection.HTTP_OK, response)
+        exchange.sendJson(HttpURLConnection.HTTP_OK, response.withRepoVersion(version))
     }
 
     private fun handleNodesByClassifier(exchange: HttpExchange) {
@@ -331,6 +333,13 @@ class HTTPBulkServer(
             it.addProperty(MEMBER_SUCCESS, true)
             it.add(MEMBER_MESSAGES, JsonArray().also { messages -> version?.let { v -> messages.add(repoVersionMessage(v)) } })
         }
+
+    /**
+     * Append the RepoVersion message to a successful response of a read command, so that clients know which
+     * version of the repository they read. It is added after the other messages.
+     */
+    private fun JsonObject.withRepoVersion(version: RepositoryVersionToken): JsonObject =
+        also { it.getAsJsonArray(MEMBER_MESSAGES).add(repoVersionMessage(version)) }
 
     private fun failure(message: String): JsonObject = failure(KIND_ERROR, message, emptyMap())
 

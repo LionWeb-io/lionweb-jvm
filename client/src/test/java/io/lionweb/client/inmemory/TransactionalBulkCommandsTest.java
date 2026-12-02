@@ -275,6 +275,24 @@ public class TransactionalBulkCommandsTest {
   }
 
   @Test
+  public void currentVersionIsTheLastVersionReturnedAndIsNotChangedByFailuresOrReads() {
+    RepositoryVersionToken v1 = server.store(REPO, List.of(node("d1", "p2")));
+    assertEquals(v1, server.getCurrentVersion(REPO));
+    assertThrows(BulkCommandException.class, () -> store(node("x", "y", "y"), node("y", "x", "x")));
+    server.retrieve(REPO, List.of("p1"), 10);
+    assertEquals(v1, server.getCurrentVersion(REPO));
+    RepositoryVersionToken v2 = server.deletePartitions(REPO, List.of("p2"));
+    assertEquals(v2, server.getCurrentVersion(REPO));
+  }
+
+  @Test
+  public void currentVersionOfNewRepository() {
+    server.createRepository(
+        new RepositoryConfiguration("new", LionWebVersion.v2024_1, HistorySupport.DISABLED));
+    assertEquals("v-0", server.getCurrentVersion("new").getToken());
+  }
+
+  @Test
   public void storeMovingChildSendingOnlyTheNewParentRemovesItFromTheOldParent() {
     // g1 moves from c1 to c2, and c1 is not sent
     store(node("c2", "p1", "g1"));

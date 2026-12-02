@@ -4,6 +4,7 @@ import io.lionweb.LionWebVersion
 import io.lionweb.client.LionWebBulkClient
 import io.lionweb.client.api.HistorySupport
 import io.lionweb.client.api.RepositoryConfiguration
+import io.lionweb.client.api.RepositoryVersionToken
 import io.lionweb.model.ClassifierInstanceUtils
 import io.lionweb.model.impl.DynamicNode
 import io.lionweb.serialization.data.SerializationChunk
@@ -13,6 +14,41 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class HTTPBulkServerBulkApiFunctionalTest : AbstractHTTPBulkServerFunctionalTest() {
+    @Test
+    fun readsExposeTheRepositoryVersion() {
+        val repoName = "repo_readsExposeTheRepositoryVersion"
+        val client = LionWebBulkClient(LionWebVersion.v2023_1, "localhost", serverPort, repoName)
+        client.createRepository(
+            RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED),
+        )
+        client.jsonSerialization.registerLanguage(PropertiesLanguage.propertiesLanguage)
+
+        val initial = client.listPartitionsWithVersion()
+        assertEquals(emptyList<Any>(), initial.value)
+        assertEquals(RepositoryVersionToken("0"), initial.repoVersion)
+
+        val vCreated = client.createPartition(DynamicNode("p1", PropertiesLanguage.propertiesPartition))
+        val listed = client.listPartitionsWithVersion()
+        assertEquals(listOf("p1"), listed.value.map { it.id })
+        assertEquals(vCreated, listed.repoVersion)
+
+        // retrieve -> modify -> store
+        val read = client.retrieveWithVersion(listOf("p1"))
+        assertEquals(vCreated, read.repoVersion)
+        val p1 = read.value.single()
+        val f1 = DynamicNode("f1", PropertiesLanguage.propertiesFile)
+        ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt")
+        ClassifierInstanceUtils.addChild(p1, "files", f1)
+        val vStored = client.store(p1)
+        // No other change happened between the retrieve and the store
+        assertEquals(read.repoVersion!!.token.toLong() + 1, vStored!!.token.toLong())
+
+        // Unknown ids are reported as messages, and the version is still returned
+        val withUnknown = client.retrieveWithVersion(listOf("p1", "unknown"), 0)
+        assertEquals(listOf("p1"), withUnknown.value.map { it.id })
+        assertEquals(vStored, withUnknown.repoVersion)
+    }
+
     @Test
     fun noPartitionsOnNewModelRepository() {
         val client = LionWebBulkClient(LionWebVersion.v2023_1, "localhost", serverPort, "default")

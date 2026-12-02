@@ -260,6 +260,11 @@ class RepositoryData {
     return new RepositoryVersionToken("v-" + ++currentVersion);
   }
 
+  /** The current version, in the same format returned by {@link #bumpVersion()}. */
+  RepositoryVersionToken currentVersion() {
+    return new RepositoryVersionToken("v-" + currentVersion);
+  }
+
   List<String> ids(int count) {
     List<String> res = new ArrayList<>(count);
     while (res.size() < count) {

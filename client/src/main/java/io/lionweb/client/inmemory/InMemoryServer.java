@@ -56,6 +56,21 @@ public class InMemoryServer {
     return getRepository(repositoryName).configuration;
   }
 
+  /**
+   * The current version of the repository: the version returned by the last command which changed
+   * it ({@code v-0} before any change).
+   */
+  public @NotNull RepositoryVersionToken getCurrentVersion(@NotNull String repositoryName) {
+    Objects.requireNonNull(repositoryName, "RepositoryName should not be null");
+    RepositoryData repositoryData = getRepository(repositoryName);
+    repositoryData.lock.readLock().lock();
+    try {
+      return repositoryData.currentVersion();
+    } finally {
+      repositoryData.lock.readLock().unlock();
+    }
+  }
+
   public @NotNull List<String> ids(@NotNull String repositoryName, int count) {
     if (count < 0) {
       throw new IllegalArgumentException("One can ask for zero or more ids");
