@@ -164,7 +164,8 @@ so that other projects can write similar tests:
 - `AbstractClientFunctionalTest` uses Testcontainers to start a PostgreSQL container and a LionWeb
   Server container. The server image is built from
   `client-testing/src/main/resources/clienttesting-lionweb-server-Dockerfile`, at the commit set
-  by `lionwebServerCommitID` in `gradle.properties`. Containers are started once per LionWeb
+  by `lionwebServerCommitID` in `gradle.properties` (a commit of lionweb-server `develop`; the
+  image uses Node.js 24, as lionweb-server requires). Containers are started once per LionWeb
   version and shared by all test classes in the same JVM.
 - `AbstractClientInMemoryFunctionalTest` runs the same kind of tests against the `InMemoryServer`,
   without Docker. The `client` module runs its bulk, inspection and DB-admin tests against both.
