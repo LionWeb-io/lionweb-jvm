@@ -11,6 +11,7 @@ import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.Node;
+import io.lionweb.model.StructuredDataTypeInstance;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
@@ -350,6 +351,15 @@ class GenerationContext {
       fieldType = TypeName.BOOLEAN;
     } else if (dataType instanceof io.lionweb.language.Enumeration) {
       fieldType = typeNameFor((Enumeration) dataType);
+    } else if (dataType instanceof StructuredDataType) {
+      // Values of structured data types are represented by the generic
+      // StructuredDataTypeInstance, which is what the serialization produces and consumes
+      fieldType = ClassName.get(StructuredDataTypeInstance.class);
+    } else if (dataType.getLionWebVersion() == LionWebVersion.v2023_1
+        && dataType.equals(LionCoreBuiltins.getJSON(dataType.getLionWebVersion()))) {
+      // The serialization represents JSON values as Gson JsonElements. We do not want to
+      // require users of the generated code to depend on Gson, so we use Object
+      fieldType = ClassName.get(Object.class);
     } else {
       throw new UnsupportedOperationException("Unknown data type: " + dataType);
     }

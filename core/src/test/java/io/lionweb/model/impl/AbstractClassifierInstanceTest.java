@@ -1,19 +1,31 @@
 package io.lionweb.model.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.lionweb.language.Annotation;
 import io.lionweb.language.Concept;
+import io.lionweb.language.Containment;
 import io.lionweb.language.Language;
+import io.lionweb.language.Property;
 import io.lionweb.language.Reference;
 import io.lionweb.model.AnnotationInstance;
+import io.lionweb.model.ClassifierInstance;
+import io.lionweb.model.HasSettableParent;
 import io.lionweb.model.MockPartitionObserver;
+import io.lionweb.model.Node;
 import io.lionweb.model.PartitionObserver;
 import io.lionweb.model.ReferenceValue;
 import io.lionweb.serialization.SimpleNode;
 import io.lionweb.serialization.simplemath.IntLiteral;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 
 public class AbstractClassifierInstanceTest {
@@ -218,5 +230,164 @@ public class AbstractClassifierInstanceTest {
             new MockPartitionObserver.ReferenceChangedRecord(n1, r1, 0, null, "foo", null, "B"),
             new MockPartitionObserver.ReferenceChangedRecord(n1, r1, 0, null, "A", null, "B")),
         observer1.getRecords());
+  }
+
+  /**
+   * A minimal node relying on the default implementations of {@link AbstractClassifierInstance} for
+   * removing children and reference values.
+   */
+  private static class ListBackedNode extends AbstractNode implements HasSettableParent {
+    private final String id;
+    private final Concept concept;
+    private ClassifierInstance<?> parent;
+    final List<Node> children = new ArrayList<>();
+    final List<ReferenceValue> refs = new ArrayList<>();
+
+    ListBackedNode(String id, Concept concept) {
+      this.id = id;
+      this.concept = concept;
+    }
+
+    @Override
+    public String getID() {
+      return id;
+    }
+
+    @Override
+    public Concept getClassifier() {
+      return concept;
+    }
+
+    @Override
+    public ClassifierInstance<?> getParent() {
+      return parent;
+    }
+
+    @Override
+    public ClassifierInstance<?> setParent(@Nullable ClassifierInstance<?> parent) {
+      this.parent = parent;
+      return this;
+    }
+
+    @Override
+    public Object getPropertyValue(@Nonnull Property property) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void setPropertyValue(@Nonnull Property property, @Nullable Object value) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<? extends Node> getChildren(@Nonnull Containment containment) {
+      return children;
+    }
+
+    @Override
+    public void addChild(@Nonnull Containment containment, @Nonnull Node child) {
+      children.add(child);
+      ((HasSettableParent) child).setParent(this);
+    }
+
+    @Override
+    public void addChild(@Nonnull Containment containment, @Nonnull Node child, int index) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Nonnull
+    @Override
+    public List<ReferenceValue> getReferenceValues(@Nonnull Reference reference) {
+      return refs;
+    }
+
+    @Override
+    public int addReferenceValue(@Nonnull Reference reference, @Nullable ReferenceValue value) {
+      refs.add(value);
+      return refs.size() - 1;
+    }
+
+    @Override
+    public int addReferenceValue(
+        @Nonnull Reference reference, int index, @Nullable ReferenceValue value) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void setReferenceValues(
+        @Nonnull Reference reference, @Nonnull List<? extends ReferenceValue> values) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void setReferred(@Nonnull Reference reference, int index, @Nullable Node referredNode) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void setResolveInfo(
+        @Nonnull Reference reference, int index, @Nullable String resolveInfo) {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  private static Concept conceptWithReferenceAndContainment() {
+    Language language = new Language();
+    language.setID("language-A");
+    Concept c1 = new Concept();
+    c1.setName("c1");
+    c1.setID("c1-id");
+    language.addElement(c1);
+    Reference r1 = new Reference();
+    r1.setName("r1");
+    r1.setID("r1-id");
+    r1.setKey("r1-key");
+    r1.setMultiple(true);
+    c1.addFeature(r1);
+    Containment cont1 = new Containment();
+    cont1.setName("cont1");
+    cont1.setID("cont1-id");
+    cont1.setKey("cont1-key");
+    cont1.setMultiple(true);
+    c1.addFeature(cont1);
+    return c1;
+  }
+
+  @Test
+  public void removeReferenceValueByValueRemovesIt() {
+    Concept c1 = conceptWithReferenceAndContainment();
+    Reference r1 = c1.getReferenceByName("r1");
+    ListBackedNode n1 = new ListBackedNode("id-1", c1);
+    ReferenceValue rvA = new ReferenceValue(null, "A");
+    ReferenceValue rvB = new ReferenceValue(null, "B");
+    n1.addReferenceValue(r1, rvA);
+    n1.addReferenceValue(r1, rvB);
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+
+    n1.removeReferenceValue(r1, new ReferenceValue(null, "B"));
+    assertEquals(Collections.singletonList(rvA), n1.getReferenceValues(r1));
+    assertEquals(
+        Collections.singletonList(
+            new MockPartitionObserver.ReferenceRemovedRecord(n1, r1, 1, null, "B")),
+        observer.getRecords());
+
+    n1.removeReferenceValue(r1, rvA);
+    assertEquals(Collections.emptyList(), n1.getReferenceValues(r1));
+    assertThrows(IllegalArgumentException.class, () -> n1.removeReferenceValue(r1, rvA));
+  }
+
+  @Test
+  public void removeChildByIndexClearsParent() {
+    Concept c1 = conceptWithReferenceAndContainment();
+    Containment cont1 = c1.getContainmentByName("cont1");
+    ListBackedNode n1 = new ListBackedNode("id-1", c1);
+    ListBackedNode n2 = new ListBackedNode("id-2", c1);
+    n1.addChild(cont1, n2);
+    assertSame(n1, n2.getParent());
+
+    n1.removeChild(cont1, 0);
+    assertEquals(Collections.emptyList(), n1.getChildren(cont1));
+    assertNull(n2.getParent());
   }
 }

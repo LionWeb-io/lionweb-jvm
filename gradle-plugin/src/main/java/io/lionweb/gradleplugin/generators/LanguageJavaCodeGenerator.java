@@ -353,8 +353,42 @@ public class LanguageJavaCodeGenerator extends AbstractJavaCodeGenerator {
     language
         .getStructuredDataTypes()
         .forEach(
-            dataType -> {
-              throw new UnsupportedOperationException("Not yet implemented");
+            sdt -> {
+              ClassName sdtClass = ClassName.get(StructuredDataType.class);
+              languageClass.addMethod(
+                  MethodSpec.methodBuilder(getterName(sdt.getName()))
+                      .returns(sdtClass)
+                      .addModifiers(Modifier.PUBLIC)
+                      .addStatement(
+                          "return ($T) this.requireDataTypeByName($S)", sdtClass, sdt.getName())
+                      .build());
+
+              // Fields are added in an init method, invoked after all the elements have been
+              // created, as their types may be data types defined later in the language
+              MethodSpec.Builder initMethod =
+                  MethodSpec.methodBuilder("init" + capitalize(sdt.getName()))
+                      .addModifiers(Modifier.PRIVATE)
+                      .returns(void.class)
+                      .addStatement(
+                          "$T sdt = ($T) this.requireDataTypeByName($S)",
+                          sdtClass,
+                          sdtClass,
+                          sdt.getName());
+              sdt.getFields()
+                  .forEach(
+                      field ->
+                          initMethod.addStatement(
+                              "sdt.addField(new $T($S, $L, $S, $S))",
+                              ClassName.get(Field.class),
+                              field.getName(),
+                              toDataTypeExpr(field.getType(), generationContext, language),
+                              field.getID(),
+                              field.getKey()));
+              languageClass.addMethod(initMethod.build());
+              constructor.addStatement("init$L()", capitalize(sdt.getName()));
+
+              createElements.addStatement(
+                  "new $T(this, $S, $S, $S);", sdtClass, sdt.getName(), sdt.getID(), sdt.getKey());
             });
 
     language

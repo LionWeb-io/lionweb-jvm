@@ -162,6 +162,9 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
       if (partitionObserverCache != null) {
         partitionObserverCache.childRemoved(this, containment, index, removed);
       }
+      if (removed instanceof HasSettableParent) {
+        ((HasSettableParent) removed).setParent(null);
+      }
     } else {
       throw new IllegalArgumentException(
           "Invalid index " + index + " when children are " + children.size());
@@ -193,8 +196,9 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
       throw new IllegalArgumentException(
           "The given reference value could not be found under reference " + reference.getName());
     } else {
+      ReferenceValue removed = referenceValues.remove(index);
       if (partitionObserverCache != null) {
-        partitionObserverCache.referenceValueRemoved(this, reference, index, referenceValue);
+        partitionObserverCache.referenceValueRemoved(this, reference, index, removed);
       }
     }
   }

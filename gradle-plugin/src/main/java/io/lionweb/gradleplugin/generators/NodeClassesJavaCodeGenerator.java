@@ -129,12 +129,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               }
             });
     language.getInterfaces().forEach(interf -> generateInterface(interf, generationContext));
-    language
-        .getStructuredDataTypes()
-        .forEach(
-            sdt -> {
-              throw new UnsupportedOperationException();
-            });
+    // No class is generated for structured data types: their values are represented as
+    // StructuredDataTypeInstance, as the serialization produces and consumes them
     language
         .getEnumerations()
         .forEach(enumeration -> generateEnumeration(enumeration, generationContext));
@@ -240,6 +236,11 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                         .addAnnotation(ClassName.get(Nullable.class))
                         .build())
                 .addStatement("this.parent = parent")
+                // As for dynamic nodes, a node added to (or removed from) an observed partition
+                // starts (or stops) notifying the observer of the partition
+                .addStatement(
+                    "this.partitionObserverRegistered(parent == null ? null :"
+                        + " parent.registeredPartitionObserver())")
                 .addStatement("return this")
                 .build());
       } else {
@@ -321,14 +322,20 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   "if (index < 0) throw new IllegalArgumentException($S);",
                   "index should be non-negative");
 
-      List<Feature<?>> features = new LinkedList<>();
-      features.addAll(concept.getFeatures());
+      // Features inherited from the extended concept are already handled by its class: we
+      // consider only the features declared by this concept and the ones coming from the
+      // interfaces it implements, which are not already implemented by the extended concept
+      Set<Feature<?>> inheritedFeatures =
+          concept.getExtendedConcept() == null
+              ? Collections.emptySet()
+              : new HashSet<>(concept.getExtendedConcept().allFeatures());
+      List<Feature<?>> features = new ArrayList<>(concept.getFeatures());
       concept
           .getImplemented()
           .forEach(
               i ->
                   i.allFeatures().stream()
-                      .filter(f -> !features.contains(f))
+                      .filter(f -> !features.contains(f) && !inheritedFeatures.contains(f))
                       .forEach(features::add));
 
       // @Override
@@ -482,6 +489,17 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
           generateSetReferred(concept, generationContext, ownReferences, hasExtendedConcept));
       conceptClass.addMethod(
           generateSetResolveInfo(concept, generationContext, ownReferences, hasExtendedConcept));
+
+      List<Containment> ownContainments =
+          features.stream()
+              .filter(f -> f instanceof Containment)
+              .map(f -> (Containment) f)
+              .collect(java.util.stream.Collectors.toList());
+      conceptClass.addMethod(generateRemoveChild(ownContainments, hasExtendedConcept));
+      conceptClass.addMethod(generateRemoveChildAtIndex(ownContainments, hasExtendedConcept));
+      conceptClass.addMethod(
+          generateRemoveReferenceValueAtIndex(ownReferences, hasExtendedConcept));
+      conceptClass.addMethod(generateRemoveReferenceValue(ownReferences, hasExtendedConcept));
     } catch (Exception e) {
       throw new RuntimeException(
           "Failed to generate class for concept " + concept.qualifiedName(), e);
@@ -524,8 +542,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
             setReferenceValues.addStatement("set$N(values)", pascalCase(reference.getName()));
           } else {
             setReferenceValues.addStatement(
-                "if (values.size() > 0) throw new IllegalArgumentException($S)",
-                "Cannot specifiy more than one value for a single-valued reference");
+                "if (values.size() > 1) throw new IllegalArgumentException($S)",
+                "Cannot specify more than one value for a single-valued reference");
             setReferenceValues.addStatement(
                 "set$N(values.isEmpty() ? null : values.get(0))", pascalCase(reference.getName()));
           }
@@ -542,6 +560,201 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
           " not found.");
     }
     return setReferenceValues.build();
+  }
+
+  /**
+   * Generates {@code removeChild(Node)}, looking for the child among the values of the containments
+   * declared by this class, and delegating to the superclass otherwise.
+   */
+  private static @Nonnull MethodSpec generateRemoveChild(
+      @Nonnull List<Containment> ownContainments, boolean hasExtendedConcept) {
+    MethodSpec.Builder method =
+        MethodSpec.methodBuilder("removeChild")
+            .addAnnotation(Override.class)
+            .addModifiers(Modifier.PUBLIC)
+            .returns(void.class)
+            .addParameter(ParameterSpec.builder(NODE, "child").addAnnotation(NotNull.class).build())
+            .addStatement(
+                "$T.requireNonNull(child, $S)", Objects.class, "child should not be null");
+    for (int i = 0; i < ownContainments.size(); i++) {
+      Containment containment = ownContainments.get(i);
+      String fieldName = camelCase(containment.getName());
+      String capitalizedName = pascalCase(containment.getName());
+      if (containment.isMultiple()) {
+        String indexVar = "index_" + i;
+        method.addStatement("int $N = $N.indexOf(child)", indexVar, fieldName);
+        method
+            .beginControlFlow("if ($N != -1)", indexVar)
+            .addStatement("removeFrom$N($N)", capitalizedName, indexVar)
+            .addStatement("return")
+            .endControlFlow();
+      } else {
+        method
+            .beginControlFlow("if ($N != null && $N == child)", fieldName, fieldName)
+            .addStatement("set$N(null)", capitalizedName)
+            .addStatement("return")
+            .endControlFlow();
+      }
+    }
+    if (hasExtendedConcept) {
+      method.addStatement("super.removeChild(child)");
+    } else {
+      method.addStatement(
+          "throw new $T($S)",
+          IllegalArgumentException.class,
+          "The given node is not a child of this node");
+    }
+    return method.build();
+  }
+
+  /** Generates {@code removeChild(Containment, int)}. */
+  private static @Nonnull MethodSpec generateRemoveChildAtIndex(
+      @Nonnull List<Containment> ownContainments, boolean hasExtendedConcept) {
+    MethodSpec.Builder method =
+        MethodSpec.methodBuilder("removeChild")
+            .addAnnotation(Override.class)
+            .addModifiers(Modifier.PUBLIC)
+            .returns(void.class)
+            .addParameter(
+                ParameterSpec.builder(CONTAINMENT, "containment")
+                    .addAnnotation(NotNull.class)
+                    .build())
+            .addParameter(int.class, "index")
+            .addStatement(
+                "$T.requireNonNull(containment, $S)",
+                Objects.class,
+                "containment should not be null");
+    for (Containment containment : ownContainments) {
+      String fieldName = camelCase(containment.getName());
+      String capitalizedName = pascalCase(containment.getName());
+      method.beginControlFlow(
+          "if ($T.equals(containment.getKey(), $S))", Objects.class, containment.getKey());
+      if (containment.isMultiple()) {
+        method.addStatement("removeFrom$N(index)", capitalizedName);
+      } else {
+        method
+            .beginControlFlow("if (index != 0 || $N == null)", fieldName)
+            .addStatement(
+                "throw new $T($S + index + $S + ($N == null ? 0 : 1))",
+                IllegalArgumentException.class,
+                "Invalid index ",
+                " when children are ",
+                fieldName)
+            .endControlFlow()
+            .addStatement("set$N(null)", capitalizedName);
+      }
+      method.addStatement("return").endControlFlow();
+    }
+    if (hasExtendedConcept) {
+      method.addStatement("super.removeChild(containment, index)");
+    } else {
+      method.addStatement(
+          "throw new $T($S + containment + $S)",
+          IllegalStateException.class,
+          "Containment ",
+          " not found.");
+    }
+    return method.build();
+  }
+
+  /** Generates {@code removeReferenceValue(Reference, int)}. */
+  private static @Nonnull MethodSpec generateRemoveReferenceValueAtIndex(
+      @Nonnull List<Reference> ownReferences, boolean hasExtendedConcept) {
+    MethodSpec.Builder method =
+        MethodSpec.methodBuilder("removeReferenceValue")
+            .addAnnotation(Override.class)
+            .addModifiers(Modifier.PUBLIC)
+            .returns(void.class)
+            .addParameter(
+                ParameterSpec.builder(REFERENCE, "reference").addAnnotation(NotNull.class).build())
+            .addParameter(int.class, "index")
+            .addStatement(
+                "$T.requireNonNull(reference, $S)", Objects.class, "reference should not be null");
+    for (Reference reference : ownReferences) {
+      String fieldName = camelCase(reference.getName());
+      String capitalizedName = pascalCase(reference.getName());
+      method.beginControlFlow(
+          "if ($T.equals(reference.getKey(), $S))", Objects.class, reference.getKey());
+      if (reference.isMultiple()) {
+        method.addStatement("removeFrom$N(index)", capitalizedName);
+      } else {
+        method
+            .beginControlFlow("if (index != 0 || $N == null)", fieldName)
+            .addStatement(
+                "throw new $T($S + index + $S + ($N == null ? 0 : 1))",
+                IllegalArgumentException.class,
+                "Invalid index ",
+                " when reference values are ",
+                fieldName)
+            .endControlFlow()
+            .addStatement("set$N(null)", capitalizedName);
+      }
+      method.addStatement("return").endControlFlow();
+    }
+    if (hasExtendedConcept) {
+      method.addStatement("super.removeReferenceValue(reference, index)");
+    } else {
+      method.addStatement(
+          "throw new $T($S + reference + $S)",
+          IllegalStateException.class,
+          "Reference ",
+          " not found.");
+    }
+    return method.build();
+  }
+
+  /** Generates {@code removeReferenceValue(Reference, ReferenceValue)}. */
+  private static @Nonnull MethodSpec generateRemoveReferenceValue(
+      @Nonnull List<Reference> ownReferences, boolean hasExtendedConcept) {
+    MethodSpec.Builder method =
+        MethodSpec.methodBuilder("removeReferenceValue")
+            .addAnnotation(Override.class)
+            .addModifiers(Modifier.PUBLIC)
+            .returns(void.class)
+            .addParameter(
+                ParameterSpec.builder(REFERENCE, "reference").addAnnotation(NotNull.class).build())
+            .addParameter(
+                ParameterSpec.builder(REFERENCE_VALUE, "referenceValue")
+                    .addAnnotation(Nullable.class)
+                    .build())
+            .addStatement(
+                "$T.requireNonNull(reference, $S)", Objects.class, "reference should not be null");
+    for (Reference reference : ownReferences) {
+      String fieldName = camelCase(reference.getName());
+      String capitalizedName = pascalCase(reference.getName());
+      method.beginControlFlow(
+          "if ($T.equals(reference.getKey(), $S))", Objects.class, reference.getKey());
+      if (reference.isMultiple()) {
+        method
+            .addStatement("int index = $N.indexOf(referenceValue)", fieldName)
+            .beginControlFlow("if (index != -1)")
+            .addStatement("removeFrom$N(index)", capitalizedName)
+            .addStatement("return")
+            .endControlFlow();
+      } else {
+        method
+            .beginControlFlow("if ($N != null && $N.equals(referenceValue))", fieldName, fieldName)
+            .addStatement("set$N(null)", capitalizedName)
+            .addStatement("return")
+            .endControlFlow();
+      }
+      method
+          .addStatement(
+              "throw new $T($S)",
+              IllegalArgumentException.class,
+              "The given reference value could not be found under reference " + reference.getName())
+          .endControlFlow();
+    }
+    if (hasExtendedConcept) {
+      method.addStatement("super.removeReferenceValue(reference, referenceValue)");
+    } else {
+      method.addStatement(
+          "throw new $T($S + reference + $S)",
+          IllegalStateException.class,
+          "Reference ",
+          " not found.");
+    }
+    return method.build();
   }
 
   private static @Nonnull MethodSpec generateSetReferred(
@@ -583,10 +796,22 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                 camelCase(reference.getName()),
                 "index should be less than the size of the list");
             setReferred.addStatement(
+                "ReferenceValue original = $N", camelCase(reference.getName()));
+            setReferred.addStatement(
                 "$N = $N.withReferred(referredNode)",
                 camelCase(reference.getName()),
                 camelCase(reference.getName()));
           }
+          setReferred
+              .beginControlFlow("if (partitionObserverCache != null)")
+              .addStatement(
+                  "partitionObserverCache.referenceValueChanged(this,"
+                      + " getClassifier().requireReferenceByName($S), index,"
+                      + " original.getReferredID(), original.getResolveInfo(),"
+                      + " referredNode == null ? null : referredNode.getID(),"
+                      + " original.getResolveInfo())",
+                  reference.getName())
+              .endControlFlow();
           setReferred.addStatement("return");
           setReferred.endControlFlow();
         });
@@ -643,10 +868,21 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                 camelCase(reference.getName()),
                 "index should be less than the size of the list");
             setResolveInfo.addStatement(
+                "ReferenceValue original = $N", camelCase(reference.getName()));
+            setResolveInfo.addStatement(
                 "$N = $N.withResolveInfo(resolveInfo)",
                 camelCase(reference.getName()),
                 camelCase(reference.getName()));
           }
+          setResolveInfo
+              .beginControlFlow("if (partitionObserverCache != null)")
+              .addStatement(
+                  "partitionObserverCache.referenceValueChanged(this,"
+                      + " getClassifier().requireReferenceByName($S), index,"
+                      + " original.getReferredID(), original.getResolveInfo(),"
+                      + " original.getReferredID(), resolveInfo)",
+                  reference.getName())
+              .endControlFlow();
           setResolveInfo.addStatement("return");
           setResolveInfo.endControlFlow();
         });
@@ -662,6 +898,20 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     return setResolveInfo.build();
   }
 
+  /**
+   * The type used for the field, getter and setter of a property. Optional properties of types
+   * mapped to Java primitive types (e.g., Integer and Boolean) use the corresponding boxed type, so
+   * that they can be null.
+   */
+  static @Nonnull TypeName propertyTypeName(
+      @Nonnull Property property, @Nonnull GenerationContext generationContext) {
+    TypeName type = generationContext.typeNameFor(property.getType());
+    if (type.isPrimitive() && !property.isRequired()) {
+      return type.box();
+    }
+    return type;
+  }
+
   private static void considerConceptProperty(
       @Nonnull Property property,
       @NotNull GenerationContext generationContext,
@@ -671,7 +921,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     String fieldName = camelCase(property.getName());
     String getterName = getterName(property.getName());
     String setterName = "set" + pascalCase(property.getName());
-    TypeName fieldType = generationContext.typeNameFor(property.getType());
+    TypeName fieldType = propertyTypeName(property, generationContext);
     conceptClass.addField(FieldSpec.builder(fieldType, fieldName, Modifier.PROTECTED).build());
     getPropertyValue
         .beginControlFlow(
@@ -680,17 +930,26 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
             property.getKey())
         .addStatement("return $L", fieldName)
         .endControlFlow();
-    setPropertyValue
-        .beginControlFlow(
-            "if ($T.equals(property.getKey(), $S))",
-            ClassName.get(Objects.class),
-            property.getKey())
-        .addStatement("$L(($T) value)", setterName, fieldType)
-        .addStatement("return")
-        .endControlFlow();
+    setPropertyValue.beginControlFlow(
+        "if ($T.equals(property.getKey(), $S))", ClassName.get(Objects.class), property.getKey());
+    if (fieldType.isPrimitive()) {
+      // Required properties of primitive types are stored in primitive fields, which cannot be
+      // null
+      setPropertyValue
+          .beginControlFlow("if (value == null)")
+          .addStatement(
+              "throw new $T($S)",
+              IllegalArgumentException.class,
+              "Property " + property.getName() + " is required and cannot be set to null")
+          .endControlFlow()
+          .addStatement("$L(($T) value)", setterName, fieldType.box());
+    } else {
+      setPropertyValue.addStatement("$L(($T) value)", setterName, fieldType);
+    }
+    setPropertyValue.addStatement("return").endControlFlow();
     MethodSpec getter =
         MethodSpec.methodBuilder(getterName)
-            .returns(generationContext.typeNameFor(property.getType()))
+            .returns(fieldType)
             .addModifiers(Modifier.PUBLIC)
             .addStatement("return $L", camelCase(property.getName()))
             .build();
@@ -698,9 +957,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     MethodSpec setter =
         MethodSpec.methodBuilder(setterName)
             .addModifiers(Modifier.PUBLIC)
-            .addParameter(
-                ParameterSpec.builder(generationContext.typeNameFor(property.getType()), "value")
-                    .build())
+            .addParameter(ParameterSpec.builder(fieldType, "value").build())
             .addCode(
                 "if (partitionObserverCache != null) {\n"
                     + "      partitionObserverCache.propertyChanged(\n"
@@ -781,13 +1038,12 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                       .addStatement("$L.add(index, ($T)$N)", fieldName, baseFieldType, "child")
                       .beginControlFlow("if ($N != null)", "partitionObserverCache")
                       .addStatement(
-                          "$N.childAdded(this, this.getClassifier().requireContainmentByName($S), $L.size() - 1, $N)",
+                          "$N.childAdded(this, this.getClassifier().requireContainmentByName($S), index, $N)",
                           "partitionObserverCache",
                           containment.getName(),
-                          fieldName,
                           "child")
                       .endControlFlow()
-                      .addStatement("return $L.size() - 1", fieldName)
+                      .addStatement("return index")
                       .build())
               .build());
       conceptClass.addMethod(
@@ -855,6 +1111,13 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               .build());
     } else {
       conceptClass.addMethod(
+          MethodSpec.methodBuilder(getterName(containment.getName()))
+              .addModifiers(Modifier.PUBLIC)
+              .addAnnotation(Nullable.class)
+              .returns(baseFieldType)
+              .addStatement("return $L", fieldName)
+              .build());
+      conceptClass.addMethod(
           MethodSpec.methodBuilder("set" + pascalCase(containment.getName()))
               .addModifiers(Modifier.PUBLIC)
               .addParameter(
@@ -862,29 +1125,42 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                       .addAnnotation(Nullable.class)
                       .build())
               .addCode(
-                  "Node prevValue = $N;\n"
-                      + "    if (prevValue != null) {\n"
-                      + "      if (prevValue instanceof HasSettableParent) {\n"
-                      + "            ((HasSettableParent) prevValue).setParent(null);\n"
-                      + "          }\n"
-                      + "      if (partitionObserverCache != null) {\n"
-                      + "            partitionObserverCache.childRemoved(\n"
-                      + "                this, getClassifier().requireContainmentByName($S), 0, prevValue);\n"
-                      + "          }\n"
-                      + "    }\n"
-                      + "    if (newValue != null) {\n"
-                      + "      if (newValue instanceof HasSettableParent) {\n"
-                      + "        ((HasSettableParent) newValue).setParent(this);\n"
-                      + "      }\n"
-                      + "      $N = newValue;\n"
-                      + "      if (partitionObserverCache != null) {\n"
-                      + "        partitionObserverCache.childAdded(this, getClassifier().requireContainmentByName($S), 0, newValue);\n"
-                      + "      }\n"
-                      + "    }",
-                  fieldName,
-                  containment.getName(),
-                  fieldName,
-                  containment.getName())
+                  CodeBlock.builder()
+                      .addNamed(
+                          "$node:T prevValue = $field:N;\n"
+                              + "if (prevValue == newValue) {\n"
+                              + "  return;\n"
+                              + "}\n"
+                              + "if (prevValue != null) {\n"
+                              + "  $field:N = null;\n"
+                              + "  if (prevValue instanceof $hsp:T) {\n"
+                              + "    (($hsp:T) prevValue).setParent(null);\n"
+                              + "  }\n"
+                              + "  if (partitionObserverCache != null) {\n"
+                              + "    partitionObserverCache.childRemoved(\n"
+                              + "        this, getClassifier().requireContainmentByName($name:S), 0, prevValue);\n"
+                              + "  }\n"
+                              + "}\n"
+                              + "if (newValue != null) {\n"
+                              + "  if (newValue instanceof $hsp:T) {\n"
+                              + "    (($hsp:T) newValue).setParent(this);\n"
+                              + "  }\n"
+                              + "  $field:N = newValue;\n"
+                              + "  if (partitionObserverCache != null) {\n"
+                              + "    partitionObserverCache.childAdded(\n"
+                              + "        this, getClassifier().requireContainmentByName($name:S), 0, newValue);\n"
+                              + "  }\n"
+                              + "}\n",
+                          Map.of(
+                              "node",
+                              NODE,
+                              "field",
+                              fieldName,
+                              "hsp",
+                              ClassName.get(HasSettableParent.class),
+                              "name",
+                              containment.getName()))
+                      .build())
               .build());
     }
     if (containment.isMultiple()) {
@@ -912,7 +1188,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     if (containment.isMultiple()) {
       addChild1.addCode(
           CodeBlock.builder()
-              .beginControlFlow("if (containment.getKey().equals($S))", containment.getKey())
+              .beginControlFlow(
+                  "if ($T.equals(containment.getKey(), $S))", Objects.class, containment.getKey())
               .addStatement(
                   "addTo$N(($T) child)",
                   pascalCase(containment.getName()),
@@ -922,7 +1199,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               .build());
       addChild2.addCode(
           CodeBlock.builder()
-              .beginControlFlow("if (containment.getKey().equals($S))", containment.getKey())
+              .beginControlFlow(
+                  "if ($T.equals(containment.getKey(), $S))", Objects.class, containment.getKey())
               .addStatement(
                   "addTo$N(($T) child, index)",
                   pascalCase(containment.getName()),
@@ -931,29 +1209,19 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               .endControlFlow()
               .build());
     } else {
-      String removedVar = "removed_" + featureIndex;
-      addChild1
-          .addStatement("$T $N  = null", Node.class, removedVar)
-          .beginControlFlow("if ($N != null)", fieldName)
-          .addStatement("this.removeChild($N)", fieldName)
-          .addStatement(
-              "partitionObserverCache.childRemoved(this, this.getClassifier().requireContainmentByName($S), 0, child)",
-              containment.getName())
-          .endControlFlow()
-          .beginControlFlow("if ($N instanceof $T)", "child", HasSettableParent.class)
-          .addStatement("(($T) $N).setParent(this)", HasSettableParent.class, "child")
-          .endControlFlow()
-          .addStatement("this.$N = ($T) $N", fieldName, fieldType, "child")
-          .beginControlFlow("if (partitionObserverCache != null)")
-          .addStatement(
-              "partitionObserverCache.childAdded(this, this.getClassifier().requireContainmentByName($S), 0, $N)",
-              containment.getName(),
-              "child")
-          .addStatement("return")
-          .endControlFlow();
+      // As for dynamic nodes, adding a child to a single containment replaces the current one
+      addChild1.addCode(
+          CodeBlock.builder()
+              .beginControlFlow(
+                  "if ($T.equals(containment.getKey(), $S))", Objects.class, containment.getKey())
+              .addStatement("set$N(($T) child)", pascalCase(containment.getName()), fieldType)
+              .addStatement("return")
+              .endControlFlow()
+              .build());
       addChild2.addCode(
           CodeBlock.builder()
-              .beginControlFlow("if (containment.getKey().equals($S))", containment.getKey())
+              .beginControlFlow(
+                  "if ($T.equals(containment.getKey(), $S))", Objects.class, containment.getKey())
               .addStatement(
                   "if (index > 0) throw new IllegalArgumentException($S);",
                   "index should at most zero for a non-multiple containment")
@@ -1013,13 +1281,13 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   "throw new IllegalArgumentException($S)",
                   "Index must be less than or equal to size")
               .endControlFlow()
+              .addStatement("$L.add(index, referenceValue)", fieldName)
               .beginControlFlow("if (partitionObserverCache != null)")
               .addStatement(
                   "partitionObserverCache.referenceValueAdded(this, this.getClassifier().requireReferenceByName($S), index, referenceValue)",
                   reference.getName())
               .endControlFlow()
-              .addStatement("$L.add(index, referenceValue)", fieldName)
-              .addStatement("return $L.size() - 1", fieldName)
+              .addStatement("return index")
               .build());
       conceptClass.addMethod(adder.build());
       MethodSpec getter =
@@ -1145,7 +1413,8 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
       setter.addCode(
           CodeBlock.builder()
               .beginControlFlow("if ($N == null)", "value")
-              .beginControlFlow("if ($N != null)", "partitionObserverCache")
+              .beginControlFlow(
+                  "if ($N != null && $N != null)", "partitionObserverCache", fieldName)
               .addStatement(
                   "$N.referenceValueRemoved(this, this.getClassifier().requireReferenceByName($S), $L, $N)",
                   "partitionObserverCache",
@@ -1201,11 +1470,13 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               reference.getKey())
           .addStatement("return $N", fieldName)
           .endControlFlow();
+      // As for dynamic nodes, null values are ignored by multiple references
       addReferenceValue1
           .beginControlFlow(
               "if ($T.equals(reference.getKey(), $S))",
               ClassName.get(Objects.class),
               reference.getKey())
+          .addStatement("if (referredNode == null) return -1")
           .addStatement(
               "return addTo$N(referredNode, $N.size())", pascalCase(reference.getName()), fieldName)
           .endControlFlow();
@@ -1214,6 +1485,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               "if ($T.equals(reference.getKey(), $S))",
               ClassName.get(Objects.class),
               reference.getKey())
+          .addStatement("if (referredNode == null) return -1")
           .addStatement("return addTo$N(referredNode, index)", pascalCase(reference.getName()))
           .endControlFlow();
     } else {
@@ -1222,7 +1494,33 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               "if ($T.equals(reference.getKey(), $S))",
               ClassName.get(Objects.class),
               reference.getKey())
-          .addStatement("return $T.singletonList($N)", Collections.class, fieldName)
+          .addStatement(
+              "return $N == null ? $T.emptyList() : $T.singletonList($N)",
+              fieldName,
+              Collections.class,
+              Collections.class,
+              fieldName)
+          .endControlFlow();
+      // As for dynamic nodes, adding a value to a single reference replaces the current one
+      addReferenceValue1
+          .beginControlFlow(
+              "if ($T.equals(reference.getKey(), $S))",
+              ClassName.get(Objects.class),
+              reference.getKey())
+          .addStatement("$N(referredNode)", setterName)
+          .addStatement("return 0")
+          .endControlFlow();
+      addReferenceValue2
+          .beginControlFlow(
+              "if ($T.equals(reference.getKey(), $S))",
+              ClassName.get(Objects.class),
+              reference.getKey())
+          .addStatement(
+              "if (index != 0) throw new $T($S + index)",
+              IllegalArgumentException.class,
+              "Index 0 was expected, while we got ")
+          .addStatement("$N(referredNode)", setterName)
+          .addStatement("return 0")
           .endControlFlow();
     }
 
@@ -1269,15 +1567,15 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                 interfClass.addMethod(
                     MethodSpec.methodBuilder(getterName(feature.getName()))
                         .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
-                        .returns(generationContext.typeNameFor(((Property) feature).getType()))
+                        .returns(propertyTypeName((Property) feature, generationContext))
                         .build());
                 // Setter
                 interfClass.addMethod(
-                    MethodSpec.methodBuilder("set" + capitalize(feature.getName()))
+                    MethodSpec.methodBuilder("set" + pascalCase(feature.getName()))
                         .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                         .addParameter(
                             ParameterSpec.builder(
-                                    generationContext.typeNameFor(((Property) feature).getType()),
+                                    propertyTypeName((Property) feature, generationContext),
                                     "value")
                                 .build())
                         .build());
@@ -1295,8 +1593,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   interfClass.addMethod(adder.build());
                 } else {
                   MethodSpec.Builder setter =
-                      MethodSpec.methodBuilder(
-                              "set" + NamingUtils.capitalize(containment.getName()))
+                      MethodSpec.methodBuilder("set" + pascalCase(containment.getName()))
                           .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                           .addParameter(
                               generationContext.typeNameFor(containment.getType()), "child")
@@ -1322,7 +1619,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   interfClass.addMethod(adder.build());
                 } else {
                   MethodSpec.Builder setter =
-                      MethodSpec.methodBuilder("set" + NamingUtils.capitalize(reference.getName()))
+                      MethodSpec.methodBuilder("set" + pascalCase(reference.getName()))
                           .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
                           .addParameter(TypeName.get(ReferenceValue.class), "value")
                           .returns(TypeName.VOID);
