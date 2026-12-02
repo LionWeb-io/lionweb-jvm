@@ -1,11 +1,14 @@
 package io.lionweb.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.api.HistorySupport;
 import io.lionweb.client.api.RepositoryConfiguration;
+import io.lionweb.client.api.RepositoryVersionToken;
+import io.lionweb.client.api.VersionedResult;
 import io.lionweb.client.languages.PropertiesLanguage;
 import io.lionweb.client.testing.AbstractClientFunctionalTest;
 import io.lionweb.model.ClassifierInstance;
@@ -189,6 +192,37 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
     List<Node> retrievedNodes1 = client.retrieve(Collections.singletonList("p1"), 10);
     assertEquals(1, retrievedNodes1.size());
     assertEquals(p1, retrievedNodes1.get(0));
+  }
+
+  @Test
+  public void retrieveModifyStoreWithVersion() throws IOException {
+    String repoName = "repo_retrieveModifyStoreWithVersion";
+    LionWebBulkClient client =
+        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), repoName);
+    client.createRepository(
+        new RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED));
+    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+
+    RepositoryVersionToken vCreated =
+        client.createPartition(new DynamicNode("p1", PropertiesLanguage.propertiesPartition));
+
+    VersionedResult<List<Node>> listed = client.listPartitionsWithVersion();
+    assertEquals(1, listed.getValue().size());
+    assertEquals(vCreated, listed.getRepoVersion());
+
+    VersionedResult<List<Node>> read = client.retrieveWithVersion(Collections.singletonList("p1"));
+    assertEquals(vCreated, read.getRepoVersion());
+    Node p1 = read.getValue().get(0);
+    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesFile);
+    ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt");
+    ClassifierInstanceUtils.addChild(p1, "files", f1);
+    RepositoryVersionToken vStored = client.store(p1);
+    assertNotNull(vStored);
+    assertTrue(
+        Long.parseLong(vStored.getToken()) > Long.parseLong(read.getRepoVersion().getToken()));
+
+    assertEquals(
+        vStored, client.retrieveWithVersion(Collections.singletonList("p1")).getRepoVersion());
   }
 
   @Test

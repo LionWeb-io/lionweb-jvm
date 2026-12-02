@@ -6,7 +6,12 @@ import com.sun.net.httpserver.HttpServer;
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
 import io.lionweb.client.LionWebBulkClient;
+import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.client.api.ResponseMessage;
+import io.lionweb.client.api.VersionedResult;
+import io.lionweb.language.Concept;
+import io.lionweb.language.Language;
+import io.lionweb.model.Node;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -54,6 +59,13 @@ public class BulkClientRequestsTest {
     client =
         new LionWebBulkClient(
             LionWebVersion.v2024_1, "localhost", server.getAddress().getPort(), "MyRepo");
+    // The language of the nodes returned by the responses below
+    Language language = new Language(LionWebVersion.v2024_1, "l");
+    language.setID("l-id");
+    language.setKey("l");
+    language.setVersion("1");
+    new Concept(language, "c", "c-id", "c").setPartition(true);
+    client.getJsonSerialization().registerLanguage(language);
   }
 
   @AfterEach
@@ -175,6 +187,82 @@ public class BulkClientRequestsTest {
 
     assertEquals(List.of(new ResponseMessage("Error", "boom")), e.getMessages());
     assertTrue(received.isEmpty());
+  }
+
+  private static final String P1_CHUNK =
+      "\"chunk\":{\"serializationFormatVersion\":\"2024.1\",\"languages\":[],"
+          + "\"nodes\":[{\"id\":\"p1\",\"classifier\":{\"language\":\"l\",\"version\":\"1\","
+          + "\"key\":\"c\"},\"properties\":[],\"containments\":[],\"references\":[],"
+          + "\"annotations\":[],\"parent\":null}]}";
+
+  @Test
+  public void retrieveWithVersionExposesRepoVersion() throws IOException {
+    responseBody =
+        "{\"success\":true,\"messages\":[{\"kind\":\"IdNotFound\",\"message\":\"x\"},"
+            + "{\"kind\":\"RepoVersion\",\"message\":\"\",\"data\":{\"version\":12}}],"
+            + P1_CHUNK
+            + "}";
+    List<ResponseMessage> received = new ArrayList<>();
+    client.setResponseMessagesListener((url, messages) -> received.addAll(messages));
+
+    VersionedResult<List<Node>> result = client.retrieveWithVersion(List.of("p1", "x"), 3);
+
+    assertEquals(new RepositoryVersionToken("12"), result.getRepoVersion());
+    assertEquals(1, result.getValue().size());
+    assertEquals("p1", result.getValue().get(0).getID());
+    assertTrue(lastQuery.contains("depthLimit=3"), lastQuery);
+    // The listener still receives all the messages, RepoVersion included
+    assertEquals(2, received.size());
+    assertEquals("RepoVersion", received.get(1).getKind());
+
+    // The plain retrieve returns the same nodes
+    List<Node> nodes = client.retrieve(List.of("p1", "x"));
+    assertEquals(1, nodes.size());
+    assertEquals("p1", nodes.get(0).getID());
+    assertFalse(lastQuery.contains("depthLimit"), lastQuery);
+  }
+
+  @Test
+  public void retrieveWithVersionWithoutRepoVersionMessage() throws IOException {
+    responseBody = "{\"success\":true,\"messages\":[]," + P1_CHUNK + "}";
+    VersionedResult<List<Node>> result = client.retrieveWithVersion(List.of("p1"));
+    assertNull(result.getRepoVersion());
+    assertEquals(1, result.getValue().size());
+
+    // A response without messages is tolerated too
+    responseBody = "{\"success\":true," + P1_CHUNK + "}";
+    assertNull(client.retrieveWithVersion(List.of("p1")).getRepoVersion());
+  }
+
+  @Test
+  public void retrieveWithVersionOfNoIdsSendsNoRequest() throws IOException {
+    responseBody = FAILURE_RESPONSE;
+    VersionedResult<List<Node>> result = client.retrieveWithVersion(List.of());
+    assertEquals(List.of(), result.getValue());
+    assertNull(result.getRepoVersion());
+  }
+
+  @Test
+  public void retrieveWithVersionChecksSuccess() {
+    responseBody = FAILURE_RESPONSE;
+    assertThrows(
+        BulkRequestFailureException.class, () -> client.retrieveWithVersion(List.of("p1")));
+  }
+
+  @Test
+  public void listPartitionsWithVersionExposesRepoVersion() throws IOException {
+    responseBody =
+        "{\"success\":true,\"messages\":[{\"kind\":\"RepoVersion\",\"message\":\"\","
+            + "\"data\":{\"version\":5}}],"
+            + P1_CHUNK
+            + "}";
+
+    VersionedResult<List<Node>> result = client.listPartitionsWithVersion();
+
+    assertEquals(new RepositoryVersionToken("5"), result.getRepoVersion());
+    assertEquals(1, result.getValue().size());
+    assertEquals("p1", result.getValue().get(0).getID());
+    assertEquals(List.of("p1"), client.listPartitionsIDs());
   }
 
   @Test

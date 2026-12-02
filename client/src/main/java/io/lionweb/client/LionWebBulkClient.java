@@ -262,6 +262,18 @@ public class LionWebBulkClient
     return bulkAPIs.listPartitions();
   }
 
+  /**
+   * Like {@link #listPartitions()}, also returning the version of the repository the partitions
+   * were read from, as reported by the {@code RepoVersion} message of the response.
+   *
+   * @return the partitions and the repository version, which is null if the repository did not
+   *     report it
+   * @see #retrieveWithVersion(List, int)
+   */
+  public @NotNull VersionedResult<List<Node>> listPartitionsWithVersion() throws IOException {
+    return bulkAPIs.listPartitionsWithVersion();
+  }
+
   @NotNull
   public List<String> listPartitionsIDs() throws IOException {
     return listPartitions().stream().map(Node::getID).collect(Collectors.toList());
@@ -300,6 +312,42 @@ public class LionWebBulkClient
   @Override
   public List<Node> retrieve(List<String> nodeIds, int limit) throws IOException {
     return bulkAPIs.retrieve(nodeIds, limit);
+  }
+
+  /**
+   * Like {@link #retrieve(List, int)}, also returning the version of the repository the nodes were
+   * read from, as reported by the {@code RepoVersion} message of the response. The response is
+   * parsed once, as for {@link #retrieve(List, int)}.
+   *
+   * <p>This supports the retrieve → modify → store workflow:
+   *
+   * <pre>{@code
+   * VersionedResult<List<Node>> read = client.retrieveWithVersion(List.of("p1"), INFINITE_DEPTH);
+   * RepositoryVersionToken readVersion = read.getRepoVersion();
+   * // ... modify read.getValue() ...
+   * RepositoryVersionToken storedVersion = client.store(read.getValue());
+   * }</pre>
+   *
+   * Knowing the version read, the caller can tell whether other changes may have happened between
+   * the retrieve and the store. The client performs no check of its own: the store is not
+   * conditional on the version read and no conflict is detected.
+   *
+   * @return the root nodes retrieved and the repository version, which is null if the repository
+   *     did not report it or if {@code nodeIds} is empty (no request is sent in that case)
+   */
+  public @NotNull VersionedResult<List<Node>> retrieveWithVersion(
+      @NotNull List<String> nodeIds, int limit) throws IOException {
+    return bulkAPIs.retrieveWithVersion(nodeIds, limit);
+  }
+
+  /**
+   * Like {@link #retrieveWithVersion(List, int)} with no depth limit.
+   *
+   * @see #retrieveWithVersion(List, int)
+   */
+  public @NotNull VersionedResult<List<Node>> retrieveWithVersion(@NotNull List<String> nodeIds)
+      throws IOException {
+    return retrieveWithVersion(nodeIds, BulkAPIClient.INFINITE_DEPTH);
   }
 
   @NotNull
