@@ -146,7 +146,9 @@ public class DeltaMoveAndReplaceTest extends AbstractDeltaProtocolTest {
     String participation =
         ((SignOnResponse)
                 channel.sendQuery(
-                    queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, clientId)))
+                    queryId ->
+                        new SignOnRequest(
+                            queryId, DeltaProtocolVersion.v2026_1, clientId, REPOSITORY_ID)))
             .participationId;
     channel.sendQuery(queryId -> new SubscribeToPartitionContentsRequest(queryId, "box"));
     channel.registerEventReceiver(

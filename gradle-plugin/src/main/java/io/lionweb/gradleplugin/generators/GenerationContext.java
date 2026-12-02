@@ -221,15 +221,15 @@ class GenerationContext {
     if (language.equals(languageBeingGenerated)) {
       return CodeBlock.of("this");
     }
-    if (language.equals(LionCoreBuiltins.getInstance(LionWebVersion.v2023_1))) {
-      return CodeBlock.of("$T.getInstance($T.v2023_1)", lionCoreBuiltins, lionWebVersion);
-    } else if (language.equals(LionCoreBuiltins.getInstance(LionWebVersion.v2024_1))) {
-      return CodeBlock.of("$T.getInstance($T.v2024_1)", lionCoreBuiltins, lionWebVersion);
-    } else if (language.equals(LionCore.getInstance(LionWebVersion.v2023_1))) {
-      return CodeBlock.of("$T.getInstance($T.v2023_1)", lionCore, lionWebVersion);
-    } else if (language.equals(LionCore.getInstance(LionWebVersion.v2024_1))) {
-      return CodeBlock.of("$T.getInstance($T.v2024_1)", lionCore, lionWebVersion);
-    } else if (languageClassNames.containsKey(language.getName())) {
+    for (LionWebVersion version : LionWebVersion.values()) {
+      if (language.equals(LionCoreBuiltins.getInstance(version))) {
+        return CodeBlock.of(
+            "$T.getInstance($T.$L)", lionCoreBuiltins, lionWebVersion, version.name());
+      } else if (language.equals(LionCore.getInstance(version))) {
+        return CodeBlock.of("$T.getInstance($T.$L)", lionCore, lionWebVersion, version.name());
+      }
+    }
+    if (languageClassNames.containsKey(language.getName())) {
       return CodeBlock.of(
           "$T.getLanguage()", ClassName.bestGuess(languageClassNames.get(language.getName())));
     } else {
@@ -382,7 +382,7 @@ class GenerationContext {
       // Values of structured data types are represented by the generic
       // StructuredDataTypeInstance, which is what the serialization produces and consumes
       fieldType = ClassName.get(StructuredDataTypeInstance.class);
-    } else if (dataType.getLionWebVersion() == LionWebVersion.v2023_1
+    } else if (!dataType.getLionWebVersion().isAtLeast(LionWebVersion.v2024_1)
         && dataType.equals(LionCoreBuiltins.getJSON(dataType.getLionWebVersion()))) {
       // The serialization represents JSON values as Gson JsonElements. We do not want to
       // require users of the generated code to depend on Gson, so we use Object

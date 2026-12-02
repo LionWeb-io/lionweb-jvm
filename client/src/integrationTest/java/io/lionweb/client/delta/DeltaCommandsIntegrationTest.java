@@ -2,6 +2,7 @@ package io.lionweb.client.delta;
 
 import static io.lionweb.client.delta.JsonComparison.assertJSONEquivalence;
 import static io.lionweb.client.delta.JsonComparison.extractMessageKind;
+import static io.lionweb.client.delta.JsonComparison.isNotYetSupportedKind;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.*;
 
@@ -18,8 +19,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Integration tests verifying that delta command JSON examples from lionweb-integration-testing can
  * be deserialized to the correct Java classes.
  *
- * <p>Many tests are expected to fail because the Java delta protocol implementation is incomplete.
- * Failures document what remains to be implemented.
+ * <p>Only split ({@code Continued*}) and custom ({@code Custom_*}) messages, which are not
+ * supported yet (issue #474), are skipped.
  */
 public class DeltaCommandsIntegrationTest {
 
@@ -42,11 +43,12 @@ public class DeltaCommandsIntegrationTest {
   void canDeserializeCommandFile(Path file) throws IOException {
     String json = Files.readString(file);
 
-    // Extract messageKind from JSON to skip unknown kinds
     String messageKind = extractMessageKind(json);
-    assumeTrue(
-        DESERIALIZER.isKnownKind(messageKind),
-        "Skipping unknown command messageKind: " + messageKind);
+    assumeFalse(
+        isNotYetSupportedKind(messageKind),
+        "Skipping not yet supported messageKind: " + messageKind);
+    assertTrue(
+        DESERIALIZER.isKnownKind(messageKind), "Unknown command messageKind: " + messageKind);
 
     Object result = DESERIALIZER.deserialize(json);
 

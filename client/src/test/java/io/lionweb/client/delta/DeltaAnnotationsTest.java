@@ -34,7 +34,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
   // ---------------------------------------------------------------------------
 
   private DeltaClient signedOnClient(DeltaChannel channel, String clientId) {
-    DeltaClient client = new DeltaClient(channel, clientId);
+    DeltaClient client = new DeltaClient(channel, clientId, REPOSITORY_ID);
     client.registerLanguage(ANN_LANG);
     client.sendSignOnRequest();
     return client;
@@ -196,7 +196,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     DeltaClient client1 = signedOnClient(channel, "my-client-1");
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = signedOnClient(channel, "my-client-2");
+    DeltaClient client2 = signedOnClient(prepareChannel(server), "my-client-2");
     client2.monitorPartition(lang2);
 
     lang1.addAnnotation(new DynamicAnnotationInstance("ann-1", COMMENT_ANN));
@@ -241,7 +241,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     DeltaClient client1 = signedOnClient(channel, "my-client-1");
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = signedOnClient(channel, "my-client-2");
+    DeltaClient client2 = signedOnClient(prepareChannel(server), "my-client-2");
     client2.monitorPartition(lang2);
 
     lang1.addAnnotation(new DynamicAnnotationInstance("ann-1", COMMENT_ANN));
@@ -250,7 +250,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     assertEquals(List.of("ann-2"), annotationIds(lang2));
 
     // A third client annotates the replacement: client2 must apply it to the new annotation
-    DeltaClient client3 = signedOnClient(channel, "my-client-3");
+    DeltaClient client3 = signedOnClient(prepareChannel(server), "my-client-3");
     client3.sendAddAnnotationCommand(
         "ann-2", new DynamicAnnotationInstance("ann-on-ann", COMMENT_ANN), 0);
     assertEquals(List.of("ann-on-ann"), annotationIds(lang2.getAnnotations().get(0)));
@@ -281,7 +281,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     DeltaClient client1 = signedOnClient(channel, "my-client-1");
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = signedOnClient(channel, "my-client-2");
+    DeltaClient client2 = signedOnClient(prepareChannel(server), "my-client-2");
     client2.monitorPartition(lang2);
 
     // The annotation is not attached to any local node: only the command is sent
@@ -355,7 +355,7 @@ public class DeltaAnnotationsTest extends AbstractDeltaProtocolTest {
     DeltaClient client1 = signedOnClient(channel, "my-client-1");
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = signedOnClient(channel, "my-client-2");
+    DeltaClient client2 = signedOnClient(prepareChannel(server), "my-client-2");
     client2.monitorPartition(lang2);
 
     // Add two annotations via the model API, so that all parties know about them

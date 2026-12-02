@@ -37,7 +37,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     ListPartitionsResponse response = client.sendListPartitionsRequest();
@@ -53,7 +53,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     ListPartitionsResponse response = client.sendListPartitionsRequest();
@@ -76,7 +76,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     ListAndSubscribePartitionsResponse response = client.sendListAndSubscribePartitionsRequest();
@@ -100,7 +100,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     SubscribeToPartitionContentsResponse response =
@@ -129,7 +129,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
     client.sendSubscribeToPartitionContentsRequest("lang-a");
 
@@ -150,7 +150,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     Language language = new Language("New Language", "new-lang", "new-lang-key");
@@ -172,10 +172,10 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
 
     // client2 subscribes to partition-list changes so it expects to hear about new partitions
@@ -205,7 +205,7 @@ public class DeltaPartitionManagementTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
 
     client.sendDeletePartitionCommand("lang-a");

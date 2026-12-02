@@ -13,13 +13,15 @@ import org.jetbrains.annotations.Nullable;
  */
 public class ErrorEvent extends BaseDeltaEvent<ErrorEvent> {
   public @NotNull String errorCode;
-  public @Nullable String message;
+
+  /** Human-readable description of the error; never null (the protocol requires a string). */
+  public @NotNull String message;
 
   public ErrorEvent(int sequenceNumber, @NotNull String errorCode, @Nullable String message) {
     super(sequenceNumber);
     Objects.requireNonNull(errorCode, "errorCode should not be null");
     this.errorCode = errorCode;
-    this.message = message;
+    this.message = message == null ? "" : message;
   }
 
   public ErrorEvent(

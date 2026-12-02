@@ -21,14 +21,15 @@ import org.junit.jupiter.api.Test;
 /**
  * Tests for Delta protocol implementation: child-move operations.
  *
- * <p>Covers: MoveChildInSameContainment, MoveChildFromOtherContainment,
+ * <p>Covers: MoveChildInSameContainmentInSameParent, MoveChildFromContainmentInOtherParent,
  * MoveChildFromOtherContainmentInSameParent, and ReplaceChild.
  */
 public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
 
   /**
-   * A client can reorder children within a containment using MoveChildInSameContainment. Both
-   * clients see the reordered list after the event is processed.
+   * A client can reorder children within a containment using
+   * MoveChildInSameContainmentInSameParent. Both clients see the reordered list after the event is
+   * processed.
    */
   @Test
   public void moveChildInSameContainment() {
@@ -44,11 +45,11 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -73,7 +74,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
             .getMetaPointer();
 
     // Move C (index 2) to index 0: expected [C, A, B]
-    client1.sendMoveChildInSameContainmentCommand("lang-a", elementsMp, "cc", 2, 0);
+    client1.sendMoveChildInSameContainmentInSameParentCommand("lang-a", elementsMp, "cc", 2, 0);
 
     // client2 (the receiver) reflects the reordering
     List<io.lionweb.language.LanguageEntity> elements2 = lang2.getElements();
@@ -107,11 +108,11 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -131,7 +132,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
             .getMetaPointer();
 
     // Move A (index 0) to index 2: expected [B, C, A]
-    client1.sendMoveChildInSameContainmentCommand("lang-a", elementsMp, "ca", 0, 2);
+    client1.sendMoveChildInSameContainmentInSameParentCommand("lang-a", elementsMp, "ca", 0, 2);
 
     List<io.lionweb.language.LanguageEntity> elements2 = lang2.getElements();
     assertEquals("cb", elements2.get(0).getID());
@@ -168,11 +169,11 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.sendSignOnRequest();
     client1.monitorPartition(lang1);
 
-    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2");
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.sendSignOnRequest();
     client2.monitorPartition(lang2);
 
@@ -216,7 +217,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
 
   /**
    * A client can move a child from one parent node to a different parent node using
-   * MoveChildFromOtherContainment. The server's stored state reflects the move.
+   * MoveChildFromContainmentInOtherParent. The server's stored state reflects the move.
    */
   @Test
   public void moveChildFromOtherContainment() {
@@ -232,7 +233,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     DeltaChannel channel = new InMemoryDeltaChannel();
     server.monitorDeltaChannel("MyRepo", channel);
 
-    DeltaClient client = new DeltaClient(channel, "my-client");
+    DeltaClient client = new DeltaClient(channel, "my-client", REPOSITORY_ID);
     client.sendSignOnRequest();
     client.monitorPartition(langA);
     client.monitorPartition(langB);
@@ -253,7 +254,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
             .getMetaPointer();
 
     // Move concept from langA to langB
-    client.sendMoveChildFromOtherContainmentCommand(
+    client.sendMoveChildFromContainmentInOtherParentCommand(
         "lang-a", elementsMp, 0, "lang-b", elementsMp, 0, "cx");
 
     // Server state: concept is now under langB
@@ -306,12 +307,12 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
 
     DeltaChannel channel = prepareChannel(server);
 
-    DeltaClient client1 = new DeltaClient(channel, "my-client-1");
+    DeltaClient client1 = new DeltaClient(channel, "my-client-1", REPOSITORY_ID);
     client1.registerLanguage(boxLang);
     client1.sendSignOnRequest();
     client1.monitorPartition(box1);
 
-    DeltaClient client2 = new DeltaClient(channel, "my-client-2");
+    DeltaClient client2 = new DeltaClient(channel, "my-client-2", REPOSITORY_ID);
     client2.registerLanguage(boxLang);
     client2.sendSignOnRequest();
     client2.monitorPartition((Node) box2);

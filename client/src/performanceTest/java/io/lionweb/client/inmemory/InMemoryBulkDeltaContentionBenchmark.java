@@ -91,7 +91,8 @@ public class InMemoryBulkDeltaContentionBenchmark {
       participationId =
           ((SignOnResponse)
                   channel.sendQuery(
-                      queryId -> new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "bench")))
+                      queryId ->
+                          new SignOnRequest(queryId, DeltaProtocolVersion.v2026_1, "bench", REPO)))
               .participationId;
     }
 

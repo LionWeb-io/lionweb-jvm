@@ -10,15 +10,19 @@ import io.lionweb.language.Language;
 import io.lionweb.language.LionCoreBuiltins;
 import io.lionweb.lioncore.LionCore;
 import io.lionweb.model.ClassifierInstanceUtils;
+import io.lionweb.model.ModelComparator;
 import io.lionweb.model.Node;
 import io.lionweb.model.impl.DynamicNode;
 import io.lionweb.serialization.data.*;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Specific tests of JsonSerialization using the LionCore example. */
 public class SerializationOfLionCoreTest extends SerializationTest {
@@ -243,5 +247,38 @@ public class SerializationOfLionCoreTest extends SerializationTest {
         .getPrimitiveValuesSerialization()
         .registerLionBuiltinsPrimitiveSerializersAndDeserializers(LionWebVersion.currentVersion);
     assertThrows(RuntimeException.class, () -> jsonSerialization.deserializeToNodes(jsonElement));
+  }
+
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void lionCoreAndBuiltinsRoundTripInJson(LionWebVersion version) {
+    JsonSerialization jsonSerialization =
+        SerializationProvider.getStandardJsonSerialization(version);
+    for (Language language :
+        Arrays.asList(LionCore.getInstance(version), LionCoreBuiltins.getInstance(version))) {
+      String serialized = jsonSerialization.serializeTreesToJsonString(language);
+      Language deserialized = (Language) jsonSerialization.deserializeToNodes(serialized).get(0);
+      assertEquals(version, deserialized.getLionWebVersion());
+      ModelComparator.ComparisonResult comparison =
+          new ModelComparator().compare(language, deserialized);
+      assertTrue(comparison.areEquivalent(), comparison.toString());
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void lionCoreAndBuiltinsRoundTripInProtobuf(LionWebVersion version) throws IOException {
+    ProtoBufSerialization protoBufSerialization =
+        SerializationProvider.getStandardProtoBufSerialization(version);
+    for (Language language :
+        Arrays.asList(LionCore.getInstance(version), LionCoreBuiltins.getInstance(version))) {
+      byte[] serialized = protoBufSerialization.serializeTreesToByteArray(language);
+      Language deserialized =
+          (Language) protoBufSerialization.deserializeToNodes(serialized).get(0);
+      assertEquals(version, deserialized.getLionWebVersion());
+      ModelComparator.ComparisonResult comparison =
+          new ModelComparator().compare(language, deserialized);
+      assertTrue(comparison.areEquivalent(), comparison.toString());
+    }
   }
 }
