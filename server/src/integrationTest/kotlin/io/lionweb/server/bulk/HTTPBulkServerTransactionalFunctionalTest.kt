@@ -9,10 +9,12 @@ import io.lionweb.serialization.LowLevelJsonSerialization
 import io.lionweb.serialization.data.MetaPointer
 import io.lionweb.serialization.data.SerializedClassifierInstance
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -123,7 +125,7 @@ class HTTPBulkServerTransactionalFunctionalTest : AbstractHTTPBulkServerFunction
         assertEquals(before, retrieveAll())
         assertEquals(
             listOf("p1", "p2"),
-            post("listPartitions", "").getAsJsonObject("chunk").getAsJsonArray("nodes").map { it.asJsonObject.get("id").asString },
+            listedIds("&depthLimit=0"),
         )
     }
 
@@ -177,6 +179,87 @@ class HTTPBulkServerTransactionalFunctionalTest : AbstractHTTPBulkServerFunction
         assertEquals(2, count("&depthLimit=1"))
         assertEquals(3, count(""))
         assertEquals(3, count("&depthLimit=99999999999999999999"))
+    }
+
+    private fun listedIds(query: String): List<String> =
+        post("listPartitions", "", query)
+            .getAsJsonObject("chunk")
+            .getAsJsonArray("nodes")
+            .map { it.asJsonObject.get("id").asString }
+
+    @Test
+    fun listPartitionsRespectsDepthLimit() {
+        // p1 -> c1 -> g1, p2
+        assertEquals(listOf("p1", "p2"), listedIds("&depthLimit=0"))
+        assertEquals(setOf("p1", "c1", "p2"), listedIds("&depthLimit=1").toSet())
+        // Omitted: no limit (2026.1)
+        assertEquals(setOf("p1", "c1", "g1", "p2"), listedIds("").toSet())
+        assertEquals(setOf("p1", "c1", "g1", "p2"), listedIds("&depthLimit=99999999999999999999").toSet())
+    }
+
+    @Test
+    fun listPartitionsWithInvalidDepthLimitIsRejected() {
+        assertFailure(post("listPartitions", "", "&depthLimit=-1"), "DepthLimitIncorrect", "depthLimit", "-1")
+        assertFailure(post("listPartitions", "", "&depthLimit=x"), "DepthLimitIncorrect", "depthLimit", "x")
+    }
+
+    @Test
+    fun commandIdIsEchoed() {
+        assertEquals("cmd-1", post("listPartitions", "", "&commandId=cmd-1").get("commandId").asString)
+        assertEquals("cmd-2", post("retrieve", """{"ids":["p1"]}""", "&commandId=cmd-2").get("commandId").asString)
+        assertEquals("cmd-3", post("store", chunk(node("p2", null)), "&commandId=cmd-3").get("commandId").asString)
+        assertEquals("cmd-4", post("ids", "", "&count=1&commandId=cmd-4").get("commandId").asString)
+        // Also in failures
+        val failure = post("deletePartitions", """["c1"]""", "&commandId=cmd-5")
+        assertEquals(false, failure.get("success").asBoolean)
+        assertEquals("cmd-5", failure.get("commandId").asString)
+        // Not required, as clients of earlier versions do not send it
+        val withoutCommandId = post("listPartitions", "")
+        assertTrue(withoutCommandId.get("success").asBoolean)
+        assertNull(withoutCommandId.get("commandId"))
+    }
+
+    @Test
+    fun messagesAreReportedAsAdditionalInfosAndMessages() {
+        val response = post("retrieve", """{"ids":["p2","unknown"]}""")
+        val additionalInfos = response.getAsJsonArray("additionalInfos")
+        assertEquals(additionalInfos, response.getAsJsonArray("messages"))
+        assertEquals(2, additionalInfos.size())
+        assertEquals("IdNotFound", additionalInfos[0].asJsonObject.get("kind").asString)
+        // RepoVersion stays the last one
+        assertEquals("RepoVersion", additionalInfos[1].asJsonObject.get("kind").asString)
+
+        val failure = post("deletePartitions", """["c1"]""")
+        assertEquals(failure.getAsJsonArray("additionalInfos"), failure.getAsJsonArray("messages"))
+        assertEquals(
+            "NodeIsNotPartition",
+            failure
+                .getAsJsonArray("additionalInfos")[0]
+                .asJsonObject
+                .get("kind")
+                .asString,
+        )
+    }
+
+    private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8)
+
+    @Test
+    fun requestAdditionalInfosAreAccepted() {
+        val infos = """[{"kind":"Origin","distribute":true,"message":"m","data":{"file":"a"}}]"""
+        val stored = post("store", chunk(node("p2", null)), "&commandId=cmd-1&additionalInfos=${encode(infos)}")
+        assertTrue(stored.get("success").asBoolean, stored.toString())
+        val notDistributed = """[{"kind":"Origin","message":"m","data":{}}]"""
+        assertTrue(post("listPartitions", "", "&additionalInfos=${encode(notDistributed)}").get("success").asBoolean)
+    }
+
+    @Test
+    fun invalidRequestAdditionalInfosAreRejected() {
+        assertFailure(post("store", chunk(node("p2", null)), "&additionalInfos=${encode("{")}"), "Error")
+        assertFailure(post("store", chunk(node("p2", null)), "&additionalInfos=${encode("[{}]")}"), "Error")
+        // distribute is valid only for createPartitions, deletePartitions and store
+        val distributed = """[{"kind":"K","distribute":true,"message":"","data":{}}]"""
+        assertFailure(post("retrieve", """{"ids":["p1"]}""", "&additionalInfos=${encode(distributed)}"), "Error")
+        assertFailure(post("listPartitions", "", "&additionalInfos=${encode(distributed)}"), "Error")
     }
 
     @Test

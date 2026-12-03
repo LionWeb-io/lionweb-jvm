@@ -13,6 +13,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A message included in a response of the repository, as described in the <a
  * href="https://lionweb.io/specification/2024.1/bulk/repo-access-api.html#responses">specification</a>.
+ * The 2026.1 specification calls it an <a
+ * href="https://lionweb.io/specification/2026.1/bulk/repo-access-api.html#parameter-types">additional
+ * info</a>, and also lets requests carry them: instances of this class are used for those too.
  *
  * <p>Messages can be returned also by successful requests: for example, a retrieve can report an
  * {@code IdNotFound} message while still returning {@code success: true}.
@@ -21,10 +24,29 @@ public final class ResponseMessage {
   private final @NotNull String kind;
   private final @NotNull String message;
   private final @NotNull Map<String, String> data;
+  private final boolean distribute;
 
   public ResponseMessage(
       @NotNull String kind, @NotNull String message, @Nullable Map<String, String> data) {
-    this(kind, message, data == null || data.isEmpty() ? null : new LinkedHashMap<>(data), true);
+    this(kind, message, data, false);
+  }
+
+  /**
+   * @param distribute whether the repository should copy this additional info to all the delta
+   *     events resulting from the command. Only meaningful for the additional infos of the requests
+   *     of the createPartitions, deletePartitions and store commands (2026.1).
+   */
+  public ResponseMessage(
+      @NotNull String kind,
+      @NotNull String message,
+      @Nullable Map<String, String> data,
+      boolean distribute) {
+    this(
+        kind,
+        message,
+        data == null || data.isEmpty() ? null : new LinkedHashMap<>(data),
+        distribute,
+        true);
   }
 
   /**
@@ -35,12 +57,14 @@ public final class ResponseMessage {
       @NotNull String kind,
       @NotNull String message,
       @Nullable Map<String, String> data,
+      boolean distribute,
       boolean owned) {
     Objects.requireNonNull(kind, "kind must not be null");
     Objects.requireNonNull(message, "message must not be null");
     this.kind = kind;
     this.message = message;
     this.data = immutable(data);
+    this.distribute = distribute;
   }
 
   private static @NotNull Map<String, String> immutable(@Nullable Map<String, String> data) {
@@ -77,8 +101,48 @@ public final class ResponseMessage {
   }
 
   /**
+   * The optional {@code distribute} flag of 2026.1 additional infos: false when absent. When true
+   * in a request, the repository should copy the additional info to the delta events resulting from
+   * the command.
+   */
+  public boolean isDistribute() {
+    return distribute;
+  }
+
+  /** The JSON representation of this message, as an additional info of the 2026.1 bulk API. */
+  public @NotNull JsonObject toJson() {
+    JsonObject json = new JsonObject();
+    json.addProperty(MESSAGE_KIND, kind);
+    if (distribute) {
+      json.addProperty(MESSAGE_DISTRIBUTE, true);
+    }
+    json.addProperty(MESSAGE_TEXT, message);
+    JsonObject jsonData = new JsonObject();
+    data.forEach(jsonData::addProperty);
+    json.add(MESSAGE_DATA, jsonData);
+    return json;
+  }
+
+  /**
+   * The list of messages of a parsed response: its {@code additionalInfos} member (2026.1) or, when
+   * that is absent, its {@code messages} member (2024.1). Null if the response has neither, as an
+   * array.
+   */
+  public static @Nullable JsonArray messagesArray(@NotNull JsonObject response) {
+    JsonElement element = response.get(ADDITIONAL_INFOS);
+    if (element == null || !element.isJsonArray()) {
+      element = response.get(MESSAGES);
+      if (element == null || !element.isJsonArray()) {
+        return null;
+      }
+    }
+    return element.getAsJsonArray();
+  }
+
+  /**
    * Extract the messages from the JSON body of a response. Bodies which are not JSON objects, or
-   * that do not contain a {@code messages} array, produce an empty list.
+   * that contain neither an {@code additionalInfos} nor a {@code messages} array, produce an empty
+   * list.
    */
   public static @NotNull List<ResponseMessage> fromResponseBody(@Nullable String responseBody) {
     if (responseBody == null) {
@@ -96,16 +160,13 @@ public final class ResponseMessage {
   }
 
   /**
-   * Extract the messages from a parsed response. Responses without a {@code messages} array produce
-   * an empty list; malformed entries are skipped.
+   * Extract the messages from a parsed response. They are read from the {@code additionalInfos}
+   * array (2026.1) or, when it is absent, from the {@code messages} array (2024.1). Responses with
+   * neither produce an empty list; malformed entries are skipped.
    */
   public static @NotNull List<ResponseMessage> fromResponse(@NotNull JsonObject response) {
-    JsonElement messages = response.get(MESSAGES);
-    if (messages == null || !messages.isJsonArray()) {
-      return Collections.emptyList();
-    }
-    JsonArray messagesArray = messages.getAsJsonArray();
-    if (messagesArray.isEmpty()) {
+    JsonArray messagesArray = messagesArray(response);
+    if (messagesArray == null || messagesArray.isEmpty()) {
       return Collections.emptyList();
     }
     List<ResponseMessage> result = new ArrayList<>(messagesArray.size());
@@ -130,9 +191,22 @@ public final class ResponseMessage {
         }
       }
       // The map was built here: no need for a defensive copy
-      result.add(new ResponseMessage(kind, text == null ? "" : text, data, true));
+      result.add(
+          new ResponseMessage(
+              kind,
+              text == null ? "" : text,
+              data,
+              isTrue(jsonMessage.get(MESSAGE_DISTRIBUTE)),
+              true));
     }
     return Collections.unmodifiableList(result);
+  }
+
+  private static boolean isTrue(@Nullable JsonElement element) {
+    return element != null
+        && element.isJsonPrimitive()
+        && element.getAsJsonPrimitive().isBoolean()
+        && element.getAsBoolean();
   }
 
   private static @Nullable String stringOrNull(@Nullable JsonElement element) {
@@ -149,16 +223,26 @@ public final class ResponseMessage {
   public boolean equals(Object o) {
     if (!(o instanceof ResponseMessage)) return false;
     ResponseMessage that = (ResponseMessage) o;
-    return kind.equals(that.kind) && message.equals(that.message) && data.equals(that.data);
+    return distribute == that.distribute
+        && kind.equals(that.kind)
+        && message.equals(that.message)
+        && data.equals(that.data);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, message, data);
+    return Objects.hash(kind, message, data, distribute);
   }
 
   @Override
   public String toString() {
-    return "ResponseMessage{kind='" + kind + "', message='" + message + "', data=" + data + '}';
+    return "ResponseMessage{kind='"
+        + kind
+        + "', message='"
+        + message
+        + "', data="
+        + data
+        + (distribute ? ", distribute=true" : "")
+        + '}';
   }
 }

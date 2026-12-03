@@ -2,14 +2,18 @@ package io.lionweb.server.bulk
 
 import io.lionweb.LionWebVersion
 import io.lionweb.client.LionWebBulkClient
+import io.lionweb.client.api.BulkAPIClient
+import io.lionweb.client.api.BulkCommandOptions
 import io.lionweb.client.api.HistorySupport
 import io.lionweb.client.api.RepositoryConfiguration
 import io.lionweb.client.api.RepositoryVersionToken
+import io.lionweb.client.api.ResponseMessage
 import io.lionweb.model.ClassifierInstanceUtils
 import io.lionweb.model.impl.DynamicNode
 import io.lionweb.serialization.data.SerializationChunk
 import io.lionweb.utils.IdUtils
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.stream.Collectors
@@ -49,6 +53,45 @@ class HTTPBulkServerBulkApiFunctionalTest : AbstractHTTPBulkServerFunctionalTest
         val withUnknown = client.retrieveWithVersion(listOf("p1", "unknown"), 0)
         assertEquals(listOf("p1"), withUnknown.value.map { it.id })
         assertEquals(vStored, withUnknown.repoVersion)
+    }
+
+    @Test
+    fun listPartitionsWithDepthLimitAndCommandOptions() {
+        val repoName = "repo_listPartitionsWithDepthLimit"
+        val client = LionWebBulkClient(LionWebVersion.v2023_1, "localhost", serverPort, repoName)
+        client.createRepository(
+            RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED),
+        )
+        client.jsonSerialization.registerLanguage(PropertiesLanguage.propertiesLanguage)
+
+        val p1 = DynamicNode("p1", PropertiesLanguage.propertiesPartition)
+        val f1 = DynamicNode("f1", PropertiesLanguage.propertiesFile)
+        ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt")
+        ClassifierInstanceUtils.addChild(p1, "files", f1)
+        // Since 2026.1 partitions can be created with their descendants
+        val info = ResponseMessage("Origin", "test", mapOf("by" to "me"), true)
+        val created =
+            client.createPartitions(listOf(p1), BulkCommandOptions.withCommandId("create-1").andAdditionalInfo(info))
+        assertNotNull(created)
+
+        // depthLimit 0, sent by the methods without depth limit
+        val partitions = client.listPartitions()
+        assertEquals(listOf("p1"), partitions.map { it.id })
+        assertTrue(ClassifierInstanceUtils.getChildren(partitions[0]).all { it.isProxy })
+        assertEquals(listOf("p1"), client.listPartitionsIDs())
+        assertEquals(listOf("p1"), client.listPartitionsAsChunk(0).map { it.id })
+
+        // depthLimit 1: the files are returned as well, reachable from the partition
+        val withChildren = client.listPartitions(1, BulkCommandOptions.withCommandId("list-1"))
+        assertEquals(listOf("p1"), withChildren.map { it.id })
+        assertEquals(p1, withChildren[0])
+        assertEquals(setOf("p1", "f1"), client.listPartitionsAsChunk(1).map { it.id }.toSet())
+        assertEquals(setOf("p1", "f1"), client.listPartitionsAsChunk(BulkAPIClient.INFINITE_DEPTH).map { it.id }.toSet())
+
+        val stored = client.store(listOf(p1), BulkCommandOptions.withAdditionalInfos(listOf(info)))
+        assertEquals(created!!.token.toLong() + 1, stored!!.token.toLong())
+        assertNotNull(client.deletePartitions(listOf("p1"), BulkCommandOptions.withCommandId("delete-1")))
+        assertEquals(emptyList<String>(), client.listPartitionsIDs())
     }
 
     @Test

@@ -3,7 +3,10 @@ package io.lionweb.client.impl;
 import io.lionweb.client.Protocol;
 import io.lionweb.client.api.ResponseMessagesListener;
 import io.lionweb.serialization.JsonSerialization;
+import io.lionweb.utils.IdUtils;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import okhttp3.OkHttpClient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -19,6 +22,11 @@ public class ClientConfiguration {
   private final OkHttpClient httpClient;
   private final JsonSerialization jsonSerialization;
   private final @Nullable ResponseMessagesListener responseMessagesListener;
+
+  /** Prefix of the generated command ids: the client id plus a random part, per configuration. */
+  private final String commandIdPrefix;
+
+  private final AtomicLong commandIdCounter = new AtomicLong();
 
   public ClientConfiguration(
       @NotNull Protocol protocol,
@@ -66,6 +74,20 @@ public class ClientConfiguration {
     this.httpClient = httpClient;
     this.jsonSerialization = jsonSerialization;
     this.responseMessagesListener = responseMessagesListener;
+    this.commandIdPrefix =
+        IdUtils.cleanString(clientID)
+            + "-"
+            + Long.toString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36)
+            + "-";
+  }
+
+  /**
+   * A new command id, for a bulk command (2026.1). Ids are made of the client id, a random part
+   * chosen once per configuration (so that clients with the same id, or restarted clients, do not
+   * reuse the ids) and a counter. They have the format of node ids.
+   */
+  public @NotNull String nextCommandId() {
+    return commandIdPrefix + commandIdCounter.incrementAndGet();
   }
 
   public @NotNull Protocol getProtocol() {

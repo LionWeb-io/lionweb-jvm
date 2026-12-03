@@ -63,12 +63,12 @@ class HTTPBulkServer(
         }
 
         when (exchange.requestURI.path) {
-            "/bulk/ids" -> exchange.requireMethod("POST") { handleIds(exchange) }
-            "/bulk/listPartitions" -> exchange.requireMethod("POST") { handleListPartitions(exchange) }
-            "/bulk/createPartitions" -> exchange.requireMethod("POST") { handleCreatePartitions(exchange) }
-            "/bulk/deletePartitions" -> exchange.requireMethod("POST") { handleDeletePartitions(exchange) }
-            "/bulk/store" -> exchange.requireMethod("POST") { handleStore(exchange) }
-            "/bulk/retrieve" -> exchange.requireMethod("POST") { handleRetrieve(exchange) }
+            "/bulk/ids" -> exchange.requireCommand(distributable = false) { handleIds(exchange) }
+            "/bulk/listPartitions" -> exchange.requireCommand(distributable = false) { handleListPartitions(exchange) }
+            "/bulk/createPartitions" -> exchange.requireCommand(distributable = true) { handleCreatePartitions(exchange) }
+            "/bulk/deletePartitions" -> exchange.requireCommand(distributable = true) { handleDeletePartitions(exchange) }
+            "/bulk/store" -> exchange.requireCommand(distributable = true) { handleStore(exchange) }
+            "/bulk/retrieve" -> exchange.requireCommand(distributable = false) { handleRetrieve(exchange) }
             "/inspection/nodesByClassifier" -> exchange.requireMethod("GET") { handleNodesByClassifier(exchange) }
             "/inspection/nodesByLanguage" -> exchange.requireMethod("GET") { handleNodesByLanguage(exchange) }
             "/createRepository" -> exchange.requireMethod("POST") { handleCreateRepository(exchange) }
@@ -91,8 +91,13 @@ class HTTPBulkServer(
         exchange.sendJson(HttpURLConnection.HTTP_OK, response)
     }
 
+    /**
+     * Since the 2026.1 specification, listPartitions accepts a depthLimit like retrieve: when it is omitted, the partitions
+     * are returned with all their descendants.
+     */
     private fun handleListPartitions(exchange: HttpExchange) {
         val repository = exchange.requiredQueryParam(PARAM_REPOSITORY)
+        val depthLimit = exchange.depthLimit()
         val (nodes, version) =
             synchronized(inMemoryServer) {
                 val partitionIds = inMemoryServer.listPartitionIDs(repository)
@@ -100,7 +105,7 @@ class HTTPBulkServer(
                     if (partitionIds.isEmpty()) {
                         emptyList()
                     } else {
-                        inMemoryServer.retrieve(repository, partitionIds, 0)
+                        inMemoryServer.retrieve(repository, partitionIds, depthLimit)
                     }
                 nodes to inMemoryServer.getCurrentVersion(repository)
             }
@@ -274,6 +279,46 @@ class HTTPBulkServer(
     }
 
     /**
+     * Run the handler of a bulk command. The command id (2026.1) is optional, as clients of earlier versions do not send it,
+     * and it is echoed in the response. The additional infos of the request (2026.1), sent as a JSON array in the
+     * additionalInfos query parameter, are validated but otherwise ignored: in particular, those to distribute are not
+     * copied to delta events.
+     */
+    private fun HttpExchange.requireCommand(
+        distributable: Boolean,
+        handler: () -> Unit,
+    ) {
+        requireMethod("POST") {
+            checkRequestAdditionalInfos(distributable)
+            handler()
+        }
+    }
+
+    private fun HttpExchange.checkRequestAdditionalInfos(distributable: Boolean) {
+        val value = queryParam(PARAM_ADDITIONAL_INFOS) ?: return
+        val infos =
+            try {
+                JsonParser.parseString(value)
+            } catch (e: RuntimeException) {
+                null
+            }
+        require(infos != null && infos.isJsonArray) { "The additionalInfos parameter must be a JSON array" }
+        infos.asJsonArray.forEach { info ->
+            require(info.isJsonObject) { "Each additional info must be a JSON object" }
+            val kind = info.asJsonObject.get(MESSAGE_KIND)
+            require(kind != null && kind.isJsonPrimitive && kind.asJsonPrimitive.isString) {
+                "Each additional info must have a kind"
+            }
+            val distribute = info.asJsonObject.get(MESSAGE_DISTRIBUTE)
+            val distributed =
+                distribute != null && distribute.isJsonPrimitive && distribute.asJsonPrimitive.isBoolean && distribute.asBoolean
+            require(distributable || !distributed) {
+                "Additional infos can be distributed only by createPartitions, deletePartitions and store"
+            }
+        }
+    }
+
+    /**
      * The depth limit is optional (no limit when omitted), and otherwise it must be an integer >= 0.
      * Values too big for an Int are as good as no limit.
      */
@@ -332,8 +377,18 @@ class HTTPBulkServer(
     private fun success(version: RepositoryVersionToken? = null): JsonObject =
         JsonObject().also {
             it.addProperty(MEMBER_SUCCESS, true)
-            it.add(MEMBER_MESSAGES, JsonArray().also { messages -> version?.let { v -> messages.add(repoVersionMessage(v)) } })
+            it.addMessages(JsonArray().also { messages -> version?.let { v -> messages.add(repoVersionMessage(v)) } })
         }
+
+    /**
+     * Add the messages of a response, under both the name of the 2026.1 specification (additionalInfos) and the one of
+     * earlier versions (messages), for the clients of earlier versions. The same array is used for both, so that messages
+     * added later appear under both names.
+     */
+    private fun JsonObject.addMessages(messages: JsonArray) {
+        add(MEMBER_ADDITIONAL_INFOS, messages)
+        add(MEMBER_MESSAGES, messages)
+    }
 
     /**
      * Append the RepoVersion message to a successful response of a read command, so that clients know which
@@ -351,7 +406,7 @@ class HTTPBulkServer(
     ): JsonObject =
         JsonObject().also {
             it.addProperty(MEMBER_SUCCESS, false)
-            it.add(MEMBER_MESSAGES, JsonArray().also { messages -> messages.add(message(kind, message, data)) })
+            it.addMessages(JsonArray().also { messages -> messages.add(message(kind, message, data)) })
         }
 
     private fun message(
@@ -384,6 +439,9 @@ class HTTPBulkServer(
         statusCode: Int,
         body: JsonObject,
     ) {
+        if (requestURI.path.startsWith(BULK_PATH_PREFIX)) {
+            queryParam(PARAM_COMMAND_ID)?.let { body.addProperty(MEMBER_COMMAND_ID, it) }
+        }
         sendJson(statusCode, gson.toJson(body))
     }
 
@@ -428,10 +486,16 @@ class HTTPBulkServer(
         const val PARAM_DEPTH_LIMIT = "depthLimit"
         const val PARAM_LIONWEB_VERSION = "lionWebVersion"
         const val PARAM_HISTORY = "history"
+        const val PARAM_COMMAND_ID = BulkResponseKeys.COMMAND_ID
+        const val PARAM_ADDITIONAL_INFOS = BulkResponseKeys.REQUEST_ADDITIONAL_INFOS
+
+        const val BULK_PATH_PREFIX = "/bulk/"
 
         // Members of request and response bodies
         const val MEMBER_SUCCESS = BulkResponseKeys.SUCCESS
         const val MEMBER_MESSAGES = BulkResponseKeys.MESSAGES
+        const val MEMBER_ADDITIONAL_INFOS = BulkResponseKeys.ADDITIONAL_INFOS
+        const val MEMBER_COMMAND_ID = BulkResponseKeys.COMMAND_ID
         const val MEMBER_CHUNK = "chunk"
         const val MEMBER_IDS = "ids"
         const val MEMBER_LANGUAGE = "language"
@@ -446,6 +510,7 @@ class HTTPBulkServer(
         const val MESSAGE_KIND = BulkResponseKeys.MESSAGE_KIND
         const val MESSAGE_TEXT = BulkResponseKeys.MESSAGE_TEXT
         const val MESSAGE_DATA = BulkResponseKeys.MESSAGE_DATA
+        const val MESSAGE_DISTRIBUTE = BulkResponseKeys.MESSAGE_DISTRIBUTE
 
         // Message kinds not covered by BulkMessageKind
         const val KIND_ERROR = "Error"

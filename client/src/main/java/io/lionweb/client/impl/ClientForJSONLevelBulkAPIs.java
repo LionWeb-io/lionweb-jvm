@@ -2,6 +2,7 @@ package io.lionweb.client.impl;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.client.BulkRequestFailureException;
+import io.lionweb.client.api.BulkCommandOptions;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
 import io.lionweb.client.api.RepositoryVersionToken;
 import java.io.IOException;
@@ -45,7 +46,14 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
   @Override
   public @Nullable RepositoryVersionToken rawCreatePartitions(@NotNull String data)
       throws IOException {
-    return nodesStoringOperation(data, "createPartitions");
+    return rawCreatePartitions(data, BulkCommandOptions.DEFAULT);
+  }
+
+  /** Like {@link #rawCreatePartitions(String)}, with the given command id and additional infos. */
+  public @Nullable RepositoryVersionToken rawCreatePartitions(
+      @NotNull String data, @NotNull BulkCommandOptions options) throws IOException {
+    Objects.requireNonNull(options, "options should not be null");
+    return nodesStoringOperation(data, "createPartitions", options);
   }
 
   @Nullable
@@ -54,10 +62,26 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
     return super.deletePartitions(ids);
   }
 
+  /** Like {@link #deletePartitions(List)}, with the given command id and additional infos. */
+  @Nullable
+  @Override
+  public RepositoryVersionToken deletePartitions(
+      List<String> ids, @NotNull BulkCommandOptions options) throws IOException {
+    return super.deletePartitions(ids, options);
+  }
+
   @Nullable
   @Override
   public RepositoryVersionToken rawStore(@NotNull String json) throws IOException {
-    Request.Builder rq = buildRequest("/bulk/store");
+    return rawStore(json, BulkCommandOptions.DEFAULT);
+  }
+
+  /** Like {@link #rawStore(String)}, with the given command id and additional infos. */
+  @Nullable
+  public RepositoryVersionToken rawStore(@NotNull String json, @NotNull BulkCommandOptions options)
+      throws IOException {
+    Objects.requireNonNull(options, "options should not be null");
+    Request.Builder rq = buildCommandRequest("/bulk/store", Collections.emptyMap(), options, true);
     rq = addGZipCompressionHeader(rq);
     RequestBody uncompressedBody = RequestBody.create(json, JSON);
     Request request = rq.post(gzipCompress(uncompressedBody)).build();
@@ -70,14 +94,17 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
   @NotNull
   @Override
   public String rawRetrieve(@NotNull List<String> nodeIds, int limit) throws IOException {
-    Request request = buildRetrieveRequest("/bulk/retrieve", nodeIds, retrieveParams(limit));
+    Request request =
+        buildRetrieveRequest(
+            "/bulk/retrieve", nodeIds, retrieveParams(limit), BulkCommandOptions.DEFAULT);
     return performJsonCall(request, responseData -> gson.toJson(responseData.get("chunk")));
   }
 
   private @Nullable RepositoryVersionToken nodesStoringOperation(
-      final String json, final String operation) {
+      final String json, final String operation, final BulkCommandOptions options) {
     // Build the request
-    Request.Builder rb = buildRequest("/bulk/" + operation);
+    Request.Builder rb =
+        buildCommandRequest("/bulk/" + operation, Collections.emptyMap(), options, true);
     rb = addGZipCompressionHeader(rb);
     RequestBody body =
         CompressionSupport.compress(

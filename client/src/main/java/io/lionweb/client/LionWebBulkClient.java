@@ -220,10 +220,30 @@ public class LionWebBulkClient
     return jsonLevelBulkAPIs.rawCreatePartitions(data);
   }
 
+  /**
+   * Like {@link #rawCreatePartitions(String)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @Nullable RepositoryVersionToken rawCreatePartitions(
+      @NotNull String data, @NotNull BulkCommandOptions options) throws IOException {
+    return jsonLevelBulkAPIs.rawCreatePartitions(data, options);
+  }
+
   @Override
   @Nullable
   public RepositoryVersionToken rawStore(@NotNull String nodes) throws IOException {
     return jsonLevelBulkAPIs.rawStore(nodes);
+  }
+
+  /**
+   * Like {@link #rawStore(String)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @Nullable RepositoryVersionToken rawStore(
+      @NotNull String nodes, @NotNull BulkCommandOptions options) throws IOException {
+    return jsonLevelBulkAPIs.rawStore(nodes, options);
   }
 
   @Override
@@ -248,6 +268,16 @@ public class LionWebBulkClient
     return bulkAPIs.createPartitions(partitions);
   }
 
+  /**
+   * Like {@link #createPartitions(List)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @Nullable RepositoryVersionToken createPartitions(
+      List<Node> partitions, @NotNull BulkCommandOptions options) throws IOException {
+    return bulkAPIs.createPartitions(partitions, options);
+  }
+
   public @Nullable RepositoryVersionToken createPartition(@NotNull Node partition)
       throws IOException {
     return createPartitions(List.of(partition));
@@ -258,9 +288,41 @@ public class LionWebBulkClient
     return bulkAPIs.deletePartitions(ids);
   }
 
+  /**
+   * Like {@link #deletePartitions(List)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @Nullable RepositoryVersionToken deletePartitions(
+      List<String> ids, @NotNull BulkCommandOptions options) throws IOException {
+    return bulkAPIs.deletePartitions(ids, options);
+  }
+
+  /** The partitions, without their descendants: the depth limit 0 is sent explicitly. */
   @Override
   public List<Node> listPartitions() throws IOException {
     return bulkAPIs.listPartitions();
+  }
+
+  /**
+   * The partitions, with their descendants up to the given depth limit ({@link
+   * BulkAPIClient#INFINITE_DEPTH} for no limit), read with a single listPartitions call (2026.1).
+   * Only the partitions are returned: their descendants are reachable from them. A repository not
+   * supporting the depth limit of listPartitions returns only the partitions.
+   */
+  @Override
+  public List<Node> listPartitions(int depthLimit) throws IOException {
+    return bulkAPIs.listPartitions(depthLimit);
+  }
+
+  /**
+   * Like {@link #listPartitions(int)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public List<Node> listPartitions(int depthLimit, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return bulkAPIs.listPartitions(depthLimit, options);
   }
 
   /**
@@ -286,9 +348,29 @@ public class LionWebBulkClient
     return bulkAPIs.ids(count);
   }
 
+  /**
+   * Like {@link #ids(int)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @NotNull List<String> ids(int count, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return bulkAPIs.ids(count, options);
+  }
+
   @Override
   public @Nullable RepositoryVersionToken store(List<Node> nodes) throws IOException {
     return bulkAPIs.store(nodes);
+  }
+
+  /**
+   * Like {@link #store(List)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public @Nullable RepositoryVersionToken store(
+      List<Node> nodes, @NotNull BulkCommandOptions options) throws IOException {
+    return bulkAPIs.store(nodes, options);
   }
 
   public @Nullable RepositoryVersionToken store(@NotNull Node node) throws IOException {
@@ -313,6 +395,16 @@ public class LionWebBulkClient
   @Override
   public List<Node> retrieve(List<String> nodeIds, int limit) throws IOException {
     return bulkAPIs.retrieve(nodeIds, limit);
+  }
+
+  /**
+   * Like {@link #retrieve(List, int)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  public List<Node> retrieve(List<String> nodeIds, int limit, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return bulkAPIs.retrieve(nodeIds, limit, options);
   }
 
   /**
@@ -354,12 +446,30 @@ public class LionWebBulkClient
   @NotNull
   @Override
   public LionWebVersion getLionWebVersion() {
-    return buildRepositoryConfiguration().getJsonSerialization().getLionWebVersion();
+    return jsonSerialization.getLionWebVersion();
   }
 
   //
   // Bulk APIs - Chunk level
   //
+
+  @NotNull
+  @Override
+  public List<SerializedClassifierInstance> listPartitionsAsChunk(int depthLimit)
+      throws IOException {
+    return this.chunkLevelBulkAPIs.listPartitionsAsChunk(depthLimit);
+  }
+
+  /**
+   * Like {@link #listPartitionsAsChunk(int)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  @NotNull
+  public List<SerializedClassifierInstance> listPartitionsAsChunk(
+      int depthLimit, @NotNull BulkCommandOptions options) throws IOException {
+    return this.chunkLevelBulkAPIs.listPartitionsAsChunk(depthLimit, options);
+  }
 
   @Nullable
   @Override
@@ -368,11 +478,47 @@ public class LionWebBulkClient
     return this.chunkLevelBulkAPIs.createPartitionsFromChunk(data);
   }
 
+  /**
+   * Like {@link #createPartitionsFromChunk(List)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  @Nullable
+  public RepositoryVersionToken createPartitionsFromChunk(
+      @NotNull List<SerializedClassifierInstance> data, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return this.chunkLevelBulkAPIs.createPartitionsFromChunk(data, options);
+  }
+
   @Nullable
   @Override
   public RepositoryVersionToken storeChunk(@NotNull List<SerializedClassifierInstance> nodes)
       throws IOException {
     return this.chunkLevelBulkAPIs.storeChunk(nodes);
+  }
+
+  /**
+   * Like {@link #storeChunk(List)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  @Nullable
+  public RepositoryVersionToken storeChunk(
+      @NotNull List<SerializedClassifierInstance> nodes, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return this.chunkLevelBulkAPIs.storeChunk(nodes, options);
+  }
+
+  /**
+   * Like {@link #storeChunk(Stream)}, with the given command id and additional infos.
+   *
+   * @see BulkCommandOptions
+   */
+  @Nullable
+  public RepositoryVersionToken storeChunk(
+      @NotNull Stream<SerializedClassifierInstance> nodes, @NotNull BulkCommandOptions options)
+      throws IOException {
+    return this.chunkLevelBulkAPIs.storeChunk(nodes, options);
   }
 
   @NotNull
