@@ -10,15 +10,18 @@ import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
 import io.lionweb.language.assigners.CommonIDAssigners;
 import io.lionweb.language.assigners.CommonKeyAssigners;
+import io.lionweb.model.AnnotationInstance;
 import io.lionweb.model.Node;
 import io.lionweb.model.PartitionObserver;
 import io.lionweb.model.ReferenceValue;
 import io.lionweb.model.StructuredDataTypeInstance;
+import io.lionweb.model.impl.AbstractAnnotationInstance;
 import io.lionweb.model.impl.DynamicAnnotationInstance;
 import io.lionweb.model.impl.DynamicStructuredDataTypeInstance;
 import io.lionweb.serialization.AbstractSerialization;
 import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.SerializationProvider;
+import io.lionweb.serialization.SerializedJsonComparisonUtils;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Proxy;
@@ -50,6 +53,7 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     Concept book;
     Concept shop;
     Annotation tag;
+    Annotation review;
 
     Property price;
     Reference priceCurrency;
@@ -67,6 +71,11 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     Containment currencies;
     Property label;
     Property name;
+    Containment remarks;
+    Containment summary;
+    Reference seeAlso;
+    Reference owner;
+    Property stars;
   }
 
   private static Shop buildLanguage(LionWebVersion v) {
@@ -126,7 +135,22 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     s.tag.setName("Tag");
     s.tag.setAnnotates(s.product);
     s.tag.addProperty("label", LionCoreBuiltins.getString(v), Multiplicity.OPTIONAL);
+    s.tag.addImplementedInterface(LionCoreBuiltins.getINamed(v));
+    s.tag.addContainment("remarks", s.text, Multiplicity.ZERO_OR_MORE);
+    s.tag.addContainment("summary", s.text, Multiplicity.OPTIONAL);
+    s.tag.addReference("seeAlso", s.product, Multiplicity.ZERO_OR_MORE);
+    s.tag.addReference("owner", s.supplier, Multiplicity.OPTIONAL);
     s.language.addElement(s.tag);
+
+    // An annotation extending another one, annotating a more specific concept and implementing
+    // an interface of the language
+    s.review = new Annotation(v);
+    s.review.setName("Review");
+    s.review.setExtendedAnnotation(s.tag);
+    s.review.setAnnotates(s.book);
+    s.review.addImplementedInterface(s.priced);
+    s.review.addProperty("stars", LionCoreBuiltins.getInteger(v), Multiplicity.REQUIRED);
+    s.language.addElement(s.review);
 
     CommonIDAssigners.qualifiedIDAssigner.assignIDs(s.language);
     CommonKeyAssigners.qualifiedKeyAssigner.assignKeys(s.language);
@@ -146,6 +170,11 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     s.suppliers = s.shop.getContainmentByName("suppliers");
     s.currencies = s.shop.getContainmentByName("currencies");
     s.label = s.tag.getPropertyByName("label");
+    s.remarks = s.tag.getContainmentByName("remarks");
+    s.summary = s.tag.getContainmentByName("summary");
+    s.seeAlso = s.tag.getReferenceByName("seeAlso");
+    s.owner = s.tag.getReferenceByName("owner");
+    s.stars = s.review.getPropertyByName("stars");
     s.name = LionCoreBuiltins.getINamed(v).getPropertyByName("name");
     return s;
   }
@@ -160,6 +189,42 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
   private static Node newNode(ClassLoader cl, String simpleName, String id) throws Exception {
     Constructor<?> ctor = cl.loadClass(PACK + "." + simpleName).getConstructor(String.class);
     return (Node) ctor.newInstance(id);
+  }
+
+  private static AnnotationInstance newAnnotation(ClassLoader cl, String simpleName, String id)
+      throws Exception {
+    Constructor<?> ctor = cl.loadClass(PACK + "." + simpleName).getConstructor(String.class);
+    return (AnnotationInstance) ctor.newInstance(id);
+  }
+
+  /** A partition observer recording the name of each event, its features and its integers. */
+  private PartitionObserver recordingObserver(List<String> events) {
+    return (PartitionObserver)
+        Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {PartitionObserver.class},
+            (proxy, method, args) -> {
+              if (method.getDeclaringClass() == Object.class) {
+                switch (method.getName()) {
+                  case "equals":
+                    return proxy == args[0];
+                  case "hashCode":
+                    return System.identityHashCode(proxy);
+                  default:
+                    return "observer";
+                }
+              }
+              StringBuilder sb = new StringBuilder(method.getName());
+              for (Object arg : args) {
+                if (arg instanceof Feature) {
+                  sb.append(" ").append(((Feature<?>) arg).getName());
+                } else if (arg instanceof Integer) {
+                  sb.append(" ").append(arg);
+                }
+              }
+              events.add(sb.toString());
+              return null;
+            });
   }
 
   @ParameterizedTest
@@ -341,34 +406,7 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
       Node acme = newNode(cl, "Supplier", "acme");
       shop.addChild(s.suppliers, acme);
       List<String> events = new ArrayList<>();
-      PartitionObserver observer =
-          (PartitionObserver)
-              Proxy.newProxyInstance(
-                  getClass().getClassLoader(),
-                  new Class<?>[] {PartitionObserver.class},
-                  (proxy, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                      switch (method.getName()) {
-                        case "equals":
-                          return proxy == args[0];
-                        case "hashCode":
-                          return System.identityHashCode(proxy);
-                        default:
-                          return "observer";
-                      }
-                    }
-                    StringBuilder sb = new StringBuilder(method.getName());
-                    for (Object arg : args) {
-                      if (arg instanceof Feature) {
-                        sb.append(" ").append(((Feature<?>) arg).getName());
-                      } else if (arg instanceof Integer) {
-                        sb.append(" ").append(arg);
-                      }
-                    }
-                    events.add(sb.toString());
-                    return null;
-                  });
-      shop.registerPartitionObserver(observer);
+      shop.registerPartitionObserver(recordingObserver(events));
 
       shop.addChild(s.products, book);
       book.setPropertyValue(s.name, "Dune");
@@ -403,6 +441,251 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     }
   }
 
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void generatedAnnotationClassesWorkEndToEnd(LionWebVersion v) throws Exception {
+    Shop s = buildLanguage(v);
+    File dir = generate(s);
+    assertTrue(compileAllJavaFiles(dir), "The generated code should compile");
+
+    try (URLClassLoader cl =
+        new URLClassLoader(new URL[] {dir.toURI().toURL()}, getClass().getClassLoader())) {
+      Class<?> tagClass = cl.loadClass(PACK + ".Tag");
+      Class<?> reviewClass = cl.loadClass(PACK + ".Review");
+      Class<?> productClass = cl.loadClass(PACK + ".Product");
+      Class<?> bookClass = cl.loadClass(PACK + ".Book");
+      Class<?> textClass = cl.loadClass(PACK + ".Text");
+
+      // Class hierarchy
+      assertSame(AbstractAnnotationInstance.class, tagClass.getSuperclass());
+      assertSame(tagClass, reviewClass.getSuperclass());
+      assertTrue(INamed.class.isAssignableFrom(tagClass));
+      // getAnnotated() is typed with the annotated concept
+      assertSame(productClass, tagClass.getMethod("getAnnotated").getReturnType());
+      assertSame(bookClass, reviewClass.getMethod("getAnnotated").getReturnType());
+      // The features of the implemented interface are generated
+      assertEquals(Integer.class, reviewClass.getMethod("getPrice").getReturnType());
+      assertEquals(int.class, reviewClass.getMethod("getStars").getReturnType());
+
+      Node shop = newNode(cl, "Shop", "shop");
+      Node eur = newNode(cl, "Currency", "eur");
+      eur.setPropertyValue(s.name, "EUR");
+      shop.addChild(s.currencies, eur);
+      Node acme = newNode(cl, "Supplier", "acme");
+      acme.setPropertyValue(s.name, "ACME");
+      shop.addChild(s.suppliers, acme);
+      Node book1 = newNode(cl, "Book", "book1");
+      book1.setPropertyValue(s.name, "Dune");
+      shop.addChild(s.products, book1);
+      Node book2 = newNode(cl, "Book", "book2");
+      book2.setPropertyValue(s.name, "Cosmos");
+      shop.addChild(s.products, book2);
+
+      // Typed API
+      AnnotationInstance review = newAnnotation(cl, "Review", "review1");
+      assertEquals("review1", review.getID());
+      assertEquals(s.review.getID(), review.getAnnotationDefinition().getID());
+      assertSame(review.getAnnotationDefinition(), review.getClassifier());
+      assertNull(review.getParent());
+      reviewClass.getMethod("setName", String.class).invoke(review, "My review");
+      reviewClass.getMethod("setLabel", String.class).invoke(review, "top");
+      reviewClass.getMethod("setStars", int.class).invoke(review, 5);
+      reviewClass.getMethod("setPrice", Integer.class).invoke(review, 10);
+      Node remark1 = newNode(cl, "Text", "remark1");
+      remark1.setPropertyValue(s.content, "Remarkable");
+      reviewClass.getMethod("addToRemarks", textClass).invoke(review, remark1);
+      reviewClass
+          .getMethod("setOwner", ReferenceValue.class)
+          .invoke(review, new ReferenceValue(acme, "ACME"));
+      reviewClass.getMethod("addToSeeAlso", productClass).invoke(review, book2);
+      assertSame(review, remark1.getParent());
+
+      assertTrue(book1.addAnnotation(review));
+      assertEquals(Collections.singletonList(review), book1.getAnnotations());
+      assertSame(book1, review.getParent());
+      assertSame(book1, reviewClass.getMethod("getAnnotated").invoke(review));
+      // Adding it again has no effect
+      assertFalse(book1.addAnnotation(review));
+      assertEquals(Collections.singletonList(review), book1.getAnnotations());
+
+      // Reflective reads
+      assertEquals("My review", review.getPropertyValue(s.name));
+      assertEquals("top", review.getPropertyValue(s.label));
+      assertEquals(5, review.getPropertyValue(s.stars));
+      assertEquals(10, review.getPropertyValue(s.price));
+      assertEquals(Collections.singletonList(remark1), review.getChildren(s.remarks));
+      assertEquals(Collections.emptyList(), review.getChildren(s.summary));
+      assertEquals(
+          Collections.singletonList(new ReferenceValue(acme, "ACME")),
+          review.getReferenceValues(s.owner));
+      assertEquals(
+          Collections.singletonList(new ReferenceValue(book2, "Cosmos")),
+          review.getReferenceValues(s.seeAlso));
+      assertEquals(Collections.emptyList(), review.getReferenceValues(s.priceCurrency));
+      // A feature of another classifier is rejected
+      assertThrows(Exception.class, () -> review.getPropertyValue(s.content));
+
+      // Reflective writes
+      review.setPropertyValue(s.stars, 4);
+      assertEquals(4, reviewClass.getMethod("getStars").invoke(review));
+      assertThrows(IllegalArgumentException.class, () -> review.setPropertyValue(s.stars, null));
+      review.setPropertyValue(s.price, null);
+      assertNull(review.getPropertyValue(s.price));
+      Node summary = newNode(cl, "Text", "summary");
+      review.addChild(s.summary, summary);
+      assertSame(summary, reviewClass.getMethod("getSummary").invoke(review));
+      assertSame(review, summary.getParent());
+      Node remark2 = newNode(cl, "Text", "remark2");
+      review.addChild(s.remarks, remark2, 0);
+      assertEquals(Arrays.asList(remark2, remark1), review.getChildren(s.remarks));
+      review.removeChild(remark2);
+      assertNull(remark2.getParent());
+      review.removeChild(summary);
+      assertNull(summary.getParent());
+      assertEquals(Collections.emptyList(), review.getChildren(s.summary));
+      review.addReferenceValue(s.priceCurrency, new ReferenceValue(eur, "EUR"));
+      review.addReferenceValue(s.seeAlso, new ReferenceValue(book1, "Dune"));
+      assertEquals(2, review.getReferenceValues(s.seeAlso).size());
+      review.removeReferenceValue(s.seeAlso, new ReferenceValue(book1, "Dune"));
+      assertEquals(
+          Collections.singletonList(new ReferenceValue(book2, "Cosmos")),
+          review.getReferenceValues(s.seeAlso));
+      review.setReferenceValues(s.owner, Collections.emptyList());
+      assertEquals(Collections.emptyList(), review.getReferenceValues(s.owner));
+      review.setReferenceValues(
+          s.owner, Collections.singletonList(new ReferenceValue(acme, "ACME")));
+
+      // A root annotation, moved from a node to another one
+      AnnotationInstance tag = newAnnotation(cl, "Tag", "tag1");
+      tag.setPropertyValue(s.label, "classic");
+      book2.addAnnotation(tag);
+      assertSame(book2, tag.getParent());
+      tag.setAnnotated(book1);
+      assertEquals(Collections.emptyList(), book2.getAnnotations());
+      assertEquals(Arrays.asList(review, tag), book1.getAnnotations());
+      assertSame(book1, tag.getParent());
+      assertEquals(1, book1.removeAnnotation(tag));
+      assertNull(tag.getParent());
+      assertEquals(Collections.singletonList(review), book1.getAnnotations());
+      book2.addAnnotation(tag);
+
+      // Annotations of annotations
+      AnnotationInstance tagOfReview = newAnnotation(cl, "Tag", "tagOfReview");
+      review.addAnnotation(tagOfReview);
+      assertSame(review, tagOfReview.getParent());
+
+      // Serialization round-trip through the generated registration
+      JsonSerialization serialization = SerializationProvider.getStandardJsonSerialization(v);
+      cl.loadClass(PACK + ".ShopSerialization")
+          .getMethod("register", AbstractSerialization.class)
+          .invoke(null, serialization);
+      String json = serialization.serializeTreesToJsonString(shop);
+      List<Node> nodes = serialization.deserializeToNodes(json);
+      Node shop2 = nodes.stream().filter(n -> n.getParent() == null).findFirst().get();
+      Node book1b = shop2.getChildren(s.products).get(0);
+      Node book2b = shop2.getChildren(s.products).get(1);
+      assertEquals(1, book1b.getAnnotations().size());
+      AnnotationInstance reviewb = book1b.getAnnotations().get(0);
+      assertSame(reviewClass, reviewb.getClass());
+      assertSame(book1b, reviewb.getParent());
+      assertSame(book1b, reviewClass.getMethod("getAnnotated").invoke(reviewb));
+      assertEquals("My review", reviewClass.getMethod("getName").invoke(reviewb));
+      assertEquals("top", reviewb.getPropertyValue(s.label));
+      assertEquals(4, reviewb.getPropertyValue(s.stars));
+      assertNull(reviewb.getPropertyValue(s.price));
+      Node remark1b = reviewb.getChildren(s.remarks).get(0);
+      assertSame(textClass, remark1b.getClass());
+      assertSame(reviewb, remark1b.getParent());
+      assertEquals("Remarkable", remark1b.getPropertyValue(s.content));
+      assertSame(
+          shop2.getChildren(s.suppliers).get(0),
+          reviewb.getReferenceValues(s.owner).get(0).getReferred());
+      assertSame(book2b, reviewb.getReferenceValues(s.seeAlso).get(0).getReferred());
+      assertSame(
+          shop2.getChildren(s.currencies).get(0),
+          reviewb.getReferenceValues(s.priceCurrency).get(0).getReferred());
+      assertEquals(1, reviewb.getAnnotations().size());
+      assertSame(tagClass, reviewb.getAnnotations().get(0).getClass());
+      assertSame(reviewb, reviewb.getAnnotations().get(0).getParent());
+      assertEquals(1, book2b.getAnnotations().size());
+      assertSame(tagClass, book2b.getAnnotations().get(0).getClass());
+      assertEquals("classic", book2b.getAnnotations().get(0).getPropertyValue(s.label));
+      String reserialized = serialization.serializeTreesToJsonString(shop2);
+      SerializedJsonComparisonUtils.assertEquivalentLionWebJson(
+          JsonParser.parseString(json).getAsJsonObject(),
+          JsonParser.parseString(reserialized).getAsJsonObject());
+      // The order of nodes, features and values is preserved
+      assertEquals(JsonParser.parseString(json), JsonParser.parseString(reserialized));
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(LionWebVersion.class)
+  public void changesToAnnotationsNotifyThePartitionObserver(LionWebVersion v) throws Exception {
+    Shop s = buildLanguage(v);
+    File dir = generate(s);
+    assertTrue(compileAllJavaFiles(dir), "The generated code should compile");
+
+    try (URLClassLoader cl =
+        new URLClassLoader(new URL[] {dir.toURI().toURL()}, getClass().getClassLoader())) {
+      Node shop = newNode(cl, "Shop", "shop");
+      Node book1 = newNode(cl, "Book", "book1");
+      shop.addChild(s.products, book1);
+      // An annotation attached before its node is added to the observed partition
+      Node book2 = newNode(cl, "Book", "book2");
+      AnnotationInstance tag = newAnnotation(cl, "Tag", "tag");
+      book2.addAnnotation(tag);
+      List<String> events = new ArrayList<>();
+      shop.registerPartitionObserver(recordingObserver(events));
+
+      AnnotationInstance review = newAnnotation(cl, "Review", "review");
+      book1.addAnnotation(review);
+      review.setPropertyValue(s.label, "top");
+      review.setPropertyValue(s.stars, 3);
+      Node remark = newNode(cl, "Text", "remark");
+      review.addChild(s.remarks, remark);
+      // Children of annotations are observed too
+      remark.setPropertyValue(s.content, "Good");
+      review.addChild(s.summary, newNode(cl, "Text", "summary"));
+      review.addReferenceValue(s.seeAlso, new ReferenceValue(null, "a"));
+      review.addReferenceValue(s.seeAlso, 0, new ReferenceValue(null, "b"));
+      review.setResolveInfo(s.seeAlso, 1, "c");
+      review.addReferenceValue(s.owner, new ReferenceValue(null, "o"));
+      review.setReferred(s.owner, 0, null);
+      review.removeReferenceValue(s.seeAlso, 0);
+      review.removeReferenceValue(s.owner, 0);
+      review.removeChild(remark);
+      review.removeChild(s.summary, 0);
+      book1.removeAnnotation(review);
+      // Once detached, the annotation is no longer observed
+      review.setPropertyValue(s.label, "ignored");
+      shop.addChild(s.products, book2);
+      tag.setPropertyValue(s.label, "classic");
+
+      assertEquals(
+          Arrays.asList(
+              "annotationAdded 0",
+              "propertyChanged label",
+              "propertyChanged stars 0 3",
+              "childAdded remarks 0",
+              "propertyChanged content",
+              "childAdded summary 0",
+              "referenceValueAdded seeAlso 0",
+              "referenceValueAdded seeAlso 0",
+              "referenceValueChanged seeAlso 1",
+              "referenceValueAdded owner 0",
+              "referenceValueChanged owner 0",
+              "referenceValueRemoved seeAlso 0",
+              "referenceValueRemoved owner 0",
+              "childRemoved remarks 0",
+              "childRemoved summary 0",
+              "annotationRemoved 0",
+              "childAdded products 1",
+              "propertyChanged label"),
+          events);
+    }
+  }
+
   /**
    * A second language, depending on the first one: its concepts extend, contain and refer to
    * concepts of the first language, and use data types not used by the first one.
@@ -419,6 +702,13 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
     ebook.addReference("publisher", s.supplier, Multiplicity.OPTIONAL);
     ebook.addContainment("extras", s.text, Multiplicity.ZERO_OR_MORE);
     ext.addElement(ebook);
+
+    Annotation digitalTag = new Annotation(v);
+    digitalTag.setName("DigitalTag");
+    digitalTag.setExtendedAnnotation(s.tag);
+    digitalTag.setAnnotates(ebook);
+    digitalTag.addProperty("format", LionCoreBuiltins.getString(v), Multiplicity.OPTIONAL);
+    ext.addElement(digitalTag);
 
     if (v == LionWebVersion.v2023_1) {
       ebook.addProperty("metadata", LionCoreBuiltins.getJSON(v), Multiplicity.OPTIONAL);
@@ -494,6 +784,18 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
       }
       eb.setPropertyValue(ebook.getPropertyByName(dataTypeProperty), dataTypeValue);
 
+      // An annotation extending an annotation of the other language
+      Annotation digitalTag = ext.getAnnotationDefinitions().get(0);
+      Class<?> digitalTagClass = cl.loadClass(PACK + ".ext.DigitalTag");
+      assertSame(cl.loadClass(PACK + ".Tag"), digitalTagClass.getSuperclass());
+      assertSame(ebookClass, digitalTagClass.getMethod("getAnnotated").getReturnType());
+      AnnotationInstance dt =
+          (AnnotationInstance) digitalTagClass.getConstructor(String.class).newInstance("dt");
+      dt.setPropertyValue(digitalTag.getPropertyByName("format"), "epub");
+      dt.setPropertyValue(s.label, "digital");
+      eb.addAnnotation(dt);
+      assertSame(eb, digitalTagClass.getMethod("getAnnotated").invoke(dt));
+
       JsonSerialization serialization = SerializationProvider.getStandardJsonSerialization(v);
       for (String registration : Arrays.asList(".ShopSerialization", ".ext.ShopExtSerialization")) {
         cl.loadClass(PACK + registration)
@@ -514,6 +816,11 @@ public class NodeClassesEndToEndTest extends AbstractGeneratorTest {
           eb2.getReferenceValues(ebook.getReferenceByName("publisher")).get(0).getReferred());
       assertEquals(1, eb2.getChildren(ebook.getContainmentByName("extras")).size());
       assertEquals(1, eb2.getChildren(s.chapters).size());
+      AnnotationInstance dt2 = eb2.getAnnotations().get(0);
+      assertSame(digitalTagClass, dt2.getClass());
+      assertSame(eb2, dt2.getParent());
+      assertEquals("epub", dt2.getPropertyValue(digitalTag.getPropertyByName("format")));
+      assertEquals("digital", dt2.getPropertyValue(s.label));
       assertEquals(
           JsonParser.parseString(json),
           JsonParser.parseString(serialization.serializeTreesToJsonString(shop2)));

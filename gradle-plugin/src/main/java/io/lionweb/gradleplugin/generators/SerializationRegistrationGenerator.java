@@ -28,8 +28,9 @@ import org.jetbrains.annotations.Nullable;
  * Generates, for each language for which node classes are generated, a class named {@code
  * <Language>Serialization} that registers everything a serialization needs to deserialize nodes
  * into the generated classes: the language itself, an instantiator for each concrete concept class
- * (and one producing a {@link DynamicAnnotationInstance} for each annotation) and a serializer and
- * deserializer for each generated enumeration.
+ * and for each annotation class, and a serializer and deserializer for each generated enumeration.
+ * Annotations for which no class could be generated are deserialized as {@link
+ * DynamicAnnotationInstance}.
  *
  * <p>Example of generated code:
  *
@@ -66,14 +67,17 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
    * @param language the language whose node classes have been generated
    * @param generatedConcepts the concepts for which a class has been generated: only these are
    *     registered (abstract ones are skipped, as they cannot be instantiated)
+   * @param generatedAnnotations the annotations for which a class has been generated
    * @param generationContext the context used to generate the node classes
    */
   void generate(
       @Nonnull Language language,
       @Nonnull Collection<Concept> generatedConcepts,
+      @Nonnull Collection<Annotation> generatedAnnotations,
       @Nonnull GenerationContext generationContext) {
     Objects.requireNonNull(language, "language should not be null");
     Objects.requireNonNull(generatedConcepts, "generatedConcepts should not be null");
+    Objects.requireNonNull(generatedAnnotations, "generatedAnnotations should not be null");
     Objects.requireNonNull(generationContext, "generationContext should not be null");
 
     String className = serializationClassName(language, generationContext);
@@ -97,9 +101,9 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
     registrationClass.addMethod(
         MethodSpec.methodBuilder("register")
             .addJavadoc(
-                "Registers the language, the instantiators of the concept classes and the"
-                    + " serializers of the\n"
-                    + "enumerations on the given serialization.\n")
+                "Registers the language, the instantiators of the concept and annotation classes"
+                    + " and the\n"
+                    + "serializers of the enumerations on the given serialization.\n")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
             .addParameter(
                 ParameterSpec.builder(ABSTRACT_SERIALIZATION, "serialization")
@@ -118,7 +122,9 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
 
     MethodSpec.Builder registerInstantiators =
         MethodSpec.methodBuilder("registerInstantiators")
-            .addJavadoc("Registers an instantiator for each concrete concept class.\n")
+            .addJavadoc(
+                "Registers an instantiator for each concrete concept class and each annotation"
+                    + " class.\n")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
             .addParameter(
                 ParameterSpec.builder(INSTANTIATOR, "instantiator")
@@ -139,9 +145,18 @@ class SerializationRegistrationGenerator extends AbstractJavaCodeGenerator {
           concept.getID(),
           generationContext.getConceptType(concept));
     }
-    // No class is generated for annotations: their instances are deserialized as
-    // DynamicAnnotationInstance
     for (Annotation annotation : language.getAnnotationDefinitions()) {
+      if (generatedAnnotations.contains(annotation)) {
+        registerInstantiators.addStatement(
+            "instantiator.registerCustomDeserializer(\n$S,\n"
+                + "(classifier, serializedInstance, deserializedInstancesByID, propertiesValues) ->"
+                + "\nnew $T(serializedInstance.getID()))",
+            annotation.getID(),
+            generationContext.getAnnotationType(annotation));
+        continue;
+      }
+      // No class could be generated for this annotation: its instances are deserialized as
+      // DynamicAnnotationInstance
       registerInstantiators.addStatement(
           "instantiator.registerCustomDeserializer(\n$S,\n"
               + "(classifier, serializedInstance, deserializedInstancesByID, propertiesValues) ->"

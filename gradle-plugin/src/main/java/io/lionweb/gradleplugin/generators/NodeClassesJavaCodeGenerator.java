@@ -6,6 +6,7 @@ import com.palantir.javapoet.*;
 import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
 import io.lionweb.model.*;
+import io.lionweb.model.impl.AbstractAnnotationInstance;
 import io.lionweb.model.impl.AbstractNode;
 import java.io.File;
 import java.io.IOException;
@@ -128,6 +129,20 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                 }
               }
             });
+    List<Annotation> generatedAnnotations = new ArrayList<>();
+    language
+        .getAnnotationDefinitions()
+        .forEach(
+            annotation -> {
+              try {
+                generateAnnotation(annotation, generationContext);
+                generatedAnnotations.add(annotation);
+              } catch (Throwable t) {
+                if (logger != null) {
+                  logger.error("Failed to generate annotation " + annotation.getName(), t);
+                }
+              }
+            });
     language.getInterfaces().forEach(interf -> generateInterface(interf, generationContext));
     // No class is generated for structured data types: their values are represented as
     // StructuredDataTypeInstance, as the serialization produces and consumes them
@@ -135,7 +150,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
         .getEnumerations()
         .forEach(enumeration -> generateEnumeration(enumeration, generationContext));
     new SerializationRegistrationGenerator(destinationDir)
-        .generate(language, generatedConcepts, generationContext);
+        .generate(language, generatedConcepts, generatedAnnotations, generationContext);
   }
 
   private void generateEnumeration(
@@ -159,10 +174,37 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
 
   private void generateConcept(
       @Nonnull Concept concept, @Nonnull GenerationContext generationContext) {
+    generateClassifierClass(concept, generationContext);
+  }
+
+  /**
+   * Generates the class for an annotation. It works as the classes generated for concepts: the root
+   * of a hierarchy of annotations extends {@link AbstractAnnotationInstance}, which keeps track of
+   * the annotated node, and the features are stored in fields.
+   */
+  private void generateAnnotation(
+      @Nonnull Annotation annotation, @Nonnull GenerationContext generationContext) {
+    generateClassifierClass(annotation, generationContext);
+  }
+
+  /**
+   * Generates the class for a concept or an annotation: typed accessors for each feature and the
+   * reflective API implemented by dispatching on the feature key, with direct access to the fields.
+   */
+  private void generateClassifierClass(
+      @Nonnull Classifier<?> classifier, @Nonnull GenerationContext generationContext) {
+    boolean isAnnotation = classifier instanceof Annotation;
+    Concept concept = isAnnotation ? null : (Concept) classifier;
+    Annotation annotation = isAnnotation ? (Annotation) classifier : null;
+    Classifier<?> extended =
+        isAnnotation ? annotation.getExtendedAnnotation() : concept.getExtendedConcept();
 
     TypeSpec.Builder conceptClass;
     try {
-      String className = generationContext.getGeneratedName(concept);
+      String className =
+          isAnnotation
+              ? generationContext.getGeneratedName(annotation)
+              : generationContext.getGeneratedName(concept);
 
       TypeName classifierInstanceOfUnknown =
           ParameterizedTypeName.get(
@@ -172,18 +214,32 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
 
       conceptClass = TypeSpec.classBuilder(className).addModifiers(Modifier.PUBLIC);
 
-      if (concept.getExtendedConcept() == null) {
-        conceptClass
-            .superclass(ClassName.get(AbstractNode.class))
-            .addSuperinterface(ClassName.get(HasSettableParent.class));
+      if (isAnnotation) {
+        if (extended == null) {
+          conceptClass.superclass(ClassName.get(AbstractAnnotationInstance.class));
+        } else {
+          conceptClass.superclass(generationContext.getAnnotationType((Annotation) extended));
+        }
+        // The Java interfaces generated for LionWeb interfaces extend Node, so they cannot be
+        // implemented by annotation instances: only the features of these interfaces are
+        // generated. INamed is not specific to nodes, so it is implemented
+        annotation.getImplemented().stream()
+            .filter(ii -> ii.equals(LionCoreBuiltins.getINamed(ii.getLionWebVersion())))
+            .forEach(ii -> conceptClass.addSuperinterface(generationContext.typeNameFor(ii)));
       } else {
-        conceptClass.superclass(generationContext.getConceptType(concept.getExtendedConcept()));
-      }
-      concept
-          .getImplemented()
-          .forEach(ii -> conceptClass.addSuperinterface(generationContext.typeNameFor(ii)));
-      if (concept.isAbstract()) {
-        conceptClass.addModifiers(Modifier.ABSTRACT);
+        if (extended == null) {
+          conceptClass
+              .superclass(ClassName.get(AbstractNode.class))
+              .addSuperinterface(ClassName.get(HasSettableParent.class));
+        } else {
+          conceptClass.superclass(generationContext.getConceptType((Concept) extended));
+        }
+        concept
+            .getImplemented()
+            .forEach(ii -> conceptClass.addSuperinterface(generationContext.typeNameFor(ii)));
+        if (concept.isAbstract()) {
+          conceptClass.addModifiers(Modifier.ABSTRACT);
+        }
       }
 
       MethodSpec.Builder constructor =
@@ -193,7 +249,11 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   ParameterSpec.builder(ClassName.get(String.class), "id")
                       .addAnnotation(NotNull.class)
                       .build());
-      if (concept.getExtendedConcept() == null) {
+      if (isAnnotation) {
+        // The ID and the annotated node are held by AbstractAnnotationInstance
+        constructor.addStatement("super(id)");
+        conceptClass.addMethod(constructor.build());
+      } else if (extended == null) {
         conceptClass.addField(
             FieldSpec.builder(ClassName.get(String.class), "id")
                 .addAnnotation(NotNull.class)
@@ -247,16 +307,35 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
         constructor.addStatement("super(id)");
         conceptClass.addMethod(constructor.build());
       }
-      conceptClass.addMethod(
-          MethodSpec.methodBuilder("getClassifier")
-              .addAnnotation(Override.class)
-              .addModifiers(Modifier.PUBLIC)
-              .returns(ClassName.get(Concept.class))
-              .addStatement(
-                  "return $L.$L()",
-                  generationContext.resolveLanguage(concept.getLanguage(), null),
-                  getterName(generationContext.getGeneratedName(concept, false)))
-              .build());
+      if (isAnnotation) {
+        conceptClass.addMethod(
+            MethodSpec.methodBuilder("getAnnotationDefinition")
+                .addAnnotation(Override.class)
+                .addAnnotation(NotNull.class)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(ClassName.get(Annotation.class))
+                .addStatement(
+                    "return $L.$L()",
+                    generationContext.resolveLanguage(annotation.getLanguage(), null),
+                    getterName(annotation.getName()))
+                .build());
+        MethodSpec typedGetAnnotated =
+            generateTypedGetAnnotated(annotation, (Annotation) extended, generationContext);
+        if (typedGetAnnotated != null) {
+          conceptClass.addMethod(typedGetAnnotated);
+        }
+      } else {
+        conceptClass.addMethod(
+            MethodSpec.methodBuilder("getClassifier")
+                .addAnnotation(Override.class)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(ClassName.get(Concept.class))
+                .addStatement(
+                    "return $L.$L()",
+                    generationContext.resolveLanguage(concept.getLanguage(), null),
+                    getterName(generationContext.getGeneratedName(concept, false)))
+                .build());
+      }
       MethodSpec.Builder getPropertyValue =
           MethodSpec.methodBuilder("getPropertyValue")
               .addAnnotation(Override.class)
@@ -322,21 +401,19 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
                   "if (index < 0) throw new IllegalArgumentException($S);",
                   "index should be non-negative");
 
-      // Features inherited from the extended concept are already handled by its class: we
-      // consider only the features declared by this concept and the ones coming from the
-      // interfaces it implements, which are not already implemented by the extended concept
+      // Features inherited from the extended concept (or annotation) are already handled by its
+      // class: we consider only the features declared by this classifier and the ones coming from
+      // the interfaces it implements, which are not already implemented by the extended one
       Set<Feature<?>> inheritedFeatures =
-          concept.getExtendedConcept() == null
-              ? Collections.emptySet()
-              : new HashSet<>(concept.getExtendedConcept().allFeatures());
-      List<Feature<?>> features = new ArrayList<>(concept.getFeatures());
-      concept
-          .getImplemented()
-          .forEach(
-              i ->
-                  i.allFeatures().stream()
-                      .filter(f -> !features.contains(f) && !inheritedFeatures.contains(f))
-                      .forEach(features::add));
+          extended == null ? Collections.emptySet() : new HashSet<>(extended.allFeatures());
+      List<Feature<?>> features = new ArrayList<>(classifier.getFeatures());
+      List<Interface> implemented =
+          isAnnotation ? annotation.getImplemented() : concept.getImplemented();
+      implemented.forEach(
+          i ->
+              i.allFeatures().stream()
+                  .filter(f -> !features.contains(f) && !inheritedFeatures.contains(f))
+                  .forEach(features::add));
 
       // @Override
       // public List<ReferenceValue> getReferenceValues(Reference reference) { ... }
@@ -404,7 +481,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
           throw new IllegalStateException("Unknown feature type: " + feature.getClass());
         }
       }
-      if (concept.getExtendedConcept() == null) {
+      if (extended == null) {
         getPropertyValue.addStatement(
             "throw new $T($S + property + $S)",
             IllegalStateException.class,
@@ -480,15 +557,11 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
               .filter(f -> f instanceof Reference)
               .map(f -> (Reference) f)
               .collect(java.util.stream.Collectors.toList());
-      boolean hasExtendedConcept = concept.getExtendedConcept() != null;
+      boolean hasExtendedConcept = extended != null;
 
-      conceptClass.addMethod(
-          generateSetReferenceValues(
-              concept, generationContext, ownReferences, hasExtendedConcept));
-      conceptClass.addMethod(
-          generateSetReferred(concept, generationContext, ownReferences, hasExtendedConcept));
-      conceptClass.addMethod(
-          generateSetResolveInfo(concept, generationContext, ownReferences, hasExtendedConcept));
+      conceptClass.addMethod(generateSetReferenceValues(ownReferences, hasExtendedConcept));
+      conceptClass.addMethod(generateSetReferred(ownReferences, hasExtendedConcept));
+      conceptClass.addMethod(generateSetResolveInfo(ownReferences, hasExtendedConcept));
 
       List<Containment> ownContainments =
           features.stream()
@@ -502,10 +575,13 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
       conceptClass.addMethod(generateRemoveReferenceValue(ownReferences, hasExtendedConcept));
     } catch (Exception e) {
       throw new RuntimeException(
-          "Failed to generate class for concept " + concept.qualifiedName(), e);
+          "Failed to generate class for "
+              + (isAnnotation ? "annotation " : "concept ")
+              + classifier.qualifiedName(),
+          e);
     }
 
-    String packageName = generationContext.generationPackage(concept.getLanguage());
+    String packageName = generationContext.generationPackage(classifier.getLanguage());
     JavaFile javaFile = JavaFile.builder(packageName, conceptClass.build()).build();
     try {
       javaFile.writeTo(destinationDir.toPath());
@@ -514,11 +590,46 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
     }
   }
 
+  /**
+   * Generates {@code getAnnotated()} returning the type of the nodes the annotation annotates,
+   * overriding the one of {@link AbstractAnnotationInstance} (or of the class of the extended
+   * annotation). It is not generated when the annotated classifier is not represented by a node
+   * class or interface, or when it is the same of the extended annotation, which already declares
+   * it.
+   */
+  private static @Nullable MethodSpec generateTypedGetAnnotated(
+      @Nonnull Annotation annotation,
+      @Nullable Annotation extended,
+      @Nonnull GenerationContext generationContext) {
+    Classifier<?> annotates = annotation.getEffectivelyAnnotated();
+    Classifier<?> inheritedAnnotates = extended == null ? null : extended.getEffectivelyAnnotated();
+    if (annotates == null
+        || annotates instanceof Annotation
+        || annotates.equals(inheritedAnnotates)
+        || (inheritedAnnotates != null && !annotates.allAncestors().contains(inheritedAnnotates))) {
+      return null;
+    }
+    TypeName annotatedType;
+    try {
+      annotatedType = generationContext.typeNameFor(annotates);
+    } catch (RuntimeException e) {
+      // e.g., INamed or a classifier of a language not generated nor mapped: the untyped
+      // getAnnotated() is inherited
+      return null;
+    }
+    return MethodSpec.methodBuilder("getAnnotated")
+        .addJavadoc(
+            "The node this annotation instance is attached to, or null if it is not attached.\n")
+        .addAnnotation(Override.class)
+        .addAnnotation(Nullable.class)
+        .addModifiers(Modifier.PUBLIC)
+        .returns(annotatedType)
+        .addStatement("return ($T) super.getAnnotated()", annotatedType)
+        .build();
+  }
+
   private static @Nonnull MethodSpec generateSetReferenceValues(
-      @Nonnull Concept concept,
-      @Nonnull GenerationContext context,
-      @Nonnull List<Reference> ownReferences,
-      boolean hasExtendedConcept) {
+      @Nonnull List<Reference> ownReferences, boolean hasExtendedConcept) {
     MethodSpec.Builder setReferenceValues =
         MethodSpec.methodBuilder("setReferenceValues")
             .addAnnotation(Override.class)
@@ -758,10 +869,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
   }
 
   private static @Nonnull MethodSpec generateSetReferred(
-      @Nonnull Concept concept,
-      @Nonnull GenerationContext context,
-      @Nonnull List<Reference> ownReferences,
-      boolean hasExtendedConcept) {
+      @Nonnull List<Reference> ownReferences, boolean hasExtendedConcept) {
     MethodSpec.Builder setReferred =
         MethodSpec.methodBuilder("setReferred")
             .addAnnotation(Override.class)
@@ -828,10 +936,7 @@ public class NodeClassesJavaCodeGenerator extends AbstractJavaCodeGenerator {
   }
 
   private static @Nonnull MethodSpec generateSetResolveInfo(
-      @Nonnull Concept concept,
-      @Nonnull GenerationContext context,
-      @Nonnull List<Reference> ownReferences,
-      boolean hasExtendedConcept) {
+      @Nonnull List<Reference> ownReferences, boolean hasExtendedConcept) {
     MethodSpec.Builder setResolveInfo =
         MethodSpec.methodBuilder("setResolveInfo")
             .addAnnotation(Override.class)

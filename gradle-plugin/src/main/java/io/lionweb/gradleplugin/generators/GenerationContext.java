@@ -305,6 +305,33 @@ class GenerationContext {
     }
   }
 
+  String getGeneratedName(Annotation annotation) {
+    if (isGeneratedLanguage(annotation.getLanguage())) {
+      String name = capitalize(annotation.getName());
+      if (ambiguousLanguages().contains(annotation.getLanguage())) {
+        name += "V" + annotation.getLanguage().getVersion();
+      }
+      return name;
+    } else {
+      throw new IllegalArgumentException("Annotation not found: " + annotation.getName());
+    }
+  }
+
+  TypeName getAnnotationType(Annotation annotation) {
+    if (isGeneratedLanguage(annotation.getLanguage())) {
+      return ClassName.get(
+          generationPackage(annotation.getLanguage()), getGeneratedName(annotation));
+    } else if (classifierMappings.containsKey(annotation.qualifiedName())) {
+      return ClassName.bestGuess(classifierMappings.get(annotation.qualifiedName()));
+    } else {
+      throw new UnsupportedOperationException(
+          "Extended annotations are supported only when generated or mapped. Annotation: "
+              + annotation.qualifiedName()
+              + ". Classifier mappings: "
+              + classifierMappings.keySet());
+    }
+  }
+
   TypeName typeNameFor(Interface interf) {
     if (interf.equals(LionCoreBuiltins.getINamed(interf.getLionWebVersion()))) {
       return ClassName.get(INamed.class);

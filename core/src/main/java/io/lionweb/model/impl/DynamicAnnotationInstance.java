@@ -70,15 +70,18 @@ public class DynamicAnnotationInstance extends DynamicClassifierInstance<Annotat
     this.annotation = annotation;
   }
 
-  public void setAnnotated(ClassifierInstance<?> annotated) {
+  @Override
+  public void setAnnotated(@Nullable ClassifierInstance<?> annotated) {
     if (annotated == this.annotated) {
       // necessary to avoid infinite loops
       return;
     }
-    if (this.annotated != null && this.annotated instanceof DynamicNode) {
-      ((DynamicNode) this.annotated).tryToRemoveAnnotation(this);
+    if (this.annotated instanceof AbstractClassifierInstance) {
+      ((AbstractClassifierInstance<?>) this.annotated).tryToRemoveAnnotation(this);
     }
     this.annotated = annotated;
+    this.partitionObserverRegistered(
+        annotated == null ? null : annotated.registeredPartitionObserver());
     if (this.annotated != null && this.annotated instanceof AbstractClassifierInstance) {
       ((AbstractClassifierInstance<?>) this.annotated).addAnnotation(this);
     }
