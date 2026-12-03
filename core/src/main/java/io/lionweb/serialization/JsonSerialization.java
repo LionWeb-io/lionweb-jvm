@@ -33,20 +33,39 @@ import javax.annotation.Nonnull;
  */
 public class JsonSerialization extends AbstractSerialization {
 
+  /** Saves the language to the file, with LF line separators and two-space indentation. */
   public static void saveLanguageToFile(Language language, File file, Charset charset)
       throws IOException {
-    String content =
-        getStandardJsonSerialization(language.getLionWebVersion())
-            .serializeTreesToJsonString(language);
-    file.getParentFile().mkdirs();
-    BufferedWriter writer =
-        new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), charset));
-    writer.write(content);
-    writer.close();
+    saveLanguageToFile(language, file, charset, JsonFormatting.DEFAULT);
   }
 
+  /** Saves the language to the file as UTF-8, with LF line separators and two-space indentation. */
   public static void saveLanguageToFile(Language language, File file) throws IOException {
     saveLanguageToFile(language, file, StandardCharsets.UTF_8);
+  }
+
+  /** Saves the language to the file as UTF-8, using the given formatting. */
+  public static void saveLanguageToFile(Language language, File file, JsonFormatting formatting)
+      throws IOException {
+    saveLanguageToFile(language, file, StandardCharsets.UTF_8, formatting);
+  }
+
+  /** Saves the language to the file using the given charset and formatting. */
+  public static void saveLanguageToFile(
+      Language language, File file, Charset charset, JsonFormatting formatting) throws IOException {
+    Objects.requireNonNull(formatting, "formatting should not be null");
+    JsonSerialization jsonSerialization =
+        getStandardJsonSerialization(language.getLionWebVersion());
+    jsonSerialization.setFormatting(formatting);
+    String content = jsonSerialization.serializeTreesToJsonString(language);
+    File parent = file.getAbsoluteFile().getParentFile();
+    if (parent != null) {
+      parent.mkdirs();
+    }
+    try (BufferedWriter writer =
+        new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), charset))) {
+      writer.write(content);
+    }
   }
 
   /**
@@ -104,32 +123,43 @@ public class JsonSerialization extends AbstractSerialization {
     super(lionWebVersion);
   }
 
-  /**
-   * Whether serialized JSON strings use the line separator of the local OS. Disabled by default, in
-   * which case "\n" is used.
-   */
-  private boolean osDependentEol = false;
+  /** The formatting of serialized JSON strings. {@link JsonFormatting#DEFAULT} by default. */
+  private JsonFormatting formatting = JsonFormatting.DEFAULT;
 
   /**
-   * The indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} by default,
-   * matching Gson's default pretty printing.
+   * Whether serialized JSON strings use the line separator of the local OS.
+   *
+   * @see #getLineSeparator()
    */
-  private IndentationStyle indentationStyle = IndentationStyle.TwoSpaces;
-
   public boolean isOsDependentEol() {
-    return osDependentEol;
+    return formatting.getLineSeparator() == LineSeparator.SYSTEM;
   }
 
   /**
    * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
    * (false, the default).
+   *
+   * @deprecated use {@link #setLineSeparator(LineSeparator)}, which also supports CRLF on every OS
    */
+  @Deprecated
   public void setOsDependentEol(boolean osDependentEol) {
-    this.osDependentEol = osDependentEol;
+    setLineSeparator(osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF);
+  }
+
+  /** The line separator used in serialized JSON strings. {@link LineSeparator#LF} by default. */
+  public LineSeparator getLineSeparator() {
+    return formatting.getLineSeparator();
+  }
+
+  /** Sets the line separator used in serialized JSON strings. */
+  public void setLineSeparator(LineSeparator lineSeparator) {
+    formatting =
+        formatting.withLineSeparator(
+            Objects.requireNonNull(lineSeparator, "lineSeparator should not be null"));
   }
 
   public IndentationStyle getIndentationStyle() {
-    return indentationStyle;
+    return formatting.getIndentationStyle();
   }
 
   /**
@@ -137,8 +167,19 @@ public class JsonSerialization extends AbstractSerialization {
    * default) matches Gson's default pretty printing.
    */
   public void setIndentationStyle(IndentationStyle indentationStyle) {
-    this.indentationStyle =
-        Objects.requireNonNull(indentationStyle, "indentationStyle should not be null");
+    formatting =
+        formatting.withIndentationStyle(
+            Objects.requireNonNull(indentationStyle, "indentationStyle should not be null"));
+  }
+
+  /** The line separator and indentation used in serialized JSON strings. */
+  public JsonFormatting getFormatting() {
+    return formatting;
+  }
+
+  /** Sets line separator and indentation used in serialized JSON strings at once. */
+  public void setFormatting(JsonFormatting formatting) {
+    this.formatting = Objects.requireNonNull(formatting, "formatting should not be null");
   }
 
   //
@@ -147,8 +188,7 @@ public class JsonSerialization extends AbstractSerialization {
 
   public String serializeToJsonString(SerializationChunk serializationChunk) {
     LowLevelJsonSerialization lowLevelJsonSerialization = new LowLevelJsonSerialization();
-    lowLevelJsonSerialization.setOsDependentEol(osDependentEol);
-    lowLevelJsonSerialization.setIndentationStyle(indentationStyle);
+    lowLevelJsonSerialization.setFormatting(formatting);
     return lowLevelJsonSerialization.serializeToJsonString(serializationChunk);
   }
 
@@ -220,7 +260,8 @@ public class JsonSerialization extends AbstractSerialization {
   //
 
   private String jsonElementToString(JsonElement element) {
-    return SerializationUtils.createPrettyPrintingGson(osDependentEol, indentationStyle)
+    return SerializationUtils.createPrettyPrintingGson(
+            formatting.getLineSeparator(), formatting.getIndentationStyle())
         .toJson(element);
   }
 

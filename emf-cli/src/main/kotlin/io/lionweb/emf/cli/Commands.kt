@@ -19,6 +19,9 @@ import io.lionweb.emf.EMFModelImporter
 import io.lionweb.emf.mapping.LanguageEntitiesToEElementsMapping
 import io.lionweb.language.Language
 import io.lionweb.model.Node
+import io.lionweb.serialization.IndentationStyle
+import io.lionweb.serialization.JsonSerialization
+import io.lionweb.serialization.LineSeparator
 import io.lionweb.serialization.SerializationProvider
 import org.eclipse.emf.ecore.xmi.impl.EcoreResourceFactoryImpl
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl
@@ -65,6 +68,29 @@ private fun CliktCommand.lionWebVersionOption() =
         help = "LionWeb version to use (default: ${LionWebVersion.currentVersion.versionString})",
     ).choice(lionWebVersionsByName).default(LionWebVersion.currentVersion)
 
+private val lineSeparatorsByName = mapOf("lf" to LineSeparator.LF, "crlf" to LineSeparator.CRLF, "system" to LineSeparator.SYSTEM)
+private val indentationsByName = mapOf("2" to IndentationStyle.TwoSpaces, "4" to IndentationStyle.FourSpaces)
+
+private fun CliktCommand.lineSeparatorOption() =
+    option(
+        "--line-separator",
+        help = "Line separator of the JSON written: lf, crlf or system, i.e. the one of the current OS (default: lf)",
+    ).choice(lineSeparatorsByName).default(LineSeparator.LF)
+
+private fun CliktCommand.indentationOption() =
+    option(
+        "--indentation",
+        help = "Number of spaces used to indent the JSON written: 2 or 4 (default: 2)",
+    ).choice(indentationsByName).default(IndentationStyle.TwoSpaces)
+
+private fun JsonSerialization.applyFormatting(
+    lineSeparator: LineSeparator,
+    indentation: IndentationStyle,
+) {
+    this.lineSeparator = lineSeparator
+    this.indentationStyle = indentation
+}
+
 /** Converts Ecore metamodels into LionWeb Languages. */
 class ImportMetamodelCommand :
     ConversionCommand(
@@ -76,6 +102,8 @@ class ImportMetamodelCommand :
         .multiple(required = true)
 
     private val lionWebVersion by lionWebVersionOption()
+    private val lineSeparator by lineSeparatorOption()
+    private val indentation by indentationOption()
 
     override fun convert(): String {
         val resourceSet = createResourceSet()
@@ -84,9 +112,9 @@ class ImportMetamodelCommand :
         if (languages.isEmpty()) {
             throw UsageError("No EPackages found in ${inputs.joinToString(", ")}")
         }
-        return SerializationProvider
-            .getStandardJsonSerialization(lionWebVersion)
-            .serializeTreesToJsonString(*languages.toTypedArray())
+        val jsonSerialization = SerializationProvider.getStandardJsonSerialization(lionWebVersion)
+        jsonSerialization.applyFormatting(lineSeparator, indentation)
+        return jsonSerialization.serializeTreesToJsonString(*languages.toTypedArray())
     }
 }
 
@@ -131,10 +159,13 @@ class ImportModelCommand :
         .multiple(required = true)
 
     private val lionWebVersion by lionWebVersionOption()
+    private val lineSeparator by lineSeparatorOption()
+    private val indentation by indentationOption()
 
     override fun convert(): String {
         val mapping = LanguageEntitiesToEElementsMapping(lionWebVersion)
         val jsonSerialization = SerializationProvider.getStandardJsonSerialization(lionWebVersion)
+        jsonSerialization.applyFormatting(lineSeparator, indentation)
 
         // We first import the metamodels, so that the model importer knows how to map EClasses
         val resourceSet = createResourceSet()

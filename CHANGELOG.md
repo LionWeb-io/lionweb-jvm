@@ -1,5 +1,13 @@
 # Changelog
 
+### Version 1.6.1
+
+* JSON formatting options now reach the places where the library writes JSON itself (issue #590, follow-up of #316). Backward compatible:
+  * New `LineSeparator` enum (`LF`, `CRLF`, `SYSTEM`) and immutable `JsonFormatting` (line separator and `IndentationStyle`, `JsonFormatting.DEFAULT` being LF and two spaces). `JsonSerialization` and `LowLevelJsonSerialization` gain `getLineSeparator`/`setLineSeparator` and `getFormatting`/`setFormatting`. `setOsDependentEol(boolean)` is deprecated (true means `SYSTEM`, false means `LF`) in favour of `setLineSeparator`, which also allows forcing CRLF on any OS
+  * `JsonSerialization.saveLanguageToFile` gains overloads taking a `JsonFormatting`; the existing ones still write LF and two spaces
+  * `RepoSerialization` gains `setFormatting`/`getFormatting`: when set, the JSON files written by `downloadRepoAsDirectory` and `downloadRepoAsZip` are reformatted; by default the JSON received from the repository is written unchanged
+  * `emf-cli`: `import-metamodel` and `import-model` accept `--line-separator` (`lf`, `crlf`, `system`) and `--indentation` (`2`, `4`); defaults are unchanged
+
 ### Version 1.6.0
 
 * Support for LionWeb 2026.1 (umbrella issue #450): `LionWebVersion.v2026_1` (see also 1.5.2), the 2026.1 serialization rules, the Delta protocol 2026.1 (participations, sequence numbers, all queries, commands and events, error codes and command validation, `NoOp` and additional infos) and the 2026.1 bulk API (command ids, additional infos, `depthLimit` of `listPartitions`). `LionWebVersion.currentVersion` remains 2024.1. The 2026.1 deviations we chose to keep are listed in `SPEC_DEVIATIONS.md`. Breaking changes are marked as such below

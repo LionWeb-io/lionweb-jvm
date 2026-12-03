@@ -26,11 +26,22 @@ class SerializationUtils {
    * System#lineSeparator()}.
    */
   static Gson createPrettyPrintingGson(boolean osDependentEol, IndentationStyle indentationStyle) {
+    return createPrettyPrintingGson(
+        osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF, indentationStyle);
+  }
+
+  /**
+   * Creates a Gson instance for pretty-printing serialized JSON with the given line separator and
+   * indentation. With LF and {@link IndentationStyle#TwoSpaces} Gson's standard pretty printing is
+   * used, with no extra work.
+   */
+  static Gson createPrettyPrintingGson(
+      LineSeparator lineSeparator, IndentationStyle indentationStyle) {
     GsonBuilder builder = new GsonBuilder().serializeNulls();
-    if (osDependentEol || indentationStyle != IndentationStyle.TwoSpaces) {
+    if (lineSeparator != LineSeparator.LF || indentationStyle != IndentationStyle.TwoSpaces) {
       builder.setFormattingStyle(
           FormattingStyle.PRETTY
-              .withNewline(osDependentEol ? System.lineSeparator() : "\n")
+              .withNewline(lineSeparator.getSeparator())
               .withIndent(indentationStyle.getIndent()));
     } else {
       builder.setPrettyPrinting();

@@ -25,32 +25,43 @@ import javax.annotation.Nullable;
  */
 public class LowLevelJsonSerialization {
 
-  /**
-   * Whether serialized JSON strings use the line separator of the local OS. Disabled by default, in
-   * which case "\n" is used.
-   */
-  private boolean osDependentEol = false;
+  /** The formatting of serialized JSON strings. {@link JsonFormatting#DEFAULT} by default. */
+  private JsonFormatting formatting = JsonFormatting.DEFAULT;
 
   /**
-   * The indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} by default,
-   * matching Gson's default pretty printing.
+   * Whether serialized JSON strings use the line separator of the local OS.
+   *
+   * @see #getLineSeparator()
    */
-  private IndentationStyle indentationStyle = IndentationStyle.TwoSpaces;
-
   public boolean isOsDependentEol() {
-    return osDependentEol;
+    return formatting.getLineSeparator() == LineSeparator.SYSTEM;
   }
 
   /**
    * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
    * (false, the default).
+   *
+   * @deprecated use {@link #setLineSeparator(LineSeparator)}, which also supports CRLF on every OS
    */
+  @Deprecated
   public void setOsDependentEol(boolean osDependentEol) {
-    this.osDependentEol = osDependentEol;
+    setLineSeparator(osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF);
+  }
+
+  /** The line separator used in serialized JSON strings. {@link LineSeparator#LF} by default. */
+  public LineSeparator getLineSeparator() {
+    return formatting.getLineSeparator();
+  }
+
+  /** Sets the line separator used in serialized JSON strings. */
+  public void setLineSeparator(LineSeparator lineSeparator) {
+    formatting =
+        formatting.withLineSeparator(
+            Objects.requireNonNull(lineSeparator, "lineSeparator should not be null"));
   }
 
   public IndentationStyle getIndentationStyle() {
-    return indentationStyle;
+    return formatting.getIndentationStyle();
   }
 
   /**
@@ -58,8 +69,19 @@ public class LowLevelJsonSerialization {
    * default) matches Gson's default pretty printing.
    */
   public void setIndentationStyle(IndentationStyle indentationStyle) {
-    this.indentationStyle =
-        Objects.requireNonNull(indentationStyle, "indentationStyle should not be null");
+    formatting =
+        formatting.withIndentationStyle(
+            Objects.requireNonNull(indentationStyle, "indentationStyle should not be null"));
+  }
+
+  /** The line separator and indentation used in serialized JSON strings. */
+  public JsonFormatting getFormatting() {
+    return formatting;
+  }
+
+  /** Sets line separator and indentation used in serialized JSON strings at once. */
+  public void setFormatting(JsonFormatting formatting) {
+    this.formatting = Objects.requireNonNull(formatting, "formatting should not be null");
   }
 
   /**
@@ -206,7 +228,8 @@ public class LowLevelJsonSerialization {
   }
 
   public String serializeToJsonString(SerializationChunk serializationChunk) {
-    return SerializationUtils.createPrettyPrintingGson(osDependentEol, indentationStyle)
+    return SerializationUtils.createPrettyPrintingGson(
+            formatting.getLineSeparator(), formatting.getIndentationStyle())
         .toJson(serializeToJsonElement(serializationChunk));
   }
 

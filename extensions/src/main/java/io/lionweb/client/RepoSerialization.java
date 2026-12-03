@@ -4,6 +4,7 @@ import static io.lionweb.serialization.LowLevelJsonSerialization.groupNodesIntoS
 
 import io.lionweb.client.api.BulkAPIClient;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
+import io.lionweb.serialization.JsonFormatting;
 import io.lionweb.serialization.LowLevelJsonSerialization;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
@@ -26,12 +27,37 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import kotlin.text.Charsets;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /** This class contains the logic to store and retrieve entire repositories at once. */
 public class RepoSerialization {
   private int numberOfNodesThreshold = 100_000;
   private TransferFormat transferFormat = TransferFormat.PROTOBUF;
   private Compression compression = Compression.DISABLED;
+  @Nullable private JsonFormatting formatting = null;
+
+  /**
+   * The formatting applied to the JSON files written by the download methods, or null (the default)
+   * when the JSON received from the repository is written unchanged.
+   */
+  @Nullable
+  public JsonFormatting getFormatting() {
+    return formatting;
+  }
+
+  /**
+   * Sets the line separator and indentation of the JSON files written by {@link
+   * #downloadRepoAsDirectory} and {@link #downloadRepoAsZip}. When set, the JSON received from the
+   * repository is parsed and written again with the given formatting. When null (the default), it
+   * is written unchanged, without any extra processing.
+   */
+  public void setFormatting(@Nullable JsonFormatting formatting) {
+    this.formatting = formatting;
+  }
+
+  private String formatted(String json) {
+    return formatting == null ? json : formatting.reformat(json);
+  }
 
   /**
    * Download all the content of the repository accessed by the apiClient into a directory. In this
@@ -45,11 +71,22 @@ public class RepoSerialization {
       String partitionData =
           apiClient.rawRetrieve(List.of(partitionID), BulkAPIClient.INFINITE_DEPTH);
       File partitionFile = new File(directory, partitionID + ".json");
-      Files.write(
-          partitionFile.toPath(),
-          Collections.singletonList(partitionData),
-          StandardOpenOption.CREATE,
-          StandardOpenOption.TRUNCATE_EXISTING);
+      if (formatting == null) {
+        Files.write(
+            partitionFile.toPath(),
+            Collections.singletonList(partitionData),
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING);
+      } else {
+        // The file ends with the configured line separator, not the one of the OS
+        String content =
+            formatting.reformat(partitionData) + formatting.getLineSeparator().getSeparator();
+        Files.write(
+            partitionFile.toPath(),
+            content.getBytes(StandardCharsets.UTF_8),
+            StandardOpenOption.CREATE,
+            StandardOpenOption.TRUNCATE_EXISTING);
+      }
     }
   }
 
@@ -67,7 +104,7 @@ public class RepoSerialization {
 
       for (String partitionID : apiClient.listPartitionsIDs()) {
         String partitionData =
-            apiClient.rawRetrieve(List.of(partitionID), BulkAPIClient.INFINITE_DEPTH);
+            formatted(apiClient.rawRetrieve(List.of(partitionID), BulkAPIClient.INFINITE_DEPTH));
 
         ZipEntry entry = new ZipEntry(partitionID + ".json");
         zos.putNextEntry(entry);
