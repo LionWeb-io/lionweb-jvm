@@ -23,9 +23,12 @@ or support.
 
 For visibility on the future plans regarding this project refer to the [Roadmap](ROADMAP.md).
 
-This library supports versions 2023.1 and 2024.1 of the specification.
+This library supports versions 2023.1, 2024.1 and 2026.1 of the specification
+(`LionWebVersion.v2023_1`, `v2024_1` and `v2026_1`). The default version, `LionWebVersion.currentVersion`,
+is still 2024.1. The Delta protocol implemented is the one of 2026.1, and the bulk API client and the
+HTTP bulk server support the 2026.1 bulk API while staying compatible with 2024.1 repositories.
 Known divergences from 2024.1 are tracked in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458),
-and support for 2026.1 in [#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450).
+and the work on 2026.1 in [#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450).
 Deviations we chose not to fix, and why, are documented in [SPEC_DEVIATIONS.md](SPEC_DEVIATIONS.md).
 
 ## Using the library
