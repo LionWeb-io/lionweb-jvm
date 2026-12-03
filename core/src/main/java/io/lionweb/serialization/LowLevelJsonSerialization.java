@@ -23,43 +23,19 @@ import javax.annotation.Nullable;
  * This class is responsible for handling serialization and deserialization from JSON and the
  * low-level representation of models composed by SerializationBlock and the related classes.
  */
-public class LowLevelJsonSerialization {
+public class LowLevelJsonSerialization implements JsonFormattingConfigurable {
 
-  /**
-   * Whether serialized JSON strings use the line separator of the local OS. Disabled by default, in
-   * which case "\n" is used.
-   */
-  private boolean osDependentEol = false;
+  /** The formatting of serialized JSON strings. {@link JsonFormatting#DEFAULT} by default. */
+  private JsonFormatting formatting = JsonFormatting.DEFAULT;
 
-  /**
-   * The indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} by default,
-   * matching Gson's default pretty printing.
-   */
-  private IndentationStyle indentationStyle = IndentationStyle.TwoSpaces;
-
-  public boolean isOsDependentEol() {
-    return osDependentEol;
+  @Override
+  public JsonFormatting getFormatting() {
+    return formatting;
   }
 
-  /**
-   * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
-   * (false, the default).
-   */
-  public void setOsDependentEol(boolean osDependentEol) {
-    this.osDependentEol = osDependentEol;
-  }
-
-  public IndentationStyle getIndentationStyle() {
-    return indentationStyle;
-  }
-
-  /**
-   * Sets the indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} (the
-   * default) matches Gson's default pretty printing.
-   */
-  public void setIndentationStyle(IndentationStyle indentationStyle) {
-    this.indentationStyle =
-        Objects.requireNonNull(indentationStyle, "indentationStyle should not be null");
+  @Override
+  public void setFormatting(JsonFormatting formatting) {
+    this.formatting = Objects.requireNonNull(formatting, "formatting should not be null");
   }
 
   /**
@@ -206,7 +182,8 @@ public class LowLevelJsonSerialization {
   }
 
   public String serializeToJsonString(SerializationChunk serializationChunk) {
-    return SerializationUtils.createPrettyPrintingGson(osDependentEol, indentationStyle)
+    return SerializationUtils.createPrettyPrintingGson(
+            formatting.getLineSeparator(), formatting.getIndentationStyle())
         .toJson(serializeToJsonElement(serializationChunk));
   }
 

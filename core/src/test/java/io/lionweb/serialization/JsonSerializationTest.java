@@ -1259,7 +1259,7 @@ public class JsonSerializationTest extends SerializationTest {
   public void formattingFlagsDefaultToGsonPrettyPrinting() {
     JsonSerialization js =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
-    assertFalse(js.isOsDependentEol());
+    assertEquals(LineSeparator.LF, js.getLineSeparator());
     assertEquals(IndentationStyle.TwoSpaces, js.getIndentationStyle());
     Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
     String json = js.serializeNodesToJsonString(book);
@@ -1281,10 +1281,10 @@ public class JsonSerializationTest extends SerializationTest {
   }
 
   @Test
-  public void serializeNodesToJsonStringRespectsOsDependentEol() {
+  public void serializeNodesToJsonStringRespectsSystemLineSeparator() {
     JsonSerialization js =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
-    js.setOsDependentEol(true);
+    js.setLineSeparator(LineSeparator.SYSTEM);
     Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
     String json = js.serializeNodesToJsonString(book);
     assertOnlySystemLineBreaks(json);
@@ -1298,7 +1298,7 @@ public class JsonSerializationTest extends SerializationTest {
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     Node book = new DynamicNode("book-1", LibraryLanguage.BOOK);
     SerializationChunk chunk = js.serializeNodesToSerializationChunk(book);
-    js.setOsDependentEol(true);
+    js.setLineSeparator(LineSeparator.SYSTEM);
     js.setIndentationStyle(IndentationStyle.FourSpaces);
     String json = js.serializeToJsonString(chunk);
     assertOnlySystemLineBreaks(json);

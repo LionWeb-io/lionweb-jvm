@@ -273,7 +273,7 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   @Test
   public void formattingFlagsDefaultToGsonPrettyPrinting() {
     LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
-    assertFalse(lljs.isOsDependentEol());
+    assertEquals(LineSeparator.LF, lljs.getLineSeparator());
     assertEquals(IndentationStyle.TwoSpaces, lljs.getIndentationStyle());
 
     String json = lljs.serializeToJsonString(sampleChunk());
@@ -290,9 +290,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   }
 
   @Test
-  public void osDependentEolFlagUsesSystemLineSeparator() {
+  public void systemLineSeparatorUsesSystemLineSeparator() {
     LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
-    lljs.setOsDependentEol(true);
+    lljs.setLineSeparator(LineSeparator.SYSTEM);
     String json = lljs.serializeToJsonString(sampleChunk());
     assertOnlySystemLineBreaks(json);
     // indentation is unaffected
@@ -310,9 +310,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   }
 
   @Test
-  public void osDependentEolAndFourSpacesCombined() {
+  public void systemLineSeparatorAndFourSpacesCombined() {
     LowLevelJsonSerialization lljs = new LowLevelJsonSerialization();
-    lljs.setOsDependentEol(true);
+    lljs.setLineSeparator(LineSeparator.SYSTEM);
     lljs.setIndentationStyle(IndentationStyle.FourSpaces);
     String json = lljs.serializeToJsonString(sampleChunk());
     assertOnlySystemLineBreaks(json);

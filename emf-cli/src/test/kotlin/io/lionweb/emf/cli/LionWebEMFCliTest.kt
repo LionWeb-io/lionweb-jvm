@@ -236,4 +236,76 @@ class LionWebEMFCliTest {
         assertNotEquals(0, result.statusCode)
         assertTrue(result.stderr.contains("is not a valid JSON file"), result.stderr)
     }
+
+    private fun indentOfSecondLine(
+        text: String,
+        separator: String,
+    ): Int {
+        val line = text.split(separator)[1]
+        return line.length - line.trimStart().length
+    }
+
+    @Test
+    fun importMetamodelDefaultFormattingIsLfAndTwoSpaces() {
+        val output = tempFile("library.json")
+        run("import-metamodel", resource("library.ecore"), "-o", output.absolutePath).assertSuccess()
+        val text = output.readText()
+        assertTrue(!text.contains("\r"))
+        assertEquals(2, indentOfSecondLine(text, "\n"))
+    }
+
+    @Test
+    fun importMetamodelWithCrlfAndFourSpaces() {
+        val output = tempFile("library.json")
+        run(
+            "import-metamodel",
+            resource("library.ecore"),
+            "--line-separator",
+            "crlf",
+            "--indentation",
+            "4",
+            "-o",
+            output.absolutePath,
+        ).assertSuccess()
+        val text = output.readText()
+        assertTrue(text.contains("\r\n"))
+        assertTrue(!text.replace("\r\n", "").contains("\n"))
+        assertEquals(4, indentOfSecondLine(text, "\r\n"))
+        assertEquals(1, loadLanguages(LionWebVersion.currentVersion, output).size)
+    }
+
+    @Test
+    fun importMetamodelWithLfAndFourSpaces() {
+        val output = tempFile("library.json")
+        run("import-metamodel", resource("library.ecore"), "--line-separator", "lf", "--indentation", "4", "-o", output.absolutePath)
+            .assertSuccess()
+        val text = output.readText()
+        assertTrue(!text.contains("\r"))
+        assertEquals(4, indentOfSecondLine(text, "\n"))
+    }
+
+    @Test
+    fun importModelWithCrlf() {
+        val output = tempFile("drawing.json")
+        run(
+            "import-model",
+            resource("drawing.xmi"),
+            "-m",
+            resource("shapes.ecore"),
+            "--line-separator",
+            "crlf",
+            "-o",
+            output.absolutePath,
+        ).assertSuccess()
+        val text = output.readText()
+        assertTrue(text.contains("\r\n"))
+        assertTrue(!text.replace("\r\n", "").contains("\n"))
+        assertEquals(2, indentOfSecondLine(text, "\r\n"))
+    }
+
+    @Test
+    fun invalidFormattingOptionsAreRejected() {
+        assertNotEquals(0, run("import-metamodel", resource("library.ecore"), "--line-separator", "cr").statusCode)
+        assertNotEquals(0, run("import-metamodel", resource("library.ecore"), "--indentation", "3").statusCode)
+    }
 }
