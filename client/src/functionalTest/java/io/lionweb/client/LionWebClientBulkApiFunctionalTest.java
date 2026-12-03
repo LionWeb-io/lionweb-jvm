@@ -29,14 +29,25 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctionalTest {
 
+  /** The language of the tests, defined with the LionWeb version of the repository. */
+  protected final PropertiesLanguage properties;
+
   public LionWebClientBulkApiFunctionalTest() {
-    super(LionWebVersion.v2023_1, false);
+    this(LionWebVersion.v2023_1);
+  }
+
+  /**
+   * Runs the same tests against a lionweb-server whose repositories use the given LionWeb version.
+   */
+  protected LionWebClientBulkApiFunctionalTest(LionWebVersion lionWebVersion) {
+    super(lionWebVersion, false);
+    this.properties = PropertiesLanguage.forVersion(lionWebVersion);
   }
 
   @Test
   public void noPartitionsOnNewModelRepository() throws IOException {
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), "default");
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), "default");
     List<Node> partitions = client.listPartitions();
     assertEquals(Collections.emptyList(), partitions);
   }
@@ -44,23 +55,23 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   @Test
   public void partitionsCRUD() throws IOException {
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), "default");
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), "default");
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
     // Create partition
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesPartition);
+    DynamicNode f1 = new DynamicNode("f1", properties.getPartition());
     client.rawCreatePartitions(client.getJsonSerialization().serializeNodesToJsonString(f1));
 
     // Check list
     List<Node> nodes1 = client.listPartitions();
     assertEquals(1, nodes1.size());
     assertEquals("f1", nodes1.get(0).getID());
-    assertEquals(PropertiesLanguage.propertiesPartition, nodes1.get(0).getClassifier());
+    assertEquals(properties.getPartition(), nodes1.get(0).getClassifier());
     assertEquals(Collections.singletonList("f1"), client.listPartitionsIDs());
 
     // Create partitions
-    DynamicNode f2 = new DynamicNode("f2", PropertiesLanguage.propertiesPartition);
-    DynamicNode f3 = new DynamicNode("f3", PropertiesLanguage.propertiesPartition);
+    DynamicNode f2 = new DynamicNode("f2", properties.getPartition());
+    DynamicNode f3 = new DynamicNode("f3", properties.getPartition());
     client.rawCreatePartitions(client.getJsonSerialization().serializeNodesToJsonString(f2, f3));
 
     // Check list
@@ -76,7 +87,7 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
     List<Node> nodes3 = client.listPartitions();
     assertEquals(1, nodes3.size());
     assertEquals("f2", nodes3.get(0).getID());
-    assertEquals(PropertiesLanguage.propertiesPartition, nodes3.get(0).getClassifier());
+    assertEquals(properties.getPartition(), nodes3.get(0).getClassifier());
     assertEquals(Collections.singletonList("f2"), client.listPartitionsIDs());
 
     // Delete partition
@@ -92,13 +103,13 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   public void partitionsCRUDUsingChunkLevelAPIs() throws IOException {
     String repoName = "repo_partitionsCRUDUsingChunkLevelAPIs";
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), repoName);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), repoName);
     client.createRepository(
-        new RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED));
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new RepositoryConfiguration(repoName, lionWebVersion, HistorySupport.DISABLED));
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
     // Create partition
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesPartition);
+    DynamicNode f1 = new DynamicNode("f1", properties.getPartition());
     client.createPartitionsFromChunk(
         client.getJsonSerialization().serializeNodesToSerializationChunk(f1));
 
@@ -106,12 +117,12 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
     List<Node> nodes1 = client.listPartitions();
     assertEquals(1, nodes1.size());
     assertEquals("f1", nodes1.get(0).getID());
-    assertEquals(PropertiesLanguage.propertiesPartition, nodes1.get(0).getClassifier());
+    assertEquals(properties.getPartition(), nodes1.get(0).getClassifier());
     assertEquals(Collections.singletonList("f1"), client.listPartitionsIDs());
 
     // Create partitions
-    DynamicNode f2 = new DynamicNode("f2", PropertiesLanguage.propertiesPartition);
-    DynamicNode f3 = new DynamicNode("f3", PropertiesLanguage.propertiesPartition);
+    DynamicNode f2 = new DynamicNode("f2", properties.getPartition());
+    DynamicNode f3 = new DynamicNode("f3", properties.getPartition());
     client.createPartitionsFromChunk(
         client.getJsonSerialization().serializeNodesToSerializationChunk(f2, f3));
 
@@ -126,26 +137,26 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   public void storeOnCustomRepository() throws IOException {
     String repoName = "my_repo";
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), repoName);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), repoName);
     client.createRepository(
-        new RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED));
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new RepositoryConfiguration(repoName, lionWebVersion, HistorySupport.DISABLED));
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
     // Create partition
-    DynamicNode partition = new DynamicNode("partition", PropertiesLanguage.propertiesPartition);
+    DynamicNode partition = new DynamicNode("partition", properties.getPartition());
     client.rawCreatePartitions(client.getJsonSerialization().serializeNodesToJsonString(partition));
 
     // Check list
     List<Node> nodes1 = client.listPartitions();
     assertEquals(1, nodes1.size());
     assertEquals("partition", nodes1.get(0).getID());
-    assertEquals(PropertiesLanguage.propertiesPartition, nodes1.get(0).getClassifier());
+    assertEquals(properties.getPartition(), nodes1.get(0).getClassifier());
     assertEquals(Collections.singletonList("partition"), client.listPartitionsIDs());
 
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesFile);
+    DynamicNode f1 = new DynamicNode("f1", properties.getFile());
     ClassifierInstanceUtils.addChild(partition, "files", f1);
 
-    DynamicNode f2 = new DynamicNode("f2", PropertiesLanguage.propertiesFile);
+    DynamicNode f2 = new DynamicNode("f2", properties.getFile());
     ClassifierInstanceUtils.addChild(partition, "files", f2);
 
     client.store(partition);
@@ -157,7 +168,7 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   @Test
   public void ids() throws IOException {
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), "default");
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), "default");
 
     List<String> ids1 = client.ids(78);
     assertEquals(78, ids1.size());
@@ -174,15 +185,15 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   @Test
   public void storeAndRetrieve() throws IOException {
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), "default");
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), "default");
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
-    DynamicNode p1 = new DynamicNode("p1", PropertiesLanguage.propertiesPartition);
+    DynamicNode p1 = new DynamicNode("p1", properties.getPartition());
     client.rawCreatePartitions(client.getJsonSerialization().serializeNodesToJsonString(p1));
 
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesFile);
+    DynamicNode f1 = new DynamicNode("f1", properties.getFile());
     ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt");
-    DynamicNode f2 = new DynamicNode("f2", PropertiesLanguage.propertiesFile);
+    DynamicNode f2 = new DynamicNode("f2", properties.getFile());
     ClassifierInstanceUtils.setPropertyValueByName(f2, "path", "my-path-2.txt");
     ClassifierInstanceUtils.addChild(p1, "files", f1);
     ClassifierInstanceUtils.addChild(p1, "files", f2);
@@ -198,13 +209,13 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   public void retrieveModifyStoreWithVersion() throws IOException {
     String repoName = "repo_retrieveModifyStoreWithVersion";
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), repoName);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), repoName);
     client.createRepository(
-        new RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED));
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new RepositoryConfiguration(repoName, lionWebVersion, HistorySupport.DISABLED));
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
     RepositoryVersionToken vCreated =
-        client.createPartition(new DynamicNode("p1", PropertiesLanguage.propertiesPartition));
+        client.createPartition(new DynamicNode("p1", properties.getPartition()));
 
     VersionedResult<List<Node>> listed = client.listPartitionsWithVersion();
     assertEquals(1, listed.getValue().size());
@@ -213,7 +224,7 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
     VersionedResult<List<Node>> read = client.retrieveWithVersion(Collections.singletonList("p1"));
     assertEquals(vCreated, read.getRepoVersion());
     Node p1 = read.getValue().get(0);
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesFile);
+    DynamicNode f1 = new DynamicNode("f1", properties.getFile());
     ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt");
     ClassifierInstanceUtils.addChild(p1, "files", f1);
     RepositoryVersionToken vStored = client.store(p1);
@@ -229,18 +240,18 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
   public void storeAtChunkLevelAndRetrieve() throws IOException {
     String repoName = "repo_storeAtChunkLevelAndRetrieve";
     LionWebBulkClient client =
-        new LionWebBulkClient(LionWebVersion.v2023_1, "localhost", getServerPort(), repoName);
+        new LionWebBulkClient(lionWebVersion, "localhost", getServerPort(), repoName);
     client.createRepository(
-        new RepositoryConfiguration(repoName, LionWebVersion.v2023_1, HistorySupport.DISABLED));
-    client.getJsonSerialization().registerLanguage(PropertiesLanguage.propertiesLanguage);
+        new RepositoryConfiguration(repoName, lionWebVersion, HistorySupport.DISABLED));
+    client.getJsonSerialization().registerLanguage(properties.getLanguage());
 
-    DynamicNode p1 = new DynamicNode("p1", PropertiesLanguage.propertiesPartition);
+    DynamicNode p1 = new DynamicNode("p1", properties.getPartition());
     client.createPartitionsFromChunk(
         client.getJsonSerialization().serializeTreeToSerializationChunk(p1));
 
-    DynamicNode f1 = new DynamicNode("f1", PropertiesLanguage.propertiesFile);
+    DynamicNode f1 = new DynamicNode("f1", properties.getFile());
     ClassifierInstanceUtils.setPropertyValueByName(f1, "path", "my-path-1.txt");
-    DynamicNode f2 = new DynamicNode("f2", PropertiesLanguage.propertiesFile);
+    DynamicNode f2 = new DynamicNode("f2", properties.getFile());
     ClassifierInstanceUtils.setPropertyValueByName(f2, "path", "my-path-2.txt");
     ClassifierInstanceUtils.addChild(p1, "files", f1);
     ClassifierInstanceUtils.addChild(p1, "files", f2);
@@ -254,7 +265,7 @@ public class LionWebClientBulkApiFunctionalTest extends AbstractClientFunctional
         client
             .getJsonSerialization()
             .deserializeSerializationChunk(
-                SerializationChunk.fromNodes(LionWebVersion.v2023_1, retrievedNodes1Chunk));
+                SerializationChunk.fromNodes(lionWebVersion, retrievedNodes1Chunk));
     assertEquals(1, retrievedNodes1.size());
     assertEquals(p1, retrievedNodes1.get(0));
   }
