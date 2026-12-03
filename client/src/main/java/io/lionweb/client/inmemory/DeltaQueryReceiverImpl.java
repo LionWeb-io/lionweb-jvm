@@ -9,10 +9,7 @@ import io.lionweb.client.delta.messages.events.CustomErrorCode;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
 import io.lionweb.client.delta.messages.queries.*;
 import io.lionweb.client.delta.messages.queries.participations.*;
-import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartitionContentsRequest;
-import io.lionweb.client.delta.messages.queries.subscriptions.SubscribeToPartitionContentsResponse;
-import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsRequest;
-import io.lionweb.client.delta.messages.queries.subscriptions.UnsubscribeFromPartitionContentsResponse;
+import io.lionweb.client.delta.messages.queries.subscriptions.*;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.util.ArrayList;
@@ -41,6 +38,16 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
   @NotNull
   @Override
   public DeltaQueryResponse receiveQuery(@NotNull DeltaQuery query) {
+    if (session.pendingSplitCommand != null) {
+      // A split command waiting for its continued chunks is interrupted by any other message
+      locked(
+          repository().lock.writeLock(),
+          () -> {
+            DeltaCommandReceiverImpl.interruptSplitCommand(
+                session, participationManager(), query.queryId);
+            return null;
+          });
+    }
     if (query instanceof SignOnRequest) {
       return signOn((SignOnRequest) query);
     } else if (query instanceof ReconnectRequest) {
@@ -48,22 +55,37 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
     } else if (query instanceof SignOffRequest) {
       return signOff((SignOffRequest) query);
     } else if (query instanceof ListPartitionsRequest) {
-      ListPartitionsRequest req = (ListPartitionsRequest) query;
-      RepositoryData repositoryData = repository();
-      SerializationChunk chunk =
-          locked(
-              repositoryData.lock.readLock(),
-              () -> {
-                List<SerializedClassifierInstance> roots = new ArrayList<>();
-                for (String partitionId : repositoryData.partitionIDs) {
-                  SerializedClassifierInstance root = repositoryData.nodesByID.get(partitionId);
-                  if (root != null) {
-                    roots.add(root);
-                  }
-                }
-                return toChunk(repositoryData, roots);
-              });
-      return new ListPartitionsResponse(req.queryId, chunk);
+      return listPartitions((ListPartitionsRequest) query);
+    } else if (query instanceof GetAvailableIdsRequest) {
+      return getAvailableIds((GetAvailableIdsRequest) query);
+    } else if (query instanceof SubscribeToChangingPartitionsRequest) {
+      SubscribeToChangingPartitionsRequest req = (SubscribeToChangingPartitionsRequest) query;
+      DeltaQueryResponse error =
+          followChangingPartitions(
+              req.queryId,
+              ParticipationManager.ChangingPartitionsMode.SUBSCRIBE,
+              req.isCreation(),
+              req.isDeletion(),
+              Integer.MAX_VALUE);
+      return error != null ? error : new SubscribeToChangingPartitionsResponse(req.queryId);
+    } else if (query instanceof InformAboutChangingPartitionsRequest) {
+      InformAboutChangingPartitionsRequest req = (InformAboutChangingPartitionsRequest) query;
+      if (req.depthLimit < 0) {
+        return invalidDepthLimit(req.queryId, req.depthLimit);
+      }
+      DeltaQueryResponse error =
+          followChangingPartitions(
+              req.queryId,
+              ParticipationManager.ChangingPartitionsMode.INFORM,
+              req.creation,
+              req.deletion,
+              req.depthLimit);
+      return error != null ? error : new InformAboutChangingPartitionsResponse(req.queryId);
+    } else if (query instanceof CustomQuery) {
+      return new ErrorResponse(
+          query.queryId,
+          StandardErrorCode.MESSAGE_KIND_UNKNOWN,
+          "Unknown message kind: " + ((CustomQuery) query).getMessageKind());
     } else if (query instanceof ListAndSubscribePartitionsRequest) {
       return listAndSubscribe((ListAndSubscribePartitionsRequest) query);
     } else if (query instanceof SubscribeToPartitionContentsRequest) {
@@ -183,8 +205,102 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
   }
 
   //
+  // Miscellaneous queries
+  //
+
+  /**
+   * Lists the partitions, each with its contents down to the requested depth (0: the partition
+   * nodes only). It does not require a participation.
+   */
+  private @NotNull DeltaQueryResponse listPartitions(@NotNull ListPartitionsRequest req) {
+    int depthLimit = req.depthLimit;
+    if (depthLimit < 0) {
+      return invalidDepthLimit(req.queryId, depthLimit);
+    }
+    RepositoryData repositoryData = repository();
+    SerializationChunk chunk =
+        locked(
+            repositoryData.lock.readLock(),
+            () -> {
+              List<SerializedClassifierInstance> nodes =
+                  new ArrayList<>(repositoryData.partitionIDs.size());
+              for (String partitionId : repositoryData.partitionIDs) {
+                if (repositoryData.nodesByID.containsKey(partitionId)) {
+                  repositoryData.retrieve(partitionId, depthLimit, nodes);
+                }
+              }
+              return toChunk(repositoryData, nodes);
+            });
+    return new ListPartitionsResponse(req.queryId, chunk);
+  }
+
+  /**
+   * The maximum number of ids returned by one {@code GetAvailableIds}: the specification allows
+   * returning fewer ids than requested, and this bounds the work and the memory needed to answer.
+   */
+  static final int MAX_AVAILABLE_IDS = 10_000;
+
+  /**
+   * Returns ids which are not used in the repository and which have never been handed out before,
+   * so that the client can use them for the nodes it creates. At most {@link #MAX_AVAILABLE_IDS}
+   * ids are returned.
+   */
+  private @NotNull DeltaQueryResponse getAvailableIds(@NotNull GetAvailableIdsRequest req) {
+    if (activeParticipation() == null) return invalidParticipation(req.queryId);
+    int count = Math.max(0, Math.min(req.count, MAX_AVAILABLE_IDS));
+    List<String> ids = repository().ids(count);
+    return new GetAvailableIdsResponse(req.queryId, ids.toArray(new String[0]));
+  }
+
+  private static @NotNull ErrorResponse invalidDepthLimit(@NotNull String queryId, int depthLimit) {
+    return new ErrorResponse(
+        queryId,
+        StandardErrorCode.INVALID_DEPTH_LIMIT,
+        "The depth limit must not be negative: " + depthLimit);
+  }
+
+  //
   // Subscriptions
   //
+
+  /**
+   * Records how the participation follows the creation and deletion of partitions.
+   *
+   * @return the error response, or null if the request has been accepted
+   */
+  private @Nullable DeltaQueryResponse followChangingPartitions(
+      @NotNull String queryId,
+      @NotNull ParticipationManager.ChangingPartitionsMode mode,
+      boolean creation,
+      boolean deletion,
+      int depthLimit) {
+    ParticipationManager.Participation participation = activeParticipation();
+    if (participation == null) return invalidParticipation(queryId);
+    ParticipationManager participationManager = participationManager();
+    // Holding the write lock, so that no event is being routed meanwhile
+    boolean accepted =
+        locked(
+            repository().lock.writeLock(),
+            () ->
+                participationManager.followChangingPartitions(
+                    participation, mode, creation, deletion, depthLimit));
+    if (accepted) {
+      return null;
+    }
+    ParticipationManager.ChangingPartitionsMode current = participation.getChangingPartitionsMode();
+    return new ErrorResponse(
+        queryId,
+        StandardErrorCode.MIXED_INFORM_ABOUT_AND_SUBSCRIBE_TO_CHANGING_PARTITIONS,
+        "The participation already follows the changing partitions with "
+            + (current == ParticipationManager.ChangingPartitionsMode.SUBSCRIBE
+                ? "SubscribeToChangingPartitions"
+                : "InformAboutChangingPartitions")
+            + " (creation: "
+            + participation.isFollowingPartitionCreation()
+            + ", deletion: "
+            + participation.isFollowingPartitionDeletion()
+            + "): disable it first, with creation and deletion false");
+  }
 
   private @NotNull DeltaQueryResponse listAndSubscribe(
       @NotNull ListAndSubscribePartitionsRequest req) {
@@ -205,7 +321,6 @@ class DeltaQueryReceiverImpl implements DeltaQueryReceiver {
                   participationManager.subscribeToPartition(participation, partitionId);
                 }
               }
-              participationManager.subscribeToPartitionList(participation);
               return toChunk(repositoryData, nodes);
             });
     // The in-memory server never splits the response, so split is always false

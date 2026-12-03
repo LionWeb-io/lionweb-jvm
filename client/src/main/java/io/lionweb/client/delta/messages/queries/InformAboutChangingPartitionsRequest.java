@@ -18,6 +18,22 @@ public class InformAboutChangingPartitionsRequest extends DeltaQuery {
     super(queryId);
   }
 
+  /**
+   * @param creation whether the client wants to be notified about newly created partitions
+   * @param deletion whether the client wants to be notified about deleted partitions
+   * @param depthLimit the depth of the new partitions received (0 = the partition nodes only)
+   */
+  public InformAboutChangingPartitionsRequest(
+      @NotNull String queryId, boolean creation, boolean deletion, int depthLimit) {
+    super(queryId);
+    if (depthLimit < 0) {
+      throw new IllegalArgumentException("depthLimit must be non-negative");
+    }
+    this.creation = creation;
+    this.deletion = deletion;
+    this.depthLimit = depthLimit;
+  }
+
   @Override
   public String toString() {
     return "InformAboutChangingPartitionsRequest{"

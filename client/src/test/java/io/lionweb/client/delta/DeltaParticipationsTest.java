@@ -128,6 +128,8 @@ public class DeltaParticipationsTest extends AbstractDeltaProtocolTest {
       String id, MetaPointer classifier, String parent, String... children) {
     SerializedClassifierInstance node = new SerializedClassifierInstance(id, classifier);
     node.setParentNodeID(parent);
+    // ChangeProperty requires the property to be set
+    node.setPropertyValue(NAME, id);
     for (String child : children) {
       node.addChild(CH, child);
     }
@@ -367,7 +369,8 @@ public class DeltaParticipationsTest extends AbstractDeltaProtocolTest {
     assertEquals(StandardErrorCode.INVALID_PARTICIPATION.code, error.errorCode);
     assertEquals(1, error.sequenceNumber);
     assertEquals(0, b.events.size());
-    assertNull(server.retrieve(REPOSITORY_ID, List.of("c1"), 0).get(0).getPropertyValue(NAME));
+    assertEquals(
+        "c1", server.retrieve(REPOSITORY_ID, List.of("c1"), 0).get(0).getPropertyValue(NAME));
   }
 
   @Test

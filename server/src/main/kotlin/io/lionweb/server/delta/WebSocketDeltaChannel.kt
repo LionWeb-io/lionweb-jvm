@@ -6,10 +6,12 @@ import io.lionweb.client.delta.DeltaEventReceiver
 import io.lionweb.client.delta.DeltaMessageSerialization
 import io.lionweb.client.delta.DeltaQueryReceiver
 import io.lionweb.client.delta.DeltaQueryResponseReceiver
+import io.lionweb.client.delta.SplitQueryResponses
 import io.lionweb.client.delta.messages.DeltaCommand
 import io.lionweb.client.delta.messages.DeltaEvent
 import io.lionweb.client.delta.messages.DeltaQuery
 import io.lionweb.client.delta.messages.DeltaQueryResponse
+import io.lionweb.client.delta.messages.queries.CustomQuery
 import org.java_websocket.client.WebSocketClient
 import org.java_websocket.handshake.ServerHandshake
 import java.net.URI
@@ -27,7 +29,8 @@ import java.util.function.Function
  * - Commands are sent as plain serialized [DeltaCommand] JSON: the server knows the participation
  *   from the connection, on which the client signed on or reconnected.
  * - Incoming messages are dispatched to registered [DeltaEventReceiver]s or to a waiting query
- *   future.
+ *   future. Split query responses are reassembled from their `ContinuedQueryResponse`s before
+ *   being dispatched; split events are reassembled by the [io.lionweb.client.delta.DeltaClient].
  */
 class WebSocketDeltaChannel(
     serverUri: URI,
@@ -40,6 +43,7 @@ class WebSocketDeltaChannel(
     private val pendingQueries = ConcurrentHashMap<String, CompletableFuture<DeltaQueryResponse>>()
     private val nextQueryId = AtomicInteger(1)
     private val nextCommandId = AtomicInteger(1)
+    private val splitResponses = SplitQueryResponses()
 
     override fun onOpen(handshake: ServerHandshake) {
         // connection ready
@@ -53,6 +57,7 @@ class WebSocketDeltaChannel(
         // cancel any pending query futures
         pendingQueries.values.forEach { it.cancel(true) }
         pendingQueries.clear()
+        splitResponses.clear()
     }
 
     override fun onError(ex: Exception) {
@@ -62,7 +67,15 @@ class WebSocketDeltaChannel(
     }
 
     override fun onMessage(message: String) {
-        val msg = serialization.deserialize(message) ?: return
+        var msg = serialization.deserialize(message) ?: return
+        // Custom responses look like custom queries on the wire: the client only receives responses
+        if (msg is CustomQuery) {
+            msg = msg.toResponse()
+        }
+        if (msg is DeltaQueryResponse) {
+            // Split responses are handed over only once reassembled from their continued chunks
+            msg = splitResponses.receive(msg) ?: return
+        }
         when (msg) {
             is DeltaQueryResponse -> {
                 // Notify receivers BEFORE completing the future so that by the time
