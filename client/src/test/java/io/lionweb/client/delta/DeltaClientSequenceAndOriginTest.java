@@ -184,6 +184,20 @@ public class DeltaClientSequenceAndOriginTest {
   }
 
   @Test
+  public void eventsWithSequenceNumberZeroAreProcessedOutsideTheSequence() {
+    client.receiveEvent(nameChanged(1, "item", "a"));
+    ErrorEventReceivedException e =
+        assertThrows(
+            ErrorEventReceivedException.class,
+            () ->
+                client.receiveEvent(
+                    new ErrorEvent(0, StandardErrorCode.INVALID_PARTICIPATION, "signed off")));
+    assertEquals(StandardErrorCode.INVALID_PARTICIPATION.code, e.getCode());
+    assertEquals(1, client.getLastSequenceNumber());
+    assertTrue(sequenceAnomalies.isEmpty(), sequenceAnomalies.toString());
+  }
+
+  @Test
   public void missingEventsAreReportedWhenTheBufferIsFull() {
     client.setMaxBufferedEvents(2);
     client.receiveEvent(nameChanged(3, "item", "c"));

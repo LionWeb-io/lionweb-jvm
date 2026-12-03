@@ -122,3 +122,24 @@ JVM stays compatible with it, and with clients of version 1.5.x or earlier, as f
   ignores them: those with `distribute: true` are not copied to delta events.
 - The kinds of additional infos still marked `#TODO#` in the specification are not used: the
   existing message kinds (`IdNotFound`, `DepthLimitIncorrect`, ...) are reported as before.
+
+## Error events outside of a participation have sequence number 0
+
+Decided in [#473](https://github.com/LionWeb-io/lionweb-jvm/issues/473).
+
+The [delta specification](https://lionweb.io/specification/2026.1/delta/delta-api.html#event-sequence-number)
+says that every event has a sequence number, a positive integer unique per participation, starting
+at 1.
+
+The repository side of LionWeb JVM (`InMemoryServer` and the server module) sometimes has to
+answer with an `ErrorEvent` a message received on a connection which is not bound to any active
+participation: a command sent before signing on, after signing off, or after the participation
+was resumed on another connection, and a message of unknown kind without a query id. Such events
+have sequence number 0.
+
+### Why
+
+There is no participation to which the event could be attributed, so there is no sequence to take
+a number from. Using the numbers of a participation which is not bound to the connection would
+create gaps in that participation's sequence. The value 0 cannot be confused with the number of
+an event belonging to a participation.

@@ -1,7 +1,6 @@
 package io.lionweb.client.inmemory;
 
 import io.lionweb.client.delta.CommandSource;
-import io.lionweb.client.delta.DeltaChannel;
 import io.lionweb.client.delta.DeltaCommandReceiver;
 import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.DeltaEvent;
@@ -30,6 +29,7 @@ import io.lionweb.client.delta.messages.events.properties.PropertyDeleted;
 import io.lionweb.client.delta.messages.events.references.ReferenceAdded;
 import io.lionweb.client.delta.messages.events.references.ReferenceChanged;
 import io.lionweb.client.delta.messages.events.references.ReferenceDeleted;
+import io.lionweb.client.inmemory.ParticipationManager.Participation;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
@@ -37,7 +37,7 @@ import io.lionweb.serialization.data.SerializedContainmentValue;
 import io.lionweb.serialization.data.SerializedReferenceValue;
 import java.util.*;
 import java.util.concurrent.locks.Lock;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -62,48 +62,94 @@ import org.jetbrains.annotations.Nullable;
  * applied.
  */
 class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
-  private final @NotNull String repositoryName;
-  private final @NotNull DeltaChannel channel;
-  private final @NotNull ParticipationManager participationManager;
+  private final @NotNull DeltaSession session;
   private final @NotNull InMemoryServer inMemoryServer;
+  private final @NotNull ParticipationManager participationManager;
 
-  DeltaCommandReceiverImpl(
-      @NotNull String repositoryName,
-      @NotNull DeltaChannel channel,
-      @NotNull ParticipationManager participationManager,
-      @NotNull InMemoryServer inMemoryServer) {
-    this.repositoryName = repositoryName;
-    this.channel = channel;
-    this.participationManager = participationManager;
+  /**
+   * The participation which sent the command being executed. It is set while holding the write lock
+   * of the repository.
+   */
+  private @Nullable Participation sender;
+
+  DeltaCommandReceiverImpl(@NotNull DeltaSession session, @NotNull InMemoryServer inMemoryServer) {
+    this.session = session;
     this.inMemoryServer = inMemoryServer;
+    this.participationManager = inMemoryServer.participationManager(session.repositoryName);
   }
 
+  /**
+   * Executes a command on behalf of the participation bound to the connection. The participation id
+   * is the one the client believes to be bound to the connection: if it is not, the command is
+   * rejected with an {@code invalidParticipation} error.
+   */
   @Override
   public void receiveCommand(@NotNull String participationId, @NotNull DeltaCommand command) {
-    if (!participationManager.isActiveParticipation(participationId)) {
-      sendError(
-          participationId,
-          StandardErrorCode.INVALID_PARTICIPATION.code,
-          "Invalid participation: " + participationId,
-          null);
-      return;
-    }
-    CommandSource source = new CommandSource(participationId, command.commandId);
-    RepositoryData data = inMemoryServer.getRepository(repositoryName);
+    Objects.requireNonNull(participationId, "participationId must not be null");
+    execute(participationId, command);
+  }
+
+  /** Executes a command on behalf of the participation bound to the connection. */
+  @Override
+  public void receiveCommand(@NotNull DeltaCommand command) {
+    execute(null, command);
+  }
+
+  private void execute(@Nullable String claimedParticipationId, @NotNull DeltaCommand command) {
+    Objects.requireNonNull(command, "command must not be null");
+    RepositoryData data = inMemoryServer.getRepository(session.repositoryName);
     Lock lock = data.lock.writeLock();
     lock.lock();
     try {
-      if (execute(command, data, source)) {
-        data.bumpVersion();
+      Participation participation = session.participation;
+      if (!participationManager.isActive(participation)
+          || (claimedParticipationId != null && !claimedParticipationId.equals(participation.id))) {
+        sendInvalidParticipation(participation, claimedParticipationId);
+        return;
       }
-    } catch (NodeNotFoundException e) {
-      sendError(participationId, StandardErrorCode.UNKNOWN_NODE.code, e.getMessage(), null);
-    } catch (InvalidCommandException e) {
-      sendError(participationId, e.errorCode, e.getMessage(), source);
-    } catch (BulkCommandException e) {
-      sendError(participationId, errorCodeFor(e.getKind()), e.getMessage(), source);
+      sender = participation;
+      CommandSource source = new CommandSource(participation.id, command.commandId);
+      try {
+        if (execute(command, data, source)) {
+          data.bumpVersion();
+        }
+      } catch (NodeNotFoundException e) {
+        sendError(StandardErrorCode.UNKNOWN_NODE.code, e.getMessage(), null);
+      } catch (InvalidCommandException e) {
+        sendError(e.errorCode, e.getMessage(), source);
+      } catch (BulkCommandException e) {
+        sendError(errorCodeFor(e.getKind()), e.getMessage(), source);
+      } finally {
+        sender = null;
+      }
     } finally {
       lock.unlock();
+    }
+  }
+
+  /**
+   * Answers a command received while no active participation is bound to the connection, or whose
+   * participation is not the one bound to the connection.
+   */
+  private void sendInvalidParticipation(
+      @Nullable Participation bound, @Nullable String claimedParticipationId) {
+    String message =
+        "Invalid participation: "
+            + (claimedParticipationId != null
+                ? claimedParticipationId
+                : "no participation is bound to the connection");
+    if (participationManager.isActive(bound)) {
+      participationManager.sendTo(
+          bound,
+          seqNum -> new ErrorEvent(seqNum, StandardErrorCode.INVALID_PARTICIPATION, message));
+      return;
+    }
+    // There is no participation to number the event for
+    ErrorEvent event = new ErrorEvent(0, StandardErrorCode.INVALID_PARTICIPATION, message);
+    if (claimedParticipationId != null) {
+      session.channel.sendEvent(claimedParticipationId, event);
+    } else {
+      session.channel.sendEvent(ignoredSequenceNumber -> event);
     }
   }
 
@@ -206,7 +252,6 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   /** Sends an error event for a recognized command that this server does not implement. */
   private void sendNotImplemented(@NotNull DeltaCommand command, @NotNull CommandSource source) {
     sendError(
-        source.participationId,
         CustomErrorCode.NOT_IMPLEMENTED,
         "Unsupported command type: " + command.getClass().getName(),
         source);
@@ -217,13 +262,9 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * sent only to the participation which issued the command.
    */
   private void sendError(
-      @NotNull String participationId,
-      @NotNull String errorCode,
-      @Nullable String message,
-      @Nullable CommandSource source) {
-    inMemoryServer.sendEvent(
-        channel,
-        List.of(participationId),
+      @NotNull String errorCode, @Nullable String message, @Nullable CommandSource source) {
+    participationManager.sendTo(
+        Objects.requireNonNull(sender),
         seqNum -> {
           ErrorEvent event = new ErrorEvent(seqNum, errorCode, message);
           return source == null ? event : event.addSource(source);
@@ -928,7 +969,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
             .map(SerializedClassifierInstance::getID)
             .collect(Collectors.toList());
     newPartitionIds.forEach(
-        id -> participationManager.subscribeToPartition(source.participationId, id));
+        id -> participationManager.subscribeToPartition(Objects.requireNonNull(sender), id));
     sendPartitionEvent(
         newPartitionIds, seqNum -> new PartitionAdded(seqNum, cmd.newPartition).addSource(source));
   }
@@ -957,30 +998,22 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   //
 
   /**
-   * Sends the event to the participations subscribed to the contents of any of the given
-   * partitions.
+   * Sends the event to the participation which sent the command, and to the participations
+   * subscribed to the contents of any of the given partitions.
    */
   private void sendEventToSubscribers(
-      @NotNull Collection<String> partitionIds,
-      @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    inMemoryServer.sendEvent(
-        repositoryName,
-        participationManager.participationsSubscribedToAnyOf(partitionIds),
-        eventProducer);
+      @NotNull Collection<String> partitionIds, @NotNull IntFunction<DeltaEvent> eventProducer) {
+    participationManager.sendToSubscribers(sender, partitionIds, eventProducer);
   }
 
   /**
-   * Sends an event concerning the list of partitions: it is received by the participations
-   * subscribed to the list of partitions and by the participations subscribed to the contents of
-   * the given partitions.
+   * Sends an event concerning the list of partitions: it is received by the participation which
+   * sent the command, by the participations subscribed to the list of partitions and by the
+   * participations subscribed to the contents of the given partitions.
    */
   private void sendPartitionEvent(
-      @NotNull Collection<String> partitionIds,
-      @NotNull Function<Integer, DeltaEvent> eventProducer) {
-    Set<String> recipients =
-        new LinkedHashSet<>(participationManager.participationsSubscribedToPartitionList());
-    recipients.addAll(participationManager.participationsSubscribedToAnyOf(partitionIds));
-    inMemoryServer.sendEvent(repositoryName, recipients, eventProducer);
+      @NotNull List<String> partitionIds, @NotNull IntFunction<DeltaEvent> eventProducer) {
+    participationManager.sendPartitionEvent(sender, partitionIds, eventProducer);
   }
 
   /** Returns the IDs of the partitions containing the given nodes. */
