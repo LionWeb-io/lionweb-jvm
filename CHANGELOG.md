@@ -7,6 +7,7 @@
   * `JsonSerialization.saveLanguageToFile` gains overloads taking a `JsonFormatting`; the existing ones still write LF and two spaces
   * `RepoSerialization` gains `setFormatting`/`getFormatting`: when set, the JSON files written by `downloadRepoAsDirectory` and `downloadRepoAsZip` are reformatted; by default the JSON received from the repository is written unchanged
   * `emf-cli`: `import-metamodel` and `import-model` accept `--line-separator` (`lf`, `crlf`, `system`) and `--indentation` (`2`, `4`); defaults are unchanged
+* Fix a memory leak: `SerializedPropertyValue.get` interned every property value shorter than 128 characters in a static map which was never evicted, so long-running processes (e.g., the in-memory delta and bulk repositories) retained every value ever read or written. Values are now shared through a fixed-size, lossy cache (16384 entries), which keeps allocations low when deserializing models with repeated values while bounding memory (issue #599)
 
 ### Version 1.6.0
 
