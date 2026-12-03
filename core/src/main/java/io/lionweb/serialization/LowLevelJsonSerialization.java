@@ -23,63 +23,17 @@ import javax.annotation.Nullable;
  * This class is responsible for handling serialization and deserialization from JSON and the
  * low-level representation of models composed by SerializationBlock and the related classes.
  */
-public class LowLevelJsonSerialization {
+public class LowLevelJsonSerialization implements JsonFormattingConfigurable {
 
   /** The formatting of serialized JSON strings. {@link JsonFormatting#DEFAULT} by default. */
   private JsonFormatting formatting = JsonFormatting.DEFAULT;
 
-  /**
-   * Whether serialized JSON strings use the line separator of the local OS.
-   *
-   * @see #getLineSeparator()
-   */
-  public boolean isOsDependentEol() {
-    return formatting.getLineSeparator() == LineSeparator.SYSTEM;
-  }
-
-  /**
-   * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
-   * (false, the default).
-   *
-   * @deprecated use {@link #setLineSeparator(LineSeparator)}, which also supports CRLF on every OS
-   */
-  @Deprecated
-  public void setOsDependentEol(boolean osDependentEol) {
-    setLineSeparator(osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF);
-  }
-
-  /** The line separator used in serialized JSON strings. {@link LineSeparator#LF} by default. */
-  public LineSeparator getLineSeparator() {
-    return formatting.getLineSeparator();
-  }
-
-  /** Sets the line separator used in serialized JSON strings. */
-  public void setLineSeparator(LineSeparator lineSeparator) {
-    formatting =
-        formatting.withLineSeparator(
-            Objects.requireNonNull(lineSeparator, "lineSeparator should not be null"));
-  }
-
-  public IndentationStyle getIndentationStyle() {
-    return formatting.getIndentationStyle();
-  }
-
-  /**
-   * Sets the indentation used in serialized JSON strings. {@link IndentationStyle#TwoSpaces} (the
-   * default) matches Gson's default pretty printing.
-   */
-  public void setIndentationStyle(IndentationStyle indentationStyle) {
-    formatting =
-        formatting.withIndentationStyle(
-            Objects.requireNonNull(indentationStyle, "indentationStyle should not be null"));
-  }
-
-  /** The line separator and indentation used in serialized JSON strings. */
+  @Override
   public JsonFormatting getFormatting() {
     return formatting;
   }
 
-  /** Sets line separator and indentation used in serialized JSON strings at once. */
+  @Override
   public void setFormatting(JsonFormatting formatting) {
     this.formatting = Objects.requireNonNull(formatting, "formatting should not be null");
   }
