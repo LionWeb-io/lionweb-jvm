@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.6.1
+
+* Fix a memory leak: `SerializedPropertyValue.get` interned every property value shorter than 128 characters in a static map which was never evicted, so long-running processes (e.g., the in-memory delta and bulk repositories) retained every value ever read or written. Values are now shared through a fixed-size, lossy cache (16384 entries), which keeps allocations low when deserializing models with repeated values while bounding memory (issue #599)
+
 ### Version 1.6.0
 
 * Support for LionWeb 2026.1 (umbrella issue #450): `LionWebVersion.v2026_1` (see also 1.5.2), the 2026.1 serialization rules, the Delta protocol 2026.1 (participations, sequence numbers, all queries, commands and events, error codes and command validation, `NoOp` and additional infos) and the 2026.1 bulk API (command ids, additional infos, `depthLimit` of `listPartitions`). `LionWebVersion.currentVersion` remains 2024.1. The 2026.1 deviations we chose to keep are listed in `SPEC_DEVIATIONS.md`. Breaking changes are marked as such below
