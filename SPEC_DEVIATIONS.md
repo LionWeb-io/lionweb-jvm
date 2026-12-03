@@ -139,3 +139,72 @@ while a composite command is applied, so single commands pay nothing for it but 
 
 Switching to the semantics of the specification would mean not rolling back and putting the error
 events of the rejected parts among the parts of the composite events.
+
+## The in-memory repository validates delta commands structurally only
+
+Decided in [#475](https://github.com/LionWeb-io/lionweb-jvm/issues/475).
+
+The [delta specification](https://lionweb.io/specification/2026.1/delta/delta-api.html#errors)
+lists, for each command, the errors the repository reports. The in-memory repository
+(`InMemoryServer`) checks every precondition which can be checked from the stored nodes alone,
+before changing anything, and answers a rejected command with an `ErrorEvent` attributed to it
+(`originCommands`), sent only to the participation which issued it: `unknownNode`,
+`parentMismatch`, `indexOutOfRange`, `invalidAnchorNode`, `duplicateNodeId`,
+`parentContainmentMismatch`, `circularContainment`, `nodeAlreadyExists`,
+`oldAndNewParentIdentical`, `oldAndNewContainmentIdentical`, `invalidIndexOffset`,
+`indexAnnotationMismatch`, `unknownContainment`, `indexChildMismatch`, `referenceNotSet`,
+`indexReferenceMismatch`, `undefinedReferenceTarget`, `propertyAlreadySet` and `propertyNotSet`.
+
+It does not know the languages of the nodes it stores, so it does not report the errors which
+require them:
+
+- `unknownProperty` and `unknownReference`: whether the feature belongs to the classifier of the
+  node is not checked. A property which is not stored on the node is treated as not set
+  (`propertyNotSet` for `ChangeProperty` and `DeleteProperty`), and a reference without entries as
+  not set (`referenceNotSet` for `ChangeReference` and `DeleteReference`).
+- `referenceAlreadySet`: whether a reference is single-valued is not known, so `AddReference`
+  inserts an entry at the given index, whatever the number of entries already present.
+- `unknownContainment` is reported only when a command reads from a containment which is not
+  stored on the node (deleting, replacing or moving a child, or the target of a replacing move).
+  Commands inserting a new or moved child into a containment which is not stored on the node (as
+  happens with a containment which has never had children) create it, as `AddChild` does in the
+  specification.
+- The cardinality of features, the types of property values, the classifiers of children,
+  annotations and reference targets are not checked.
+- `indexReferenceMismatch` compares only the target and resolve info given in the command: an old
+  (or deleted) entry given with only its target matches a stored entry with that target, whatever
+  its resolve info, and vice versa.
+- `oldAndNewContainmentIdentical` and `oldAndNewIndexIdentical` are reported only when the parents
+  (or the containments) are identical as well: in that case the more specific error is reported
+  (`oldAndNewParentIdentical`, or `oldAndNewContainmentIdentical`), as the command used is wrong.
+
+The details of an error (the additional infos listed by the specification for the error code, e.g.
+`node` and `parameter` for `unknownNode`) are sent as one additional info of the `ErrorEvent`,
+whose `kind` is the error code, whose `message` is the message of the error, and whose `data`
+holds the details. Meta-pointers are written as the JSON serialization of the meta-pointer.
+
+### Why
+
+A repository which knows nothing about languages can store any model, and checks which need the
+language would need it to be registered with the repository first. The structural checks are what
+keeps the stored model a consistent tree, and they cost a few hash lookups per command; the only
+walk is the one along the ancestors of the new parent of a moved node, to reject moving a node
+under itself.
+
+## Subscribing twice to a partition, or unsubscribing from a partition not subscribed to, is not an error
+
+Decided in [#475](https://github.com/LionWeb-io/lionweb-jvm/issues/475).
+
+The [delta specification](https://lionweb.io/specification/2026.1/delta/delta-api.html#query-SubscribeToPartitionContents)
+says that `SubscribeToPartitionContents` fails with `alreadySubscribedToPartition` if the
+participation is already subscribed to the partition, and `UnsubscribeFromPartitionContents` with
+`notSubscribedToPartition` if it is not subscribed to it. The in-memory repository accepts both:
+subscribing again returns the contents of the partition, and unsubscribing from a partition not
+subscribed to does nothing. The error codes are defined in `StandardErrorCode`.
+
+### Why
+
+A participation creating a partition is subscribed to it automatically, and existing clients (e.g.
+the demo client of the server module) subscribe to the partitions they create. Making these
+queries idempotent keeps them working, and a client which wants the current contents of a
+partition can always ask for them.

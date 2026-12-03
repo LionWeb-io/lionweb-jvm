@@ -103,9 +103,13 @@ class WebSocketRoutingTest {
         val inMemoryServer = InMemoryServer()
         inMemoryServer.createRepository(RepositoryConfiguration(REPO, LionWebVersion.v2024_1, HistorySupport.DISABLED))
         val partitionClassifier = MetaPointer.get("r-lang", "1", "Partition")
+        // ChangeProperty requires the property to be set
+        val name = MetaPointer.get("r-lang", "1", "name")
         inMemoryServer.createPartitionFromChunk(
             REPO,
-            listOf(SerializedClassifierInstance("p", partitionClassifier), SerializedClassifierInstance("q", partitionClassifier)),
+            listOf("p", "q").map { id ->
+                SerializedClassifierInstance(id, partitionClassifier).apply { setPropertyValue(name, id) }
+            },
         )
         port = ServerSocket(0).use { it.localPort }
         server = WebSocketDeltaServer(port, inMemoryServer, REPO)
@@ -232,7 +236,7 @@ class WebSocketRoutingTest {
         val subscriber = connect()
         subscriber.signOn("subscriber")
         subscriber.subscribe("p")
-        val name = """{"language":"r-lang","version":"1","key":"name"}"""
+        val name = """{"language":"r-lang","version":"1","key":"title"}"""
         sender.send(
             """{"messageKind":"CompositeCommand","commandId":"cmd-1","parts":[""" +
                 """{"messageKind":"AddProperty","commandId":"cmd-1-1","node":"p","property":$name,""" +

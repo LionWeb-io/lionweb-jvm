@@ -21,7 +21,6 @@ import io.lionweb.client.delta.messages.commands.partitions.DeletePartition;
 import io.lionweb.client.delta.messages.commands.references.ChangeReference;
 import io.lionweb.client.delta.messages.commands.references.DeleteReference;
 import io.lionweb.client.delta.messages.events.ClassifierChanged;
-import io.lionweb.client.delta.messages.events.CustomErrorCode;
 import io.lionweb.client.delta.messages.events.ErrorEvent;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
 import io.lionweb.client.delta.messages.events.children.ChildDeleted;
@@ -199,7 +198,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
   @Test
   public void addChildWithTwoTrees() {
     assertRejected(
-        CustomErrorCode.INVALID_TREE,
+        StandardErrorCode.INVALID_ANCHOR_NODE.code,
         id -> new AddChild(id, "p", chunk(node("n", ITEM, "p"), node("m", ITEM, "p")), CH, 0));
   }
 
@@ -207,7 +206,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
   public void addChildWithDescendantHavingWrongParent() {
     // The tree invariants are checked by the code shared with the bulk API
     assertRejected(
-        StandardErrorCode.PARENT_MISMATCH.code,
+        StandardErrorCode.PARENT_CONTAINMENT_MISMATCH.code,
         id ->
             new AddChild(id, "p", chunk(node("n", ITEM, "p", "m"), node("m", ITEM, "c2")), CH, 0));
   }
@@ -215,7 +214,7 @@ public class DeltaTransactionalCommandsTest extends AbstractDeltaProtocolTest {
   @Test
   public void addChildWithDuplicateNodes() {
     assertRejected(
-        StandardErrorCode.NODE_ALREADY_EXISTS.code,
+        StandardErrorCode.DUPLICATE_NODE_ID.code,
         id ->
             new AddChild(
                 id,

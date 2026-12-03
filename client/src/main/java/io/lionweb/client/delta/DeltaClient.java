@@ -1,6 +1,7 @@
 package io.lionweb.client.delta;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.client.delta.messages.AdditionalInfo;
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
 import io.lionweb.client.delta.messages.CustomMessage;
 import io.lionweb.client.delta.messages.DeltaCommand;
@@ -67,6 +68,7 @@ import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -138,6 +140,11 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * whose correlated event has not been received yet.
    */
   private final @NotNull Set<String> locallyAppliedCommands = new HashSet<>();
+
+  /**
+   * The additional infos attached to the commands sent, see {@link #withCommandAdditionalInfos}.
+   */
+  private @NotNull List<AdditionalInfo> commandAdditionalInfos = Collections.emptyList();
 
   /** The split event waiting for its continued chunks, or null. */
   private @Nullable SplitMessageAssembly<SplittableDeltaEvent<?>> pendingSplitEvent = null;
@@ -448,6 +455,9 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   private void dispatch(@NotNull DeltaEvent event) {
+    if (!event.additionalInfos.isEmpty()) {
+      onAdditionalInfos(event);
+    }
     if (event instanceof BaseDeltaEvent && !(event instanceof CompositeEvent)) {
       BaseDeltaEvent<?> baseEvent = (BaseDeltaEvent<?>) event;
       boolean alreadyApplied = isAlreadyAppliedLocally(baseEvent);
@@ -551,13 +561,76 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
 
   /** Sends a command describing a change already applied to the local nodes. */
   private void sendLocallyAppliedCommand(@NotNull Function<String, DeltaCommand> commandProducer) {
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId -> {
           locallyAppliedCommands.add(commandId);
           return commandProducer.apply(commandId);
         });
   }
+
+  /**
+   * Sends a command through the channel, on behalf of the participation, adding the additional
+   * infos set by {@link #withCommandAdditionalInfos}, if any.
+   */
+  private void sendCommand(@NotNull Function<String, DeltaCommand> commandProducer) {
+    String participation = ensureParticipation();
+    List<AdditionalInfo> infos = commandAdditionalInfos;
+    if (infos.isEmpty()) {
+      channel.sendCommand(participation, commandProducer);
+    } else {
+      channel.sendCommand(
+          participation,
+          commandId -> {
+            DeltaCommand command = commandProducer.apply(commandId);
+            command.additionalInfos.addAll(infos);
+            return command;
+          });
+    }
+  }
+
+  /**
+   * Runs the given action, attaching the given additional infos to every command sent meanwhile by
+   * this client: both the commands sent through the {@code send...Command} methods and the ones
+   * describing the changes made to the monitored nodes. For a composite command, they are attached
+   * to the composite command, not to its parts. Calls can be nested: the inner infos are added to
+   * the outer ones.
+   *
+   * <p>Additional infos with {@code distribute} true are copied by the repository to the events
+   * resulting from the command, and so received by all the participations receiving them (see
+   * {@link #onAdditionalInfos(DeltaEvent)}).
+   *
+   * @param additionalInfos the additional infos to attach
+   * @param action the code sending the commands
+   */
+  public void withCommandAdditionalInfos(
+      @NotNull List<AdditionalInfo> additionalInfos, @NotNull Runnable action) {
+    Objects.requireNonNull(additionalInfos, "additionalInfos must not be null");
+    Objects.requireNonNull(action, "action must not be null");
+    List<AdditionalInfo> previous = commandAdditionalInfos;
+    List<AdditionalInfo> combined = new ArrayList<>(previous.size() + additionalInfos.size());
+    combined.addAll(previous);
+    for (AdditionalInfo info : additionalInfos) {
+      combined.add(Objects.requireNonNull(info, "additionalInfos must not contain null"));
+    }
+    commandAdditionalInfos = Collections.unmodifiableList(combined);
+    try {
+      action.run();
+    } finally {
+      commandAdditionalInfos = previous;
+    }
+  }
+
+  /**
+   * Invoked when an event with additional infos is received, before the event is processed. For a
+   * composite event it is invoked for the composite event and for each of its parts having
+   * additional infos. Additional infos are received, for example, when another participation sends
+   * a command with additional infos to distribute, or as details of an {@link ErrorEvent}.
+   *
+   * <p>By default it does nothing.
+   *
+   * @param event the event, whose {@link DeltaEvent#additionalInfos} are not empty
+   */
+  protected void onAdditionalInfos(@NotNull DeltaEvent event) {}
 
   /** Restarts the tracking of the sequence numbers, e.g., for a new participation. */
   private void resetSequence(long newLastSequenceNumber) {
@@ -798,8 +871,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       @NotNull String messageKind, @NotNull com.google.gson.JsonObject content) {
     CustomMessage.requireCustomMessageKind(messageKind);
     Objects.requireNonNull(content, "content must not be null");
-    channel.sendCommand(
-        ensureParticipation(), commandId -> new CustomCommand(commandId, messageKind, content));
+    sendCommand(commandId -> new CustomCommand(commandId, messageKind, content));
   }
 
   /**
@@ -815,8 +887,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void sendCompositeCommand(@NotNull List<Function<String, DeltaCommand>> parts) {
     Objects.requireNonNull(parts, "parts must not be null");
     List<Function<String, DeltaCommand>> producers = new ArrayList<>(parts);
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId -> {
           List<DeltaCommand> commands = new ArrayList<>(producers.size());
           for (int i = 0; i < producers.size(); i++) {
@@ -872,7 +943,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void sendAddPartitionCommand(@NotNull Node partition) {
     Objects.requireNonNull(partition, "partition must not be null");
     SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(partition);
-    channel.sendCommand(ensureParticipation(), commandId -> new AddPartition(commandId, chunk));
+    sendCommand(commandId -> new AddPartition(commandId, chunk));
   }
 
   /**
@@ -882,8 +953,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    */
   public void sendDeletePartitionCommand(@NotNull String partitionId) {
     Objects.requireNonNull(partitionId, "partitionId must not be null");
-    channel.sendCommand(
-        ensureParticipation(), commandId -> new DeletePartition(commandId, partitionId));
+    sendCommand(commandId -> new DeletePartition(commandId, partitionId));
   }
 
   /**
@@ -896,8 +966,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       @NotNull String nodeId, @NotNull MetaPointer newClassifier) {
     Objects.requireNonNull(nodeId, "nodeId must not be null");
     Objects.requireNonNull(newClassifier, "newClassifier must not be null");
-    channel.sendCommand(
-        ensureParticipation(), commandId -> new ChangeClassifier(commandId, nodeId, newClassifier));
+    sendCommand(commandId -> new ChangeClassifier(commandId, nodeId, newClassifier));
   }
 
   /**
@@ -918,8 +987,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(parent, "parent must not be null");
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveChildInSameContainmentInSameParent(
                 commandId, newIndex - oldIndex, movedChild, parent, containment, oldIndex));
@@ -949,8 +1017,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(newParent, "newParent must not be null");
     Objects.requireNonNull(newContainment, "newContainment must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveChildFromContainmentInOtherParent(
                 commandId,
@@ -984,8 +1051,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(oldContainment, "oldContainment must not be null");
     Objects.requireNonNull(newContainment, "newContainment must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveChildFromOtherContainmentInSameParent(
                 commandId, newContainment, newIndex, movedChild, parent, oldContainment, oldIndex));
@@ -1011,8 +1077,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(newChild, "newChild must not be null");
     SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newChild);
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId -> new ReplaceChild(commandId, chunk, parent, containment, index, replacedChild));
   }
 
@@ -1038,9 +1103,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     if (rootInst != null && rootInst.getParentNodeID() == null) {
       rootInst.setParentNodeID(parentId);
     }
-    channel.sendCommand(
-        ensureParticipation(),
-        commandId -> new AddChild(commandId, parentId, chunk, containment, index));
+    sendCommand(commandId -> new AddChild(commandId, parentId, chunk, containment, index));
   }
 
   /**
@@ -1059,9 +1122,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(parentId, "parentId must not be null");
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(childId, "childId must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
-        commandId -> new DeleteChild(commandId, parentId, containment, index, childId));
+    sendCommand(commandId -> new DeleteChild(commandId, parentId, containment, index, childId));
   }
 
   /**
@@ -1083,16 +1144,11 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(property, "property must not be null");
     if (newValue == null) {
       // The protocol represents unsetting a property as its deletion: values are never null
-      channel.sendCommand(
-          ensureParticipation(), commandId -> new DeleteProperty(commandId, nodeId, property));
+      sendCommand(commandId -> new DeleteProperty(commandId, nodeId, property));
     } else if (propertyAlreadySet) {
-      channel.sendCommand(
-          ensureParticipation(),
-          commandId -> new ChangeProperty(commandId, nodeId, property, newValue));
+      sendCommand(commandId -> new ChangeProperty(commandId, nodeId, property, newValue));
     } else {
-      channel.sendCommand(
-          ensureParticipation(),
-          commandId -> new AddProperty(commandId, nodeId, property, newValue));
+      sendCommand(commandId -> new AddProperty(commandId, nodeId, property, newValue));
     }
   }
 
@@ -1117,8 +1173,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   public void sendAddAnnotationCommand(
       @NotNull String parentId, @NotNull AnnotationInstance annotation, int index) {
     SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(annotation);
-    channel.sendCommand(
-        ensureParticipation(), commandId -> new AddAnnotation(commandId, parentId, chunk, index));
+    sendCommand(commandId -> new AddAnnotation(commandId, parentId, chunk, index));
   }
 
   /**
@@ -1130,9 +1185,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    */
   public void sendDeleteAnnotationCommand(
       @NotNull String parentId, int index, @NotNull String annotationId) {
-    channel.sendCommand(
-        ensureParticipation(),
-        commandId -> new DeleteAnnotation(commandId, parentId, index, annotationId));
+    sendCommand(commandId -> new DeleteAnnotation(commandId, parentId, index, annotationId));
   }
 
   /**
@@ -1153,8 +1206,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(replacedAnnotationId, "replacedAnnotationId must not be null");
     Objects.requireNonNull(newAnnotation, "newAnnotation must not be null");
     SerializationChunk chunk = serialization.serializeTreeToSerializationChunk(newAnnotation);
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new ReplaceAnnotation(commandId, chunk, parentId, index, replacedAnnotationId));
   }
@@ -1169,8 +1221,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    */
   public void sendMoveAnnotationInSameParentCommand(
       @NotNull String parentId, @NotNull String movedAnnotationId, int oldIndex, int newIndex) {
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAnnotationInSameParent(
                 commandId, newIndex - oldIndex, movedAnnotationId, parentId, oldIndex));
@@ -1191,8 +1242,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
       @NotNull String movedAnnotationId,
       int oldIndex,
       int newIndex) {
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAnnotationFromOtherParent(
                 commandId, newParentId, newIndex, movedAnnotationId, oldParentId, oldIndex));
@@ -1226,8 +1276,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(newContainment, "newContainment must not be null");
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAndReplaceChildFromContainmentInOtherParent(
                 commandId,
@@ -1266,8 +1315,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(newContainment, "newContainment must not be null");
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAndReplaceChildFromOtherContainmentInSameParent(
                 commandId,
@@ -1302,8 +1350,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(containment, "containment must not be null");
     Objects.requireNonNull(replacedChild, "replacedChild must not be null");
     Objects.requireNonNull(movedChild, "movedChild must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAndReplaceChildInSameContainmentInSameParent(
                 commandId,
@@ -1337,8 +1384,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(newParentId, "newParentId must not be null");
     Objects.requireNonNull(replacedAnnotationId, "replacedAnnotationId must not be null");
     Objects.requireNonNull(movedAnnotationId, "movedAnnotationId must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAndReplaceAnnotationFromOtherParent(
                 commandId,
@@ -1369,8 +1415,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
     Objects.requireNonNull(parentId, "parentId must not be null");
     Objects.requireNonNull(replacedAnnotationId, "replacedAnnotationId must not be null");
     Objects.requireNonNull(movedAnnotationId, "movedAnnotationId must not be null");
-    channel.sendCommand(
-        ensureParticipation(),
+    sendCommand(
         commandId ->
             new MoveAndReplaceAnnotationInSameParent(
                 commandId,

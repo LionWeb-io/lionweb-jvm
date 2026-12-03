@@ -2,6 +2,7 @@ package io.lionweb.client.inmemory;
 
 import io.lionweb.client.delta.CommandSource;
 import io.lionweb.client.delta.DeltaProtocolVersion;
+import io.lionweb.client.delta.messages.AdditionalInfo;
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
 import io.lionweb.client.delta.messages.DeltaEvent;
 import io.lionweb.client.delta.messages.events.CompositeEvent;
@@ -510,11 +511,20 @@ class ParticipationManager {
   final class CompositeEvents {
     private final @NotNull CommandSource source;
 
+    /** The additional infos to add to the composite event, or null. */
+    private final @Nullable List<AdditionalInfo> additionalInfos;
+
     /** The steps to route, in order: Runnable-like routing steps or nested composite events. */
     private final List<Object> steps = new ArrayList<>();
 
-    CompositeEvents(@NotNull CommandSource source) {
+    CompositeEvents(@NotNull CommandSource source, @Nullable List<AdditionalInfo> additionalInfos) {
       this.source = Objects.requireNonNull(source, "source must not be null");
+      this.additionalInfos = additionalInfos;
+    }
+
+    /** Adds an event sent only to the given participation, e.g. a {@code NoOp}. */
+    void addToSender(@NotNull Participation sender, @NotNull IntFunction<DeltaEvent> producer) {
+      steps.add((RoutingStep) sink -> sink.deliver(sender, producer));
     }
 
     void addToSubscribers(
@@ -553,8 +563,10 @@ class ParticipationManager {
    * them a composite event with the ones it receives. The participation which sent the command
    * receives all of them. No participation receives an empty composite event. The composite event
    * has its own sequence number, preceding the ones of its parts.
+   *
+   * @return false if no participation received anything, because no part caused any event
    */
-  void sendComposite(@NotNull CompositeEvents events) {
+  boolean sendComposite(@NotNull CompositeEvents events) {
     Map<Participation, PartsBuilder> roots = new LinkedHashMap<>();
     List<CompositeEvents> path = new ArrayList<>();
     route(events, path, roots);
@@ -569,6 +581,7 @@ class ParticipationManager {
       participation.lastSentSequenceNumber = next[0] - 1;
       session.deliver(participation.id, event);
     }
+    return !roots.isEmpty();
   }
 
   private void route(
@@ -634,7 +647,12 @@ class ParticipationManager {
           events.add((BaseDeltaEvent<?>) ((IntFunction<DeltaEvent>) part).apply(next[0]++));
         }
       }
-      return new CompositeEvent(sequenceNumber, events).addSource(this.events.source);
+      CompositeEvent event =
+          new CompositeEvent(sequenceNumber, events).addSource(this.events.source);
+      if (this.events.additionalInfos != null) {
+        event.additionalInfos.addAll(this.events.additionalInfos);
+      }
+      return event;
     }
   }
 }

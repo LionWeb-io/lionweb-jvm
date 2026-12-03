@@ -1,8 +1,10 @@
 package io.lionweb.client.inmemory;
 
+import com.google.gson.JsonObject;
 import io.lionweb.client.delta.CommandSource;
 import io.lionweb.client.delta.DeltaCommandReceiver;
 import io.lionweb.client.delta.SplitMessageAssembly;
+import io.lionweb.client.delta.messages.AdditionalInfo;
 import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.DeltaEvent;
 import io.lionweb.client.delta.messages.SplittableDeltaCommand;
@@ -23,6 +25,7 @@ import io.lionweb.client.delta.messages.commands.references.DeleteReference;
 import io.lionweb.client.delta.messages.events.ClassifierChanged;
 import io.lionweb.client.delta.messages.events.CustomErrorCode;
 import io.lionweb.client.delta.messages.events.ErrorEvent;
+import io.lionweb.client.delta.messages.events.NoOp;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
 import io.lionweb.client.delta.messages.events.annotations.*;
 import io.lionweb.client.delta.messages.events.children.*;
@@ -83,6 +86,19 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    */
   private @Nullable ParticipationManager.CompositeEvents composite;
 
+  /**
+   * The additional infos of the command being executed which are to be copied to the events it
+   * causes ({@code distribute} true), or null if there are none: the common case, which costs
+   * nothing. It is set while holding the write lock of the repository.
+   */
+  private @Nullable List<AdditionalInfo> distributedInfos;
+
+  /**
+   * Whether the top-level command being executed did not change anything, and has been answered
+   * with a {@link NoOp} event. It is set while holding the write lock of the repository.
+   */
+  private boolean noOp;
+
   DeltaCommandReceiverImpl(@NotNull DeltaSession session, @NotNull InMemoryServer inMemoryServer) {
     this.session = session;
     this.inMemoryServer = inMemoryServer;
@@ -125,18 +141,23 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
           return;
         }
         CommandSource source = new CommandSource(participation.id, complete.commandId);
+        noOp = false;
         try {
           execute(complete, data, source);
-          data.bumpVersion();
-        } catch (NodeNotFoundException e) {
-          sendError(StandardErrorCode.UNKNOWN_NODE.code, e.getMessage(), null);
+          if (!noOp) {
+            data.bumpVersion();
+          }
         } catch (InvalidCommandException e) {
-          sendError(e.errorCode, e.getMessage(), source);
+          // The error event, too, results from the command
+          distributedInfos = distributedInfos(complete);
+          sendError(e.errorCode, e.getMessage(), source, e.data);
         } catch (BulkCommandException e) {
-          sendError(errorCodeFor(e.getKind()), e.getMessage(), source);
+          distributedInfos = distributedInfos(complete);
+          sendError(errorCodeFor(e.getKind()), e.getMessage(), source, bulkData(e));
         }
       } finally {
         sender = null;
+        distributedInfos = null;
       }
     } finally {
       lock.unlock();
@@ -281,10 +302,42 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * Validates and applies the command, then sends the events it produces (or, within a composite
    * command, collects them).
    *
-   * @throws InvalidCommandException, {@link NodeNotFoundException} or {@link BulkCommandException}
-   *     if the command is invalid: in such case nothing has been changed
+   * @throws InvalidCommandException or {@link BulkCommandException} if the command is invalid: in
+   *     such case nothing has been changed
    */
   private void execute(
+      @NotNull DeltaCommand command, @NotNull RepositoryData data, @NotNull CommandSource source) {
+    List<AdditionalInfo> outerInfos = distributedInfos;
+    distributedInfos = distributedInfos(command);
+    try {
+      dispatch(command, data, source);
+    } finally {
+      distributedInfos = outerInfos;
+    }
+  }
+
+  /**
+   * The additional infos of the command with {@code distribute} true, as they are copied to the
+   * events (without the flag, which is valid only in commands), or null if there are none.
+   */
+  private static @Nullable List<AdditionalInfo> distributedInfos(@NotNull DeltaCommand command) {
+    List<AdditionalInfo> infos = command.additionalInfos;
+    if (infos.isEmpty()) {
+      return null;
+    }
+    List<AdditionalInfo> distributed = null;
+    for (AdditionalInfo info : infos) {
+      if (info.distribute) {
+        if (distributed == null) {
+          distributed = new ArrayList<>(infos.size());
+        }
+        distributed.add(new AdditionalInfo(info.kind, false, info.message, info.data));
+      }
+    }
+    return distributed;
+  }
+
+  private void dispatch(
       @NotNull DeltaCommand command, @NotNull RepositoryData data, @NotNull CommandSource source) {
     if (command instanceof ChangeProperty)
       handleChangeProperty((ChangeProperty) command, data, source);
@@ -371,7 +424,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     // incorrect: it is rejected before applying any part
     checkNoSplittable(cmd);
     ParticipationManager.CompositeEvents outer = composite;
-    ParticipationManager.CompositeEvents events = participationManager.new CompositeEvents(source);
+    ParticipationManager.CompositeEvents events =
+        participationManager.new CompositeEvents(source, distributedInfos);
     composite = events;
     if (outer == null) {
       data.beginUndoLog();
@@ -382,12 +436,10 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       for (DeltaCommand part : cmd.parts) {
         try {
           execute(part, data, new CommandSource(participation.id, part.commandId));
-        } catch (NodeNotFoundException e) {
-          throw partFailed(cmd, part, StandardErrorCode.UNKNOWN_NODE.code, e);
         } catch (InvalidCommandException e) {
-          throw partFailed(cmd, part, e.errorCode, e);
+          throw partFailed(cmd, part, e.errorCode, e, e.data);
         } catch (BulkCommandException e) {
-          throw partFailed(cmd, part, errorCodeFor(e.getKind()), e);
+          throw partFailed(cmd, part, errorCodeFor(e.getKind()), e, bulkData(e));
         }
       }
       applied = true;
@@ -402,7 +454,11 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       }
     }
     if (outer == null) {
-      participationManager.sendComposite(events);
+      if (!participationManager.sendComposite(events)) {
+        // No part caused any event (e.g. there are no parts, or all of them are nested composite
+        // commands without parts): the sender still needs an event acknowledging the command
+        sendNoOp(source);
+      }
     } else {
       outer.addNested(events);
     }
@@ -412,10 +468,11 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull CompositeCommand cmd,
       @NotNull DeltaCommand part,
       @NotNull String errorCode,
-      @NotNull RuntimeException cause) {
+      @NotNull RuntimeException cause,
+      @Nullable String[] data) {
     if (cause instanceof InvalidCommandException && cause.getMessage().startsWith("Part ")) {
       // Already describing the failing part of a nested composite command
-      return new InvalidCommandException(errorCode, cause.getMessage());
+      return new InvalidCommandException(errorCode, cause.getMessage(), data);
     }
     return new InvalidCommandException(
         errorCode,
@@ -424,7 +481,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
             + " of composite command "
             + cmd.commandId
             + " rejected, no part applied: "
-            + cause.getMessage());
+            + cause.getMessage(),
+        data);
   }
 
   /** Checks that no part of the composite command, at any depth, is split or continued. */
@@ -459,35 +517,119 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     switch (kind) {
       case NODE_ALREADY_EXISTS:
       case PARTITION_ALREADY_EXISTS:
-      case DUPLICATE_NODE_ID:
         return StandardErrorCode.NODE_ALREADY_EXISTS.code;
+      case DUPLICATE_NODE_ID:
+        return StandardErrorCode.DUPLICATE_NODE_ID.code;
       case PARENT_MISSING:
       case ID_NOT_FOUND:
         return StandardErrorCode.UNKNOWN_NODE.code;
       case TREE_CYCLE:
         return StandardErrorCode.CIRCULAR_CONTAINMENT.code;
-      case PARENT_MISMATCH:
       case PARTITION_HAS_PARENT:
+        return StandardErrorCode.INVALID_ANCHOR_NODE.code;
+      case PARENT_MISMATCH:
       case NODE_HAS_MULTIPLE_PARENTS:
       case NODE_LISTED_MORE_THAN_ONCE:
-        return StandardErrorCode.PARENT_MISMATCH.code;
+        return StandardErrorCode.PARENT_CONTAINMENT_MISMATCH.code;
       default:
         return CustomErrorCode.INVALID_TREE;
     }
   }
 
+  /** The data of a rejected bulk command, as alternating keys and values. */
+  private static @NotNull String[] bulkData(@NotNull BulkCommandException e) {
+    Map<String, String> map = e.getData();
+    String[] data = new String[map.size() * 2];
+    int i = 0;
+    for (Map.Entry<String, String> entry : map.entrySet()) {
+      data[i++] = entry.getKey();
+      data[i++] = entry.getValue();
+    }
+    return data;
+  }
+
+  private void sendError(
+      @NotNull String errorCode, @Nullable String message, @NotNull CommandSource source) {
+    sendError(errorCode, message, source, null);
+  }
+
   /**
-   * Sends an error event, optionally attributing it to the command that caused it. Error events are
-   * sent only to the participation which issued the command.
+   * Sends an error event attributed to the command that caused it. Error events are sent only to
+   * the participation which issued the command (also within a composite command, which is rejected
+   * as a whole). The details of the error are in an additional info whose kind is the error code.
+   *
+   * @param data the details of the error, as alternating keys and values; null values are omitted
    */
   private void sendError(
-      @NotNull String errorCode, @Nullable String message, @Nullable CommandSource source) {
+      @NotNull String errorCode,
+      @Nullable String message,
+      @NotNull CommandSource source,
+      @Nullable String[] data) {
+    List<AdditionalInfo> infos = distributedInfos;
     participationManager.sendTo(
         Objects.requireNonNull(sender),
         seqNum -> {
-          ErrorEvent event = new ErrorEvent(seqNum, errorCode, message);
-          return source == null ? event : event.addSource(source);
+          ErrorEvent event = new ErrorEvent(seqNum, errorCode, message).addSource(source);
+          if (data != null && data.length > 0) {
+            event.additionalInfos.add(errorInfo(errorCode, event.message, data));
+          }
+          if (infos != null) {
+            event.additionalInfos.addAll(infos);
+          }
+          return event;
         });
+  }
+
+  /** The additional info describing an error, with the given data. */
+  static @NotNull AdditionalInfo errorInfo(
+      @NotNull String errorCode, @NotNull String message, @NotNull String[] data) {
+    JsonObject json = new JsonObject();
+    for (int i = 0; i + 1 < data.length; i += 2) {
+      if (data[i + 1] != null) {
+        json.addProperty(data[i], data[i + 1]);
+      }
+    }
+    return new AdditionalInfo(errorCode, false, message, json);
+  }
+
+  /**
+   * Answers a command which did not change anything with a {@link NoOp} event, sent only to the
+   * participation which issued the command (within a composite command, as one of its parts).
+   */
+  private void sendNoOp(@NotNull CommandSource source) {
+    IntFunction<DeltaEvent> producer = withInfos(seqNum -> new NoOp(seqNum).addSource(source));
+    Participation participation = Objects.requireNonNull(sender);
+    if (composite != null) {
+      composite.addToSender(participation, producer);
+    } else {
+      noOp = true;
+      participationManager.sendTo(participation, producer);
+    }
+  }
+
+  /** Adds the distributed additional infos of the command being executed to the event produced. */
+  private @NotNull IntFunction<DeltaEvent> withInfos(@NotNull IntFunction<DeltaEvent> producer) {
+    List<AdditionalInfo> infos = distributedInfos;
+    if (infos == null) {
+      return producer;
+    }
+    return seqNum -> {
+      DeltaEvent event = producer.apply(seqNum);
+      event.additionalInfos.addAll(infos);
+      return event;
+    };
+  }
+
+  /** The serialized form of a meta-pointer, as it appears in the additional infos of errors. */
+  private static @NotNull String serialized(@Nullable MetaPointer metaPointer) {
+    if (metaPointer == null) {
+      return "null";
+    }
+    JsonObject json = new JsonObject();
+    json.addProperty("language", metaPointer.getLanguage());
+    json.addProperty("version", metaPointer.getVersion());
+    json.addProperty("key", metaPointer.getKey());
+    return json.toString();
   }
 
   //
@@ -495,8 +637,12 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   //
 
   private void handleChangeProperty(ChangeProperty cmd, RepositoryData data, CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.node);
-    String oldValue = node.getPropertyValue(cmd.property);
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.node, "node");
+    String oldValue = requirePropertySet(node, cmd.property);
+    if (oldValue.equals(cmd.newValue)) {
+      sendNoOp(source);
+      return;
+    }
     data.willChange(node);
     node.setPropertyValue(cmd.property, cmd.newValue);
     String newValue = node.getPropertyValue(cmd.property);
@@ -509,7 +655,19 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleAddProperty(
       @NotNull AddProperty cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.node);
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.node, "node");
+    String currentValue = node.getPropertyValue(cmd.property);
+    if (currentValue != null) {
+      throw new InvalidCommandException(
+          StandardErrorCode.PROPERTY_ALREADY_SET,
+          "Property " + cmd.property + " of node " + cmd.node + " is already set",
+          "parent",
+          cmd.node,
+          "property",
+          serialized(cmd.property),
+          "value",
+          currentValue);
+    }
     data.willChange(node);
     node.setPropertyValue(cmd.property, cmd.newValue);
     sendEventToSubscribers(
@@ -520,8 +678,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleDeleteProperty(
       @NotNull DeleteProperty cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.node);
-    String oldValue = node.getPropertyValue(cmd.property);
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.node, "node");
+    String oldValue = requirePropertySet(node, cmd.property);
     data.willChange(node);
     node.setPropertyValue(cmd.property, null);
     sendEventToSubscribers(
@@ -530,12 +688,11 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   }
 
   private void handleAddReference(AddReference cmd, RepositoryData data, CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.parent);
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.parent, "parent");
     requireInsertionIndex(
-        node.getReferenceValues(cmd.reference),
-        cmd.index,
-        cmd.parent,
-        "reference " + cmd.reference);
+        node.getReferenceValues(cmd.reference), cmd.index, cmd.parent, cmd.reference, "index");
+    requireReferenceTarget(
+        cmd.newReference, cmd.newResolveInfo, cmd.parent, cmd.reference, "newReference");
     data.willChange(node);
     node.addReferenceValue(
         cmd.reference,
@@ -556,10 +713,21 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleChangeReference(
       @NotNull ChangeReference cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.parent);
-    List<SerializedReferenceValue.Entry> entries =
-        new ArrayList<>(node.getReferenceValues(cmd.reference));
-    requireIndex(entries, cmd.index, cmd.parent, "reference " + cmd.reference, "index");
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.parent, "parent");
+    List<SerializedReferenceValue.Entry> current = node.getReferenceValues(cmd.reference);
+    requireReferenceSet(current, cmd.parent, cmd.reference);
+    requireIndex(current, cmd.index, cmd.parent, cmd.reference, "index");
+    requireReferenceTarget(
+        cmd.newReference, cmd.newResolveInfo, cmd.parent, cmd.reference, "newReference");
+    SerializedReferenceValue.Entry oldEntry = current.get(cmd.index);
+    requireReferenceAt(
+        oldEntry, cmd.oldReference, cmd.oldResolveInfo, cmd.parent, cmd.reference, cmd.index);
+    if (Objects.equals(oldEntry.getReference(), cmd.newReference)
+        && Objects.equals(oldEntry.getResolveInfo(), cmd.newResolveInfo)) {
+      sendNoOp(source);
+      return;
+    }
+    List<SerializedReferenceValue.Entry> entries = new ArrayList<>(current);
     entries.set(
         cmd.index, new SerializedReferenceValue.Entry(cmd.newReference, cmd.newResolveInfo));
     data.willChange(node);
@@ -581,10 +749,24 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleDeleteReference(
       @NotNull DeleteReference cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.parent);
-    List<SerializedReferenceValue.Entry> entries =
-        new ArrayList<>(node.getReferenceValues(cmd.reference));
-    requireIndex(entries, cmd.index, cmd.parent, "reference " + cmd.reference, "index");
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.parent, "parent");
+    List<SerializedReferenceValue.Entry> current = node.getReferenceValues(cmd.reference);
+    requireReferenceSet(current, cmd.parent, cmd.reference);
+    requireIndex(current, cmd.index, cmd.parent, cmd.reference, "index");
+    requireReferenceTarget(
+        cmd.deletedReference,
+        cmd.deletedResolveInfo,
+        cmd.parent,
+        cmd.reference,
+        "deletedReference");
+    requireReferenceAt(
+        current.get(cmd.index),
+        cmd.deletedReference,
+        cmd.deletedResolveInfo,
+        cmd.parent,
+        cmd.reference,
+        cmd.index);
+    List<SerializedReferenceValue.Entry> entries = new ArrayList<>(current);
     entries.remove(cmd.index);
     data.willChange(node);
     node.setReferenceValue(cmd.reference, entries);
@@ -603,8 +785,12 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleChangeClassifier(
       @NotNull ChangeClassifier cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance node = requireNode(data, cmd.node);
+    SerializedClassifierInstance node = requireExistingNode(data, cmd.node, "node");
     MetaPointer oldClassifier = node.getClassifier();
+    if (oldClassifier.equals(cmd.newClassifier)) {
+      sendNoOp(source);
+      return;
+    }
     data.changeClassifier(cmd.node, cmd.newClassifier);
     sendEventToSubscribers(
         partitionsOf(data, cmd.node),
@@ -618,12 +804,13 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   //
 
   private void handleAddChild(AddChild cmd, RepositoryData data, CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
     requireInsertionIndex(
         parent.getContainmentValues(cmd.containment),
         cmd.index,
         cmd.parent,
-        "containment " + cmd.containment);
+        cmd.containment,
+        "index");
     RepositoryData.NewTree newChild =
         data.validateNewTree(cmd.parent, newTree(cmd.newChild, cmd.parent));
     // The command is valid: from here on nothing can fail
@@ -638,11 +825,13 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   }
 
   private void handleDeleteChild(DeleteChild cmd, RepositoryData data, CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
-    requireNode(data, cmd.deletedChild);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance deletedChild =
+        requireExistingNode(data, cmd.deletedChild, "deletedChild");
     List<String> children =
         requireContainment(parent, cmd.containment, "containment").getChildrenIds();
-    requireIndex(children, cmd.index, cmd.parent, "containment " + cmd.containment, "index");
+    requireParentOf(parent, deletedChild, "parent", "deletedChild");
+    requireIndex(children, cmd.index, cmd.parent, cmd.containment, "index");
     requireChildAt(children, cmd.index, cmd.deletedChild, cmd.parent, "index");
     List<String> descendants = new ArrayList<>();
     collectDescendants(data, cmd.deletedChild, descendants, null);
@@ -660,10 +849,13 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleReplaceChild(
       @NotNull ReplaceChild cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance replacedChild =
+        requireExistingNode(data, cmd.replacedChild, "replacedChild");
     List<String> children =
         requireContainment(parent, cmd.containment, "containment").getChildrenIds();
-    requireIndex(children, cmd.index, cmd.parent, "containment " + cmd.containment, "index");
+    requireParentOf(parent, replacedChild, "parent", "replacedChild");
+    requireIndex(children, cmd.index, cmd.parent, cmd.containment, "index");
     requireChildAt(children, cmd.index, cmd.replacedChild, cmd.parent, "index");
     RepositoryData.NewTree newChild =
         data.validateNewTree(cmd.parent, newTree(cmd.newChild, cmd.parent));
@@ -692,12 +884,16 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull MoveChildInSameContainmentInSameParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance movedChild =
+        requireExistingNode(data, cmd.movedChild, "movedChild");
     List<String> children =
         requireContainment(parent, cmd.containment, "containment").getChildrenIds();
-    requireIndex(children, cmd.oldIndex, cmd.parent, "containment " + cmd.containment, "oldIndex");
+    requireParentOf(parent, movedChild, "parent", "movedChild");
+    requireIndex(children, cmd.oldIndex, cmd.parent, cmd.containment, "oldIndex");
+    int newIndex =
+        requireIndexOffset(children, cmd.oldIndex, cmd.indexOffset, cmd.parent, cmd.containment);
     requireChildAt(children, cmd.oldIndex, cmd.movedChild, cmd.parent, "oldIndex");
-    int newIndex = requireTargetIndex(children, cmd.oldIndex, cmd.indexOffset, cmd.parent);
 
     data.moveContained(cmd.parent, cmd.containment, cmd.oldIndex, newIndex);
     sendEventToSubscribers(
@@ -717,22 +913,23 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull MoveChildFromOtherContainmentInSameParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance movedChild =
+        requireExistingNode(data, cmd.movedChild, "movedChild");
     List<String> oldChildren =
         requireContainment(parent, cmd.oldContainment, "oldContainment").getChildrenIds();
-    requireIndex(
-        oldChildren, cmd.oldIndex, cmd.parent, "containment " + cmd.oldContainment, "oldIndex");
+    requireParentOf(parent, movedChild, "parent", "movedChild");
+    requireIndex(oldChildren, cmd.oldIndex, cmd.parent, cmd.oldContainment, "oldIndex");
     requireChildAt(oldChildren, cmd.oldIndex, cmd.movedChild, cmd.parent, "oldIndex");
     if (cmd.oldContainment.equals(cmd.newContainment)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_CONTAINMENT_IDENTICAL,
-          "Old and new containment are both " + cmd.oldContainment);
+      throw oldAndNewContainmentIdentical(cmd.oldContainment);
     }
     requireInsertionIndex(
         parent.getContainmentValues(cmd.newContainment),
         cmd.newIndex,
         cmd.parent,
-        "containment " + cmd.newContainment);
+        cmd.newContainment,
+        "newIndex");
 
     data.removeContained(cmd.parent, cmd.oldContainment, cmd.oldIndex);
     data.insertContained(cmd.parent, cmd.newContainment, cmd.newIndex, cmd.movedChild);
@@ -753,25 +950,23 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull MoveChildFromContainmentInOtherParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
-    SerializedClassifierInstance oldParent = requireNode(data, cmd.oldParent);
-    SerializedClassifierInstance newParent = requireNode(data, cmd.newParent);
-    SerializedClassifierInstance child = requireNode(data, cmd.movedChild);
+    SerializedClassifierInstance oldParent = requireExistingNode(data, cmd.oldParent, "oldParent");
+    SerializedClassifierInstance newParent = requireExistingNode(data, cmd.newParent, "newParent");
+    SerializedClassifierInstance child = requireExistingNode(data, cmd.movedChild, "movedChild");
     requireParentOf(oldParent, child, "oldParent", "movedChild");
     List<String> oldChildren =
         requireContainment(oldParent, cmd.oldContainment, "oldContainment").getChildrenIds();
-    requireIndex(
-        oldChildren, cmd.oldIndex, cmd.oldParent, "containment " + cmd.oldContainment, "oldIndex");
+    requireIndex(oldChildren, cmd.oldIndex, cmd.oldParent, cmd.oldContainment, "oldIndex");
     requireChildAt(oldChildren, cmd.oldIndex, cmd.movedChild, cmd.oldParent, "oldIndex");
     if (cmd.oldParent.equals(cmd.newParent)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_PARENT_IDENTICAL,
-          "Old and new parent are both " + cmd.oldParent);
+      throw oldAndNewParentIdentical(cmd.oldParent);
     }
     requireInsertionIndex(
         newParent.getContainmentValues(cmd.newContainment),
         cmd.newIndex,
         cmd.newParent,
-        "containment " + cmd.newContainment);
+        cmd.newContainment,
+        "newIndex");
     requireNotInSubtree(data, cmd.newParent, cmd.movedChild);
     Set<String> partitionIds = partitionsOf(data, cmd.oldParent, cmd.newParent);
 
@@ -813,18 +1008,14 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireParentOf(newParent, replacedChild, "newParent", "replacedChild");
     List<String> oldChildren = oldContainment.getChildrenIds();
     List<String> newChildren = newContainment.getChildrenIds();
-    requireIndex(
-        oldChildren, cmd.oldIndex, cmd.oldParent, "containment " + cmd.oldContainment, "oldIndex");
-    requireIndex(
-        newChildren, cmd.newIndex, cmd.newParent, "containment " + cmd.newContainment, "newIndex");
+    requireIndex(oldChildren, cmd.oldIndex, cmd.oldParent, cmd.oldContainment, "oldIndex");
+    requireIndex(newChildren, cmd.newIndex, cmd.newParent, cmd.newContainment, "newIndex");
     requireChildAt(oldChildren, cmd.oldIndex, cmd.movedChild, cmd.oldParent, "oldIndex");
     requireChildAt(newChildren, cmd.newIndex, cmd.replacedChild, cmd.newParent, "newIndex");
     // Identical containments or indices are an error only when the parents are identical as well,
     // which is reported as such
     if (cmd.oldParent.equals(cmd.newParent)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_PARENT_IDENTICAL,
-          "Old and new parent are both " + cmd.oldParent);
+      throw oldAndNewParentIdentical(cmd.oldParent);
     }
     requireNotInSubtree(data, cmd.newParent, cmd.movedChild);
     Set<String> partitionIds = partitionsOf(data, cmd.oldParent, cmd.newParent);
@@ -874,18 +1065,14 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireParentOf(parent, replacedChild, "parent", "replacedChild");
     List<String> oldChildren = oldContainment.getChildrenIds();
     List<String> newChildren = newContainment.getChildrenIds();
-    requireIndex(
-        oldChildren, cmd.oldIndex, cmd.parent, "containment " + cmd.oldContainment, "oldIndex");
-    requireIndex(
-        newChildren, cmd.newIndex, cmd.parent, "containment " + cmd.newContainment, "newIndex");
+    requireIndex(oldChildren, cmd.oldIndex, cmd.parent, cmd.oldContainment, "oldIndex");
+    requireIndex(newChildren, cmd.newIndex, cmd.parent, cmd.newContainment, "newIndex");
     requireChildAt(oldChildren, cmd.oldIndex, cmd.movedChild, cmd.parent, "oldIndex");
     requireChildAt(newChildren, cmd.newIndex, cmd.replacedChild, cmd.parent, "newIndex");
     // Identical indices are an error only when the containments are identical as well, which is
     // reported as such
     if (cmd.oldContainment.equals(cmd.newContainment)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_CONTAINMENT_IDENTICAL,
-          "Old and new containment are both " + cmd.oldContainment);
+      throw oldAndNewContainmentIdentical(cmd.oldContainment);
     }
     List<String> replacedDescendants = new ArrayList<>();
     collectDescendants(data, cmd.replacedChild, replacedDescendants, null);
@@ -927,8 +1114,9 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireParentOf(parent, movedChild, "parent", "movedChild");
     requireParentOf(parent, replacedChild, "parent", "replacedChild");
     List<String> children = containment.getChildrenIds();
-    requireIndex(children, cmd.oldIndex, cmd.parent, "containment " + cmd.containment, "oldIndex");
-    int targetIndex = requireIndexOffset(children, cmd.oldIndex, cmd.indexOffset, cmd.parent);
+    requireIndex(children, cmd.oldIndex, cmd.parent, cmd.containment, "oldIndex");
+    int targetIndex =
+        requireIndexOffset(children, cmd.oldIndex, cmd.indexOffset, cmd.parent, cmd.containment);
     requireChildAt(children, cmd.oldIndex, cmd.movedChild, cmd.parent, "oldIndex");
     requireChildAt(children, targetIndex, cmd.replacedChild, cmd.parent, "indexOffset");
     List<String> replacedDescendants = new ArrayList<>();
@@ -960,8 +1148,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleAddAnnotation(
       @NotNull AddAnnotation cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
-    requireInsertionIndex(parent.getAnnotations(), cmd.index, cmd.parent, "the annotations");
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    requireInsertionIndex(parent.getAnnotations(), cmd.index, cmd.parent, null, "index");
     RepositoryData.NewTree newAnnotation =
         data.validateNewTree(cmd.parent, newTree(cmd.newAnnotation, cmd.parent));
 
@@ -975,10 +1163,12 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleDeleteAnnotation(
       @NotNull DeleteAnnotation cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
-    requireNode(data, cmd.deletedAnnotation);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance deletedAnnotation =
+        requireExistingNode(data, cmd.deletedAnnotation, "deletedAnnotation");
+    requireParentOf(parent, deletedAnnotation, "parent", "deletedAnnotation");
     List<String> annotations = parent.getAnnotations();
-    requireIndex(annotations, cmd.index, cmd.parent, "the annotations", "index");
+    requireIndex(annotations, cmd.index, cmd.parent, null, "index");
     requireAnnotationAt(annotations, cmd.index, cmd.deletedAnnotation, cmd.parent, "index");
     List<String> descendants = new ArrayList<>();
     collectDescendants(data, cmd.deletedAnnotation, descendants, null);
@@ -1000,9 +1190,12 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   private void handleReplaceAnnotation(
       @NotNull ReplaceAnnotation cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance replacedAnnotation =
+        requireExistingNode(data, cmd.replacedAnnotation, "replacedAnnotation");
+    requireParentOf(parent, replacedAnnotation, "parent", "replacedAnnotation");
     List<String> annotations = parent.getAnnotations();
-    requireIndex(annotations, cmd.index, cmd.parent, "the annotations", "index");
+    requireIndex(annotations, cmd.index, cmd.parent, null, "index");
     requireAnnotationAt(annotations, cmd.index, cmd.replacedAnnotation, cmd.parent, "index");
     RepositoryData.NewTree newAnnotation =
         data.validateNewTree(cmd.parent, newTree(cmd.newAnnotation, cmd.parent));
@@ -1030,11 +1223,14 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull MoveAnnotationInSameParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
-    SerializedClassifierInstance parent = requireNode(data, cmd.parent);
+    SerializedClassifierInstance parent = requireExistingNode(data, cmd.parent, "parent");
+    SerializedClassifierInstance movedAnnotation =
+        requireExistingNode(data, cmd.movedAnnotation, "movedAnnotation");
+    requireParentOf(parent, movedAnnotation, "parent", "movedAnnotation");
     List<String> annotations = parent.getAnnotations();
-    requireIndex(annotations, cmd.oldIndex, cmd.parent, "the annotations", "oldIndex");
+    requireIndex(annotations, cmd.oldIndex, cmd.parent, null, "oldIndex");
+    int newIndex = requireIndexOffset(annotations, cmd.oldIndex, cmd.indexOffset, cmd.parent, null);
     requireAnnotationAt(annotations, cmd.oldIndex, cmd.movedAnnotation, cmd.parent, "oldIndex");
-    int newIndex = requireTargetIndex(annotations, cmd.oldIndex, cmd.indexOffset, cmd.parent);
 
     data.moveContained(cmd.parent, null, cmd.oldIndex, newIndex);
     sendEventToSubscribers(
@@ -1049,21 +1245,20 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull MoveAnnotationFromOtherParent cmd,
       @NotNull RepositoryData data,
       @NotNull CommandSource source) {
-    SerializedClassifierInstance oldParent = requireNode(data, cmd.oldParent);
-    SerializedClassifierInstance newParent = requireNode(data, cmd.newParent);
-    SerializedClassifierInstance annotation = requireNode(data, cmd.movedAnnotation);
+    SerializedClassifierInstance oldParent = requireExistingNode(data, cmd.oldParent, "oldParent");
+    SerializedClassifierInstance newParent = requireExistingNode(data, cmd.newParent, "newParent");
+    SerializedClassifierInstance annotation =
+        requireExistingNode(data, cmd.movedAnnotation, "movedAnnotation");
     requireParentOf(oldParent, annotation, "oldParent", "movedAnnotation");
     List<String> oldAnnotations = oldParent.getAnnotations();
-    requireIndex(oldAnnotations, cmd.oldIndex, cmd.oldParent, "the annotations", "oldIndex");
+    requireIndex(oldAnnotations, cmd.oldIndex, cmd.oldParent, null, "oldIndex");
     requireAnnotationAt(
         oldAnnotations, cmd.oldIndex, cmd.movedAnnotation, cmd.oldParent, "oldIndex");
     if (cmd.oldParent.equals(cmd.newParent)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_PARENT_IDENTICAL,
-          "Old and new parent are both " + cmd.oldParent);
+      throw oldAndNewParentIdentical(cmd.oldParent);
     }
     requireInsertionIndex(
-        newParent.getAnnotations(), cmd.newIndex, cmd.newParent, "the annotations");
+        newParent.getAnnotations(), cmd.newIndex, cmd.newParent, null, "newIndex");
     requireNotInSubtree(data, cmd.newParent, cmd.movedAnnotation);
     Set<String> partitionIds = partitionsOf(data, cmd.oldParent, cmd.newParent);
 
@@ -1101,8 +1296,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireParentOf(newParent, replacedAnnotation, "newParent", "replacedAnnotation");
     List<String> oldAnnotations = oldParent.getAnnotations();
     List<String> newAnnotations = newParent.getAnnotations();
-    requireIndex(oldAnnotations, cmd.oldIndex, cmd.oldParent, "the annotations", "oldIndex");
-    requireIndex(newAnnotations, cmd.newIndex, cmd.newParent, "the annotations", "newIndex");
+    requireIndex(oldAnnotations, cmd.oldIndex, cmd.oldParent, null, "oldIndex");
+    requireIndex(newAnnotations, cmd.newIndex, cmd.newParent, null, "newIndex");
     requireAnnotationAt(
         oldAnnotations, cmd.oldIndex, cmd.movedAnnotation, cmd.oldParent, "oldIndex");
     requireAnnotationAt(
@@ -1110,9 +1305,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     // Identical indices are an error only when the parents are identical as well, which is
     // reported as such
     if (cmd.oldParent.equals(cmd.newParent)) {
-      throw new InvalidCommandException(
-          StandardErrorCode.OLD_AND_NEW_PARENT_IDENTICAL,
-          "Old and new parent are both " + cmd.oldParent);
+      throw oldAndNewParentIdentical(cmd.oldParent);
     }
     requireNotInSubtree(data, cmd.newParent, cmd.movedAnnotation);
     Set<String> partitionIds = partitionsOf(data, cmd.oldParent, cmd.newParent);
@@ -1155,8 +1348,9 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireParentOf(parent, movedAnnotation, "parent", "movedAnnotation");
     requireParentOf(parent, replacedAnnotation, "parent", "replacedAnnotation");
     List<String> annotations = parent.getAnnotations();
-    requireIndex(annotations, cmd.oldIndex, cmd.parent, "the annotations", "oldIndex");
-    int targetIndex = requireIndexOffset(annotations, cmd.oldIndex, cmd.indexOffset, cmd.parent);
+    requireIndex(annotations, cmd.oldIndex, cmd.parent, null, "oldIndex");
+    int targetIndex =
+        requireIndexOffset(annotations, cmd.oldIndex, cmd.indexOffset, cmd.parent, null);
     requireAnnotationAt(annotations, cmd.oldIndex, cmd.movedAnnotation, cmd.parent, "oldIndex");
     requireAnnotationAt(
         annotations, targetIndex, cmd.replacedAnnotation, cmd.parent, "indexOffset");
@@ -1196,14 +1390,21 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
             .map(SerializedClassifierInstance::getID)
             .collect(Collectors.toList());
     SerializationChunk newPartition = eventChunk(cmd.newPartition);
+    List<AdditionalInfo> infos = distributedInfos;
     ParticipationManager.PartitionAddedProducer producer =
-        (seqNum, depthLimit) ->
-            new PartitionAdded(
-                    seqNum,
-                    depthLimit == Integer.MAX_VALUE
-                        ? newPartition
-                        : limitDepth(newPartition, depthLimit))
-                .addSource(source);
+        (seqNum, depthLimit) -> {
+          PartitionAdded event =
+              new PartitionAdded(
+                      seqNum,
+                      depthLimit == Integer.MAX_VALUE
+                          ? newPartition
+                          : limitDepth(newPartition, depthLimit))
+                  .addSource(source);
+          if (infos != null) {
+            event.additionalInfos.addAll(infos);
+          }
+          return event;
+        };
     if (composite != null) {
       composite.addPartitionAdded(sender, newPartitionIds, producer);
     } else {
@@ -1277,13 +1478,20 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     if (!data.nodesByID.containsKey(cmd.deletedPartition)
         || !data.partitionIDs.contains(cmd.deletedPartition)) {
       throw new InvalidCommandException(
-          StandardErrorCode.UNKNOWN_NODE, "Unknown partition " + cmd.deletedPartition);
+          StandardErrorCode.UNKNOWN_NODE,
+          "Unknown partition " + cmd.deletedPartition,
+          "node",
+          cmd.deletedPartition,
+          "parameter",
+          "deletedPartition");
     }
     List<String> descendants = new ArrayList<>();
     collectDescendants(data, cmd.deletedPartition, descendants, null);
     data.deletePartitionsTransactional(List.of(cmd.deletedPartition));
     IntFunction<DeltaEvent> producer =
-        seqNum -> new PartitionDeleted(seqNum, cmd.deletedPartition, descendants).addSource(source);
+        withInfos(
+            seqNum ->
+                new PartitionDeleted(seqNum, cmd.deletedPartition, descendants).addSource(source));
     // As per the specification of PartitionDeleted, clients are then unsubscribed from the deleted
     // partition: if a partition with the same ID is created later, they need to subscribe again
     if (composite != null) {
@@ -1303,7 +1511,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * is collected, to be sent as part of the composite event.
    */
   private void sendEventToSubscribers(
-      @NotNull Collection<String> partitionIds, @NotNull IntFunction<DeltaEvent> eventProducer) {
+      @NotNull Collection<String> partitionIds, @NotNull IntFunction<DeltaEvent> producer) {
+    IntFunction<DeltaEvent> eventProducer = withInfos(producer);
     if (composite != null) {
       composite.addToSubscribers(sender, partitionIds, eventProducer);
     } else {
@@ -1358,16 +1567,6 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   // Validation
   //
 
-  /** Returns the node or throws {@link NodeNotFoundException} if it does not exist. */
-  private static @NotNull SerializedClassifierInstance requireNode(
-      @NotNull RepositoryData data, @NotNull String nodeId) {
-    SerializedClassifierInstance node = data.nodesByID.get(nodeId);
-    if (node == null) {
-      throw new NodeNotFoundException(nodeId);
-    }
-    return node;
-  }
-
   /**
    * The nodes of a new tree sent by a command. The root, the only node not contained in another
    * node of the chunk, is placed under the parent given by the command: whatever parent it has in
@@ -1389,8 +1588,14 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     List<SerializedClassifierInstance> roots =
         nodes.stream().filter(n -> !contained.contains(n.getID())).collect(Collectors.toList());
     if (roots.size() != 1) {
+      if (roots.isEmpty() && !nodes.isEmpty()) {
+        // Each node is contained in another one
+        throw new InvalidCommandException(
+            StandardErrorCode.CIRCULAR_CONTAINMENT,
+            "The nodes of the chunk all contain each other: there is a containment cycle");
+      }
       throw new InvalidCommandException(
-          CustomErrorCode.INVALID_TREE,
+          StandardErrorCode.INVALID_ANCHOR_NODE,
           "The chunk should contain exactly one tree, but it has "
               + roots.size()
               + " roots: "
@@ -1409,7 +1614,11 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     if (node == null) {
       throw new InvalidCommandException(
           StandardErrorCode.UNKNOWN_NODE,
-          "Unknown node " + nodeId + " (parameter " + parameter + ")");
+          "Unknown node " + nodeId + " (parameter " + parameter + ")",
+          "node",
+          nodeId,
+          "parameter",
+          parameter);
     }
     return node;
   }
@@ -1422,25 +1631,142 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull SerializedClassifierInstance parent,
       @NotNull MetaPointer containment,
       @NotNull String parameter) {
-    return parent.getContainments().stream()
-        .filter(c -> containment.equals(c.getMetaPointer()))
-        .findFirst()
-        .orElseThrow(
-            () ->
-                new InvalidCommandException(
-                    StandardErrorCode.UNKNOWN_CONTAINMENT,
-                    "Node "
-                        + parent.getID()
-                        + " has no containment "
-                        + containment
-                        + " (parameter "
-                        + parameter
-                        + ")"));
+    for (SerializedContainmentValue value : parent.getContainments()) {
+      if (containment.equals(value.getMetaPointer())) {
+        return value;
+      }
+    }
+    throw new InvalidCommandException(
+        StandardErrorCode.UNKNOWN_CONTAINMENT,
+        "Node "
+            + parent.getID()
+            + " has no containment "
+            + containment
+            + " (parameter "
+            + parameter
+            + ")",
+        "parent",
+        parent.getID(),
+        "containment",
+        serialized(containment));
   }
 
   /**
-   * Throws an {@link InvalidCommandException} with code parentMismatch if child is not a child of
-   * parent.
+   * Returns the current value of the property, or throws an {@link InvalidCommandException} with
+   * code propertyNotSet if it is not set.
+   */
+  private static @NotNull String requirePropertySet(
+      @NotNull SerializedClassifierInstance node, @NotNull MetaPointer property) {
+    String value = node.getPropertyValue(property);
+    if (value == null) {
+      throw new InvalidCommandException(
+          StandardErrorCode.PROPERTY_NOT_SET,
+          "Property " + property + " of node " + node.getID() + " is not set",
+          "parent",
+          node.getID(),
+          "property",
+          serialized(property));
+    }
+    return value;
+  }
+
+  /**
+   * Throws an {@link InvalidCommandException} with code referenceNotSet if the reference has no
+   * entries.
+   */
+  private static void requireReferenceSet(
+      @NotNull List<SerializedReferenceValue.Entry> entries,
+      @NotNull String parent,
+      @NotNull MetaPointer reference) {
+    if (entries.isEmpty()) {
+      throw new InvalidCommandException(
+          StandardErrorCode.REFERENCE_NOT_SET,
+          "Reference " + reference + " of node " + parent + " is not set",
+          "parent",
+          parent,
+          "reference",
+          serialized(reference));
+    }
+  }
+
+  /**
+   * Throws an {@link InvalidCommandException} with code undefinedReferenceTarget if both the target
+   * and the resolve info are null.
+   */
+  private static void requireReferenceTarget(
+      @Nullable String target,
+      @Nullable String resolveInfo,
+      @NotNull String parent,
+      @NotNull MetaPointer reference,
+      @NotNull String parameter) {
+    if (target == null && resolveInfo == null) {
+      throw new InvalidCommandException(
+          StandardErrorCode.UNDEFINED_REFERENCE_TARGET,
+          "Neither the target nor the resolve info are given for reference "
+              + reference
+              + " of node "
+              + parent,
+          "parent",
+          parent,
+          "reference",
+          serialized(reference),
+          "parameter",
+          parameter);
+    }
+  }
+
+  /**
+   * Throws an {@link InvalidCommandException} with code indexReferenceMismatch if the entry at the
+   * given index of the reference does not have the expected target and resolve info (those which
+   * are given: null means not given).
+   */
+  private static void requireReferenceAt(
+      @NotNull SerializedReferenceValue.Entry actual,
+      @Nullable String target,
+      @Nullable String resolveInfo,
+      @NotNull String parent,
+      @NotNull MetaPointer reference,
+      int index) {
+    // Only what is given is compared: a client may know only the target, or only the resolve info
+    if ((target != null && !target.equals(actual.getReference()))
+        || (resolveInfo != null && !resolveInfo.equals(actual.getResolveInfo()))) {
+      throw new InvalidCommandException(
+          StandardErrorCode.INDEX_REFERENCE_MISMATCH,
+          "Entry at index "
+              + index
+              + " of reference "
+              + reference
+              + " of node "
+              + parent
+              + " is "
+              + actual
+              + ", not (target "
+              + target
+              + ", resolveInfo "
+              + resolveInfo
+              + ")",
+          "parent",
+          parent,
+          "reference",
+          serialized(reference),
+          "index",
+          Integer.toString(index),
+          "target",
+          target,
+          "resolveInfo",
+          resolveInfo,
+          "actualTarget",
+          actual.getReference(),
+          "actualResolveInfo",
+          actual.getResolveInfo(),
+          "parameter",
+          "index");
+    }
+  }
+
+  /**
+   * Throws an {@link InvalidCommandException} with code parentMismatch if child is not a child (or
+   * annotation) of parent.
    */
   private static void requireParentOf(
       @NotNull SerializedClassifierInstance parent,
@@ -1459,7 +1785,17 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
               + " ("
               + childParameter
               + "), whose parent is "
-              + child.getParentNodeID());
+              + child.getParentNodeID(),
+          "parent",
+          parent.getID(),
+          "child",
+          child.getID(),
+          "actualParent",
+          child.getParentNodeID(),
+          "parentParameter",
+          parentParameter,
+          "childParameter",
+          childParameter);
     }
   }
 
@@ -1467,27 +1803,16 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * Throws an {@link InvalidCommandException} with code indexOutOfRange if the index is not a valid
    * index of the list.
    *
-   * @param feature a description of the feature holding the list
+   * @param feature the feature holding the list, null for the annotations
    */
   private static void requireIndex(
       @NotNull List<?> list,
       int index,
       @NotNull String parent,
-      @NotNull String feature,
+      @Nullable MetaPointer feature,
       @NotNull String parameter) {
     if (index < 0 || index >= list.size()) {
-      throw new InvalidCommandException(
-          StandardErrorCode.INDEX_OUT_OF_RANGE,
-          "Index "
-              + index
-              + " ("
-              + parameter
-              + ") is out of range for "
-              + feature
-              + " of node "
-              + parent
-              + ", which has size "
-              + list.size());
+      throw indexOutOfRange(list, index, parent, feature, parameter, "");
     }
   }
 
@@ -1495,78 +1820,101 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * Throws an {@link InvalidCommandException} with code indexOutOfRange if an element cannot be
    * inserted in the list at the given index.
    *
-   * @param feature a description of the feature holding the list
+   * @param feature the feature holding the list, null for the annotations
    */
   private static void requireInsertionIndex(
-      @NotNull List<?> list, int index, @NotNull String parent, @NotNull String feature) {
+      @NotNull List<?> list,
+      int index,
+      @NotNull String parent,
+      @Nullable MetaPointer feature,
+      @NotNull String parameter) {
     if (index < 0 || index > list.size()) {
-      throw new InvalidCommandException(
-          StandardErrorCode.INDEX_OUT_OF_RANGE,
-          "Index "
-              + index
-              + " is out of range for inserting into "
-              + feature
-              + " of node "
-              + parent
-              + ", which has size "
-              + list.size());
+      throw indexOutOfRange(list, index, parent, feature, parameter, "inserting into ");
     }
   }
 
-  /**
-   * Throws an {@link InvalidCommandException} with code invalidIndexOffset if the element at
-   * oldIndex cannot be moved to (oldIndex + indexOffset) in the list.
-   *
-   * @return the target index (oldIndex + indexOffset)
-   */
-  private static int requireTargetIndex(
-      @NotNull List<String> list, int oldIndex, int indexOffset, @NotNull String parent) {
-    int targetIndex = oldIndex + indexOffset;
-    if (targetIndex < 0 || targetIndex >= list.size()) {
-      throw new InvalidCommandException(
-          StandardErrorCode.INVALID_INDEX_OFFSET,
-          "Index offset "
-              + indexOffset
-              + " is invalid for old index "
-              + oldIndex
-              + " in a list of size "
-              + list.size()
-              + " of node "
-              + parent
-              + ": valid offsets are in ["
-              + (-oldIndex)
-              + ".."
-              + (list.size() - 1 - oldIndex)
-              + "]");
-    }
-    return targetIndex;
+  private static @NotNull InvalidCommandException indexOutOfRange(
+      @NotNull List<?> list,
+      int index,
+      @NotNull String parent,
+      @Nullable MetaPointer feature,
+      @NotNull String parameter,
+      @NotNull String action) {
+    return new InvalidCommandException(
+        StandardErrorCode.INDEX_OUT_OF_RANGE,
+        "Index "
+            + index
+            + " ("
+            + parameter
+            + ") is out of range for "
+            + action
+            + describe(feature)
+            + " of node "
+            + parent
+            + ", which has size "
+            + list.size(),
+        "parent",
+        parent,
+        "feature",
+        feature == null ? null : serialized(feature),
+        "size",
+        Integer.toString(list.size()),
+        "index",
+        Integer.toString(index),
+        "parameter",
+        parameter);
+  }
+
+  private static @NotNull String describe(@Nullable MetaPointer feature) {
+    return feature == null ? "the annotations" : "feature " + feature;
   }
 
   /**
    * Throws an {@link InvalidCommandException} with code invalidIndexOffset if the index offset is 0
    * or (oldIndex + indexOffset) is not a valid index of the list.
    *
+   * @param feature the feature holding the list, null for the annotations
    * @return the target index (oldIndex + indexOffset)
    */
   private static int requireIndexOffset(
-      @NotNull List<String> list, int oldIndex, int indexOffset, @NotNull String parent) {
+      @NotNull List<String> list,
+      int oldIndex,
+      int indexOffset,
+      @NotNull String parent,
+      @Nullable MetaPointer feature) {
     int targetIndex = oldIndex + indexOffset;
     if (indexOffset == 0 || targetIndex < 0 || targetIndex >= list.size()) {
+      int min = -oldIndex;
+      int max = list.size() - 1 - oldIndex;
       throw new InvalidCommandException(
           StandardErrorCode.INVALID_INDEX_OFFSET,
           "Index offset "
               + indexOffset
               + " is invalid for old index "
               + oldIndex
-              + " in a list of size "
-              + list.size()
+              + " in "
+              + describe(feature)
               + " of node "
               + parent
+              + ", of size "
+              + list.size()
               + ": valid offsets are in ["
-              + (-oldIndex)
+              + min
               + ".."
-              + (list.size() - 1 - oldIndex)
-              + "] and different from 0");
+              + max
+              + "] and different from 0",
+          "parent",
+          parent,
+          "feature",
+          feature == null ? null : serialized(feature),
+          "offset",
+          Integer.toString(indexOffset),
+          "min",
+          Integer.toString(min),
+          "max",
+          Integer.toString(max),
+          "parameter",
+          "indexOffset");
     }
     return targetIndex;
   }
@@ -1581,14 +1929,22 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull String expectedChild,
       @NotNull String parent,
       @NotNull String parameter) {
-    requireAt(
-        StandardErrorCode.INDEX_CHILD_MISMATCH,
-        "Child",
-        children,
-        index,
-        expectedChild,
-        parent,
-        parameter);
+    String actual = children.get(index);
+    if (!actual.equals(expectedChild)) {
+      throw new InvalidCommandException(
+          StandardErrorCode.INDEX_CHILD_MISMATCH,
+          mismatchMessage("Child", index, parameter, parent, actual, expectedChild),
+          "parent",
+          parent,
+          "index",
+          Integer.toString(index),
+          "child",
+          expectedChild,
+          "actual",
+          actual,
+          "parameter",
+          parameter);
+    }
   }
 
   /**
@@ -1601,53 +1957,65 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull String expectedAnnotation,
       @NotNull String parent,
       @NotNull String parameter) {
-    requireAt(
-        StandardErrorCode.INDEX_ANNOTATION_MISMATCH,
-        "Annotation",
-        annotations,
-        index,
-        expectedAnnotation,
-        parent,
-        parameter);
+    String actual = annotations.get(index);
+    if (!actual.equals(expectedAnnotation)) {
+      throw new InvalidCommandException(
+          StandardErrorCode.INDEX_ANNOTATION_MISMATCH,
+          mismatchMessage("Annotation", index, parameter, parent, actual, expectedAnnotation),
+          "parent",
+          parent,
+          "index",
+          Integer.toString(index),
+          "annotation",
+          expectedAnnotation,
+          "actual",
+          actual,
+          "parameter",
+          parameter);
+    }
   }
 
-  private static void requireAt(
-      @NotNull StandardErrorCode errorCode,
+  private static @NotNull String mismatchMessage(
       @NotNull String elementDescription,
-      @NotNull List<String> list,
       int index,
-      @NotNull String expected,
+      @NotNull String parameter,
       @NotNull String parent,
-      @NotNull String parameter) {
-    String actual = list.get(index);
-    if (!actual.equals(expected)) {
-      throw new InvalidCommandException(
-          errorCode,
-          elementDescription
-              + " at index "
-              + index
-              + " ("
-              + parameter
-              + ") of node "
-              + parent
-              + " is "
-              + actual
-              + ", not "
-              + expected);
-    }
+      @NotNull String actual,
+      @NotNull String expected) {
+    return elementDescription
+        + " at index "
+        + index
+        + " ("
+        + parameter
+        + ") of node "
+        + parent
+        + " is "
+        + actual
+        + ", not "
+        + expected;
   }
 
   /**
    * Throws an {@link InvalidCommandException} with code circularContainment if newParent is the
-   * moved node or one of its descendants.
+   * moved node or one of its descendants. It walks up the ancestors of newParent: it costs as much
+   * as the depth of newParent, not as the size of the moved subtree.
    */
   private static void requireNotInSubtree(
       @NotNull RepositoryData data, @NotNull String newParent, @NotNull String movedNode) {
-    List<String> cycle = new ArrayList<>();
     SerializedClassifierInstance node = data.nodesByID.get(newParent);
     while (node != null) {
-      cycle.add(0, node.getID());
       if (node.getID().equals(movedNode)) {
+        // Only now, on the error path, the cycle is described
+        List<String> cycle = new ArrayList<>();
+        SerializedClassifierInstance current = data.nodesByID.get(newParent);
+        while (current != null) {
+          cycle.add(0, current.getID());
+          if (current == node) {
+            break;
+          }
+          current = data.nodesByID.get(current.getParentNodeID());
+        }
+        String cycleIds = String.join(",", cycle);
         throw new InvalidCommandException(
             StandardErrorCode.CIRCULAR_CONTAINMENT,
             "Moving node "
@@ -1655,21 +2023,30 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
                 + " under node "
                 + newParent
                 + " would create a containment cycle: "
-                + String.join(",", cycle));
+                + cycleIds,
+            "cycle",
+            cycleIds);
       }
-      node = node.getParentNodeID() == null ? null : data.nodesByID.get(node.getParentNodeID());
+      String parentId = node.getParentNodeID();
+      node = parentId == null ? null : data.nodesByID.get(parentId);
     }
   }
 
-  /**
-   * A command referring to a node which does not exist: it is answered with an error event with
-   * code unknownNode, sent only to the issuing participation, and not attributed to the command.
-   * The state of the repository is left unchanged.
-   */
-  private static class NodeNotFoundException extends RuntimeException {
-    NodeNotFoundException(String nodeId) {
-      super("Node with id " + nodeId + " not found");
-    }
+  private static @NotNull InvalidCommandException oldAndNewParentIdentical(@NotNull String parent) {
+    return new InvalidCommandException(
+        StandardErrorCode.OLD_AND_NEW_PARENT_IDENTICAL,
+        "Old and new parent are both " + parent,
+        "parent",
+        parent);
+  }
+
+  private static @NotNull InvalidCommandException oldAndNewContainmentIdentical(
+      @NotNull MetaPointer containment) {
+    return new InvalidCommandException(
+        StandardErrorCode.OLD_AND_NEW_CONTAINMENT_IDENTICAL,
+        "Old and new containment are both " + containment,
+        "containment",
+        serialized(containment));
   }
 
   /**
@@ -1679,13 +2056,22 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   private static class InvalidCommandException extends RuntimeException {
     final @NotNull String errorCode;
 
-    InvalidCommandException(@NotNull StandardErrorCode errorCode, @NotNull String message) {
-      this(errorCode.code, message);
+    /**
+     * The details of the error, as alternating keys and values (null values are omitted), or null.
+     */
+    final @Nullable String[] data;
+
+    InvalidCommandException(
+        @NotNull StandardErrorCode errorCode, @NotNull String message, @Nullable String... data) {
+      this(errorCode.code, message, data);
     }
 
-    InvalidCommandException(@NotNull String errorCode, @NotNull String message) {
-      super(message);
+    InvalidCommandException(
+        @NotNull String errorCode, @NotNull String message, @Nullable String... data) {
+      // The stack trace is not needed: the exception only carries the error to report
+      super(message, null, false, false);
       this.errorCode = errorCode;
+      this.data = data;
     }
   }
 }
