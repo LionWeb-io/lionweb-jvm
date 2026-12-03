@@ -2,9 +2,14 @@ package io.lionweb.client.inmemory;
 
 import io.lionweb.client.delta.CommandSource;
 import io.lionweb.client.delta.DeltaCommandReceiver;
+import io.lionweb.client.delta.SplitMessageAssembly;
 import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.DeltaEvent;
+import io.lionweb.client.delta.messages.SplittableDeltaCommand;
 import io.lionweb.client.delta.messages.commands.ChangeClassifier;
+import io.lionweb.client.delta.messages.commands.CompositeCommand;
+import io.lionweb.client.delta.messages.commands.ContinuedCommand;
+import io.lionweb.client.delta.messages.commands.CustomCommand;
 import io.lionweb.client.delta.messages.commands.annotations.*;
 import io.lionweb.client.delta.messages.commands.children.*;
 import io.lionweb.client.delta.messages.commands.partitions.AddPartition;
@@ -72,6 +77,12 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    */
   private @Nullable Participation sender;
 
+  /**
+   * While the parts of a composite command are executed: where their events are collected. Null
+   * otherwise. It is set while holding the write lock of the repository.
+   */
+  private @Nullable ParticipationManager.CompositeEvents composite;
+
   DeltaCommandReceiverImpl(@NotNull DeltaSession session, @NotNull InMemoryServer inMemoryServer) {
     this.session = session;
     this.inMemoryServer = inMemoryServer;
@@ -108,23 +119,136 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
         return;
       }
       sender = participation;
-      CommandSource source = new CommandSource(participation.id, command.commandId);
       try {
-        if (execute(command, data, source)) {
-          data.bumpVersion();
+        DeltaCommand complete = reassemble(command);
+        if (complete == null) {
+          return;
         }
-      } catch (NodeNotFoundException e) {
-        sendError(StandardErrorCode.UNKNOWN_NODE.code, e.getMessage(), null);
-      } catch (InvalidCommandException e) {
-        sendError(e.errorCode, e.getMessage(), source);
-      } catch (BulkCommandException e) {
-        sendError(errorCodeFor(e.getKind()), e.getMessage(), source);
+        CommandSource source = new CommandSource(participation.id, complete.commandId);
+        try {
+          execute(complete, data, source);
+          data.bumpVersion();
+        } catch (NodeNotFoundException e) {
+          sendError(StandardErrorCode.UNKNOWN_NODE.code, e.getMessage(), null);
+        } catch (InvalidCommandException e) {
+          sendError(e.errorCode, e.getMessage(), source);
+        } catch (BulkCommandException e) {
+          sendError(errorCodeFor(e.getKind()), e.getMessage(), source);
+        }
       } finally {
         sender = null;
       }
     } finally {
       lock.unlock();
     }
+  }
+
+  //
+  // Split commands
+  //
+
+  /**
+   * Handles split commands and their continued chunks. A split command is kept, without executing
+   * it, until its last continued chunk is received; any other command received meanwhile interrupts
+   * it, and the split command is then discarded.
+   *
+   * @return the command to execute now: the command itself, or the reassembled split command
+   *     completed by it; null if there is nothing to execute (yet)
+   */
+  private @Nullable DeltaCommand reassemble(@NotNull DeltaCommand command) {
+    SplitMessageAssembly<SplittableDeltaCommand> pending = session.pendingSplitCommand;
+    if (command instanceof ContinuedCommand) {
+      ContinuedCommand continued = (ContinuedCommand) command;
+      CommandSource source =
+          new CommandSource(Objects.requireNonNull(sender).id, command.commandId);
+      if (pending == null) {
+        sendError(
+            StandardErrorCode.NO_ACTIVE_SPLIT_MESSAGE.code,
+            "ContinuedCommand received for command "
+                + continued.commandId
+                + " while no split command is pending",
+            source);
+        return null;
+      }
+      if (!pending.getMessage().commandId.equals(continued.commandId)) {
+        sendError(
+            StandardErrorCode.UNKNOWN_SPLITTABLE_MESSAGE_IN_CONTINUED_CHUNK.code,
+            "ContinuedCommand received for command "
+                + continued.commandId
+                + " while the pending split command is "
+                + pending.getMessage().commandId,
+            source);
+        return null;
+      }
+      StandardErrorCode errorCode =
+          pending.add(
+              continued.continuedChunkSequenceNumber,
+              continued.chunk,
+              continued.continuedChunkCompleted);
+      if (errorCode != null) {
+        if (errorCode != StandardErrorCode.DUPLICATE_CONTINUED_CHUNK) {
+          // The split command cannot be completed any more
+          session.pendingSplitCommand = null;
+        }
+        sendError(
+            errorCode.code,
+            "Invalid ContinuedCommand number "
+                + continued.continuedChunkSequenceNumber
+                + " for command "
+                + continued.commandId,
+            source);
+        return null;
+      }
+      if (!pending.isCompleted()) {
+        return null;
+      }
+      session.pendingSplitCommand = null;
+      return pending.getCompletedMessage();
+    }
+    if (pending != null) {
+      interruptSplitCommand(session, participationManager, command.commandId);
+    }
+    if (command instanceof SplittableDeltaCommand && ((SplittableDeltaCommand) command).isSplit()) {
+      session.pendingSplitCommand = new SplitMessageAssembly<>((SplittableDeltaCommand) command);
+      return null;
+    }
+    return command;
+  }
+
+  /**
+   * Discards the split command pending on the connection, if any, because another message has been
+   * received before its last continued chunk: an {@code interruptedContinuedChunk} error is sent to
+   * the participation bound to the connection. It must be called while holding the write lock of
+   * the repository.
+   *
+   * @param unexpectedMessage the id of the command or query interrupting the split command
+   */
+  static void interruptSplitCommand(
+      @NotNull DeltaSession session,
+      @NotNull ParticipationManager participationManager,
+      @NotNull String unexpectedMessage) {
+    SplitMessageAssembly<SplittableDeltaCommand> pending = session.pendingSplitCommand;
+    if (pending == null) {
+      return;
+    }
+    session.pendingSplitCommand = null;
+    Participation participation = session.participation;
+    if (!participationManager.isActive(participation)) {
+      return;
+    }
+    String splitCommandId = pending.getMessage().commandId;
+    participationManager.sendTo(
+        participation,
+        seqNum ->
+            new ErrorEvent(
+                    seqNum,
+                    StandardErrorCode.INTERRUPTED_CONTINUED_CHUNK,
+                    "The split command "
+                        + splitCommandId
+                        + " has been interrupted by "
+                        + unexpectedMessage
+                        + " before its last continued chunk: it has been discarded")
+                .addSource(new CommandSource(participation.id, splitCommandId)));
   }
 
   /**
@@ -154,13 +278,13 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   }
 
   /**
-   * Validates and applies the command, then sends the events it produces.
+   * Validates and applies the command, then sends the events it produces (or, within a composite
+   * command, collects them).
    *
-   * @return whether the command has been applied
-   * @throws InvalidCommandException or {@link BulkCommandException} if the command is invalid: in
-   *     such case nothing has been changed
+   * @throws InvalidCommandException, {@link NodeNotFoundException} or {@link BulkCommandException}
+   *     if the command is invalid: in such case nothing has been changed
    */
-  private boolean execute(
+  private void execute(
       @NotNull DeltaCommand command, @NotNull RepositoryData data, @NotNull CommandSource source) {
     if (command instanceof ChangeProperty)
       handleChangeProperty((ChangeProperty) command, data, source);
@@ -217,11 +341,114 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       handleAddPartition((AddPartition) command, data, source);
     else if (command instanceof DeletePartition)
       handleDeletePartition((DeletePartition) command, data, source);
-    else {
-      sendNotImplemented(command, source);
-      return false;
+    else if (command instanceof CompositeCommand)
+      handleCompositeCommand((CompositeCommand) command, data, source);
+    else if (command instanceof CustomCommand)
+      throw new InvalidCommandException(
+          StandardErrorCode.MESSAGE_KIND_UNKNOWN,
+          "Unknown message kind: " + ((CustomCommand) command).getMessageKind());
+    else
+      throw new InvalidCommandException(
+          CustomErrorCode.NOT_IMPLEMENTED,
+          "Unsupported command type: " + command.getClass().getName());
+  }
+
+  //
+  // Composite commands
+  //
+
+  /**
+   * Applies the parts of a composite command, in order, atomically: if any part is rejected, the
+   * changes made by the previous parts are undone, and the composite command is rejected with the
+   * error of that part (see SPEC_DEVIATIONS.md). The events of the parts are sent only once all the
+   * parts have been applied, as one composite event per participation, containing only the parts
+   * concerning it (all of them for the sender). Nested composite commands produce nested composite
+   * events.
+   */
+  private void handleCompositeCommand(
+      @NotNull CompositeCommand cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
+    // A composite command containing split commands or continued chunks is syntactically
+    // incorrect: it is rejected before applying any part
+    checkNoSplittable(cmd);
+    ParticipationManager.CompositeEvents outer = composite;
+    ParticipationManager.CompositeEvents events = participationManager.new CompositeEvents(source);
+    composite = events;
+    if (outer == null) {
+      data.beginUndoLog();
     }
-    return true;
+    boolean applied = false;
+    try {
+      Participation participation = Objects.requireNonNull(sender);
+      for (DeltaCommand part : cmd.parts) {
+        try {
+          execute(part, data, new CommandSource(participation.id, part.commandId));
+        } catch (NodeNotFoundException e) {
+          throw partFailed(cmd, part, StandardErrorCode.UNKNOWN_NODE.code, e);
+        } catch (InvalidCommandException e) {
+          throw partFailed(cmd, part, e.errorCode, e);
+        } catch (BulkCommandException e) {
+          throw partFailed(cmd, part, errorCodeFor(e.getKind()), e);
+        }
+      }
+      applied = true;
+    } finally {
+      composite = outer;
+      if (outer == null) {
+        if (applied) {
+          data.commit();
+        } else {
+          data.rollback();
+        }
+      }
+    }
+    if (outer == null) {
+      participationManager.sendComposite(events);
+    } else {
+      outer.addNested(events);
+    }
+  }
+
+  private static @NotNull InvalidCommandException partFailed(
+      @NotNull CompositeCommand cmd,
+      @NotNull DeltaCommand part,
+      @NotNull String errorCode,
+      @NotNull RuntimeException cause) {
+    if (cause instanceof InvalidCommandException && cause.getMessage().startsWith("Part ")) {
+      // Already describing the failing part of a nested composite command
+      return new InvalidCommandException(errorCode, cause.getMessage());
+    }
+    return new InvalidCommandException(
+        errorCode,
+        "Part "
+            + part.commandId
+            + " of composite command "
+            + cmd.commandId
+            + " rejected, no part applied: "
+            + cause.getMessage());
+  }
+
+  /** Checks that no part of the composite command, at any depth, is split or continued. */
+  private static void checkNoSplittable(@NotNull CompositeCommand cmd) {
+    for (DeltaCommand part : cmd.parts) {
+      if (part == null) {
+        throw new InvalidCommandException(
+            StandardErrorCode.MESSAGE_SYNTAX_INCORRECT,
+            "Composite command " + cmd.commandId + " contains a part which is not a command");
+      }
+      if (part instanceof ContinuedCommand
+          || (part instanceof SplittableDeltaCommand
+              && ((SplittableDeltaCommand) part).isSplit())) {
+        throw new InvalidCommandException(
+            StandardErrorCode.COMPOSITE_COMMAND_CONTAINS_SPLITTABLE,
+            "Composite command "
+                + cmd.commandId
+                + " contains the split or continued command "
+                + part.commandId);
+      }
+      if (part instanceof CompositeCommand) {
+        checkNoSplittable((CompositeCommand) part);
+      }
+    }
   }
 
   /**
@@ -249,14 +476,6 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     }
   }
 
-  /** Sends an error event for a recognized command that this server does not implement. */
-  private void sendNotImplemented(@NotNull DeltaCommand command, @NotNull CommandSource source) {
-    sendError(
-        CustomErrorCode.NOT_IMPLEMENTED,
-        "Unsupported command type: " + command.getClass().getName(),
-        source);
-  }
-
   /**
    * Sends an error event, optionally attributing it to the command that caused it. Error events are
    * sent only to the participation which issued the command.
@@ -278,6 +497,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   private void handleChangeProperty(ChangeProperty cmd, RepositoryData data, CommandSource source) {
     SerializedClassifierInstance node = requireNode(data, cmd.node);
     String oldValue = node.getPropertyValue(cmd.property);
+    data.willChange(node);
     node.setPropertyValue(cmd.property, cmd.newValue);
     String newValue = node.getPropertyValue(cmd.property);
     sendEventToSubscribers(
@@ -290,6 +510,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
   private void handleAddProperty(
       @NotNull AddProperty cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
     SerializedClassifierInstance node = requireNode(data, cmd.node);
+    data.willChange(node);
     node.setPropertyValue(cmd.property, cmd.newValue);
     sendEventToSubscribers(
         partitionsOf(data, cmd.node),
@@ -301,6 +522,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
       @NotNull DeleteProperty cmd, @NotNull RepositoryData data, @NotNull CommandSource source) {
     SerializedClassifierInstance node = requireNode(data, cmd.node);
     String oldValue = node.getPropertyValue(cmd.property);
+    data.willChange(node);
     node.setPropertyValue(cmd.property, null);
     sendEventToSubscribers(
         partitionsOf(data, cmd.node),
@@ -314,6 +536,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
         cmd.index,
         cmd.parent,
         "reference " + cmd.reference);
+    data.willChange(node);
     node.addReferenceValue(
         cmd.reference,
         cmd.index,
@@ -339,6 +562,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     requireIndex(entries, cmd.index, cmd.parent, "reference " + cmd.reference, "index");
     entries.set(
         cmd.index, new SerializedReferenceValue.Entry(cmd.newReference, cmd.newResolveInfo));
+    data.willChange(node);
     node.setReferenceValue(cmd.reference, entries);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
@@ -362,6 +586,7 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
         new ArrayList<>(node.getReferenceValues(cmd.reference));
     requireIndex(entries, cmd.index, cmd.parent, "reference " + cmd.reference, "index");
     entries.remove(cmd.index);
+    data.willChange(node);
     node.setReferenceValue(cmd.reference, entries);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
@@ -404,10 +629,11 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     // The command is valid: from here on nothing can fail
     newChild.apply();
     data.insertContained(cmd.parent, cmd.containment, cmd.index, newChild.getRootId());
+    SerializationChunk chunk = eventChunk(cmd.newChild);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
         seqNum ->
-            new ChildAdded(seqNum, cmd.parent, cmd.newChild, cmd.containment, cmd.index)
+            new ChildAdded(seqNum, cmd.parent, chunk, cmd.containment, cmd.index)
                 .addSource(source));
   }
 
@@ -447,13 +673,14 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     data.setContained(cmd.parent, cmd.containment, cmd.index, newChild.getRootId(), -1);
     data.deleteContainedTree(cmd.replacedChild);
     newChild.apply();
+    SerializationChunk chunk = eventChunk(cmd.newChild);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
         seqNum ->
             new ChildReplaced(
                     seqNum,
                     cmd.parent,
-                    cmd.newChild,
+                    chunk,
                     cmd.replacedChild,
                     replacedDescendants,
                     cmd.containment,
@@ -740,11 +967,10 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
     newAnnotation.apply();
     data.insertContained(cmd.parent, null, cmd.index, newAnnotation.getRootId());
+    SerializationChunk chunk = eventChunk(cmd.newAnnotation);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
-        seqNum ->
-            new AnnotationAdded(seqNum, cmd.parent, cmd.newAnnotation, cmd.index)
-                .addSource(source));
+        seqNum -> new AnnotationAdded(seqNum, cmd.parent, chunk, cmd.index).addSource(source));
   }
 
   private void handleDeleteAnnotation(
@@ -786,12 +1012,13 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     data.setContained(cmd.parent, null, cmd.index, newAnnotation.getRootId(), -1);
     data.deleteContainedTree(cmd.replacedAnnotation);
     newAnnotation.apply();
+    SerializationChunk chunk = eventChunk(cmd.newAnnotation);
     sendEventToSubscribers(
         partitionsOf(data, cmd.parent),
         seqNum ->
             new AnnotationReplaced(
                     seqNum,
-                    cmd.newAnnotation,
+                    chunk,
                     cmd.replacedAnnotation,
                     descendants.toArray(new String[0]),
                     cmd.parent,
@@ -968,10 +1195,81 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
             .filter(n -> n.getParentNodeID() == null)
             .map(SerializedClassifierInstance::getID)
             .collect(Collectors.toList());
-    newPartitionIds.forEach(
-        id -> participationManager.subscribeToPartition(Objects.requireNonNull(sender), id));
-    sendPartitionEvent(
-        newPartitionIds, seqNum -> new PartitionAdded(seqNum, cmd.newPartition).addSource(source));
+    SerializationChunk newPartition = eventChunk(cmd.newPartition);
+    ParticipationManager.PartitionAddedProducer producer =
+        (seqNum, depthLimit) ->
+            new PartitionAdded(
+                    seqNum,
+                    depthLimit == Integer.MAX_VALUE
+                        ? newPartition
+                        : limitDepth(newPartition, depthLimit))
+                .addSource(source);
+    if (composite != null) {
+      composite.addPartitionAdded(sender, newPartitionIds, producer);
+    } else {
+      participationManager.sendPartitionAdded(sender, newPartitionIds, producer);
+    }
+  }
+
+  /**
+   * The chunk to put in an event about the given new nodes, which are now stored. Within a
+   * composite command, events are sent only once all the parts have been applied, and the following
+   * parts may change the stored nodes: the event then gets a copy of the nodes as they are now.
+   */
+  private @NotNull SerializationChunk eventChunk(@NotNull SerializationChunk chunk) {
+    if (composite == null) {
+      return chunk;
+    }
+    SerializationChunk copy = new SerializationChunk();
+    copy.setSerializationFormatVersion(chunk.getSerializationFormatVersion());
+    for (SerializedClassifierInstance node : chunk.getClassifierInstances()) {
+      copy.addClassifierInstance(RepositoryData.copyOf(node));
+    }
+    return copy;
+  }
+
+  /**
+   * The nodes of the chunk up to the given depth from its roots (the nodes whose parent is not in
+   * the chunk), in the order of the chunk. Nodes are shared with the given chunk.
+   */
+  static @NotNull SerializationChunk limitDepth(@NotNull SerializationChunk chunk, int depthLimit) {
+    List<SerializedClassifierInstance> nodes = chunk.getClassifierInstances();
+    Map<String, SerializedClassifierInstance> byId = new HashMap<>(nodes.size() * 2);
+    for (SerializedClassifierInstance node : nodes) {
+      byId.put(node.getID(), node);
+    }
+    Map<String, Integer> depths = new HashMap<>(nodes.size() * 2);
+    Deque<SerializedClassifierInstance> queue = new ArrayDeque<>();
+    for (SerializedClassifierInstance node : nodes) {
+      if (node.getParentNodeID() == null || !byId.containsKey(node.getParentNodeID())) {
+        depths.put(node.getID(), 0);
+        queue.add(node);
+      }
+    }
+    while (!queue.isEmpty()) {
+      SerializedClassifierInstance node = queue.poll();
+      int depth = depths.get(node.getID());
+      if (depth >= depthLimit) {
+        continue;
+      }
+      List<String> contained = new ArrayList<>(node.getChildren());
+      contained.addAll(node.getAnnotations());
+      for (String id : contained) {
+        SerializedClassifierInstance child = byId.get(id);
+        if (child != null && !depths.containsKey(id)) {
+          depths.put(id, depth + 1);
+          queue.add(child);
+        }
+      }
+    }
+    SerializationChunk result = new SerializationChunk();
+    result.setSerializationFormatVersion(chunk.getSerializationFormatVersion());
+    for (SerializedClassifierInstance node : nodes) {
+      if (depths.containsKey(node.getID())) {
+        result.addClassifierInstance(node);
+      }
+    }
+    return result;
   }
 
   private void handleDeletePartition(
@@ -984,13 +1282,15 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
     List<String> descendants = new ArrayList<>();
     collectDescendants(data, cmd.deletedPartition, descendants, null);
     data.deletePartitionsTransactional(List.of(cmd.deletedPartition));
-    sendPartitionEvent(
-        List.of(cmd.deletedPartition),
-        seqNum ->
-            new PartitionDeleted(seqNum, cmd.deletedPartition, descendants).addSource(source));
-    // As per the specification of PartitionDeleted, clients are now unsubscribed from the deleted
+    IntFunction<DeltaEvent> producer =
+        seqNum -> new PartitionDeleted(seqNum, cmd.deletedPartition, descendants).addSource(source);
+    // As per the specification of PartitionDeleted, clients are then unsubscribed from the deleted
     // partition: if a partition with the same ID is created later, they need to subscribe again
-    participationManager.removeAllSubscriptionsTo(cmd.deletedPartition);
+    if (composite != null) {
+      composite.addPartitionDeleted(sender, cmd.deletedPartition, producer);
+    } else {
+      participationManager.sendPartitionDeleted(sender, cmd.deletedPartition, producer);
+    }
   }
 
   //
@@ -999,21 +1299,16 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
 
   /**
    * Sends the event to the participation which sent the command, and to the participations
-   * subscribed to the contents of any of the given partitions.
+   * subscribed to the contents of any of the given partitions. Within a composite command the event
+   * is collected, to be sent as part of the composite event.
    */
   private void sendEventToSubscribers(
       @NotNull Collection<String> partitionIds, @NotNull IntFunction<DeltaEvent> eventProducer) {
-    participationManager.sendToSubscribers(sender, partitionIds, eventProducer);
-  }
-
-  /**
-   * Sends an event concerning the list of partitions: it is received by the participation which
-   * sent the command, by the participations subscribed to the list of partitions and by the
-   * participations subscribed to the contents of the given partitions.
-   */
-  private void sendPartitionEvent(
-      @NotNull List<String> partitionIds, @NotNull IntFunction<DeltaEvent> eventProducer) {
-    participationManager.sendPartitionEvent(sender, partitionIds, eventProducer);
+    if (composite != null) {
+      composite.addToSubscribers(sender, partitionIds, eventProducer);
+    } else {
+      participationManager.sendToSubscribers(sender, partitionIds, eventProducer);
+    }
   }
 
   /** Returns the IDs of the partitions containing the given nodes. */
