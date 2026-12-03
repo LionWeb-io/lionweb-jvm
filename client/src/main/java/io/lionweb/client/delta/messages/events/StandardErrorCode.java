@@ -27,7 +27,10 @@ public enum StandardErrorCode {
   INVALID_INDEX_OFFSET("invalidIndexOffset"),
   INDEX_ANNOTATION_MISMATCH("indexAnnotationMismatch"),
   UNKNOWN_CONTAINMENT("unknownContainment"),
-  INDEX_CHILD_MISMATCH("indexChildMismatch");
+  INDEX_CHILD_MISMATCH("indexChildMismatch"),
+  MESSAGE_SYNTAX_INCORRECT("messageSyntaxIncorrect"),
+  UNSUPPORTED_PROTOCOL_VERSION("unsupportedProtocolVersion"),
+  UNKNOWN_REPOSITORY("unknownRepository");
 
   public final @NotNull String code;
 

@@ -1,7 +1,5 @@
 package io.lionweb.server.delta
 
-import com.google.gson.Gson
-import com.google.gson.JsonParser
 import io.lionweb.client.delta.DeltaChannel
 import io.lionweb.client.delta.DeltaCommandReceiver
 import io.lionweb.client.delta.DeltaEventReceiver
@@ -26,7 +24,8 @@ import java.util.function.Function
  * A [DeltaChannel] backed by a WebSocket connection to a [WebSocketDeltaServer].
  *
  * - Queries are sent as plain serialized [DeltaQuery] JSON; the response is matched by `queryId`.
- * - Commands are sent with an extra `participationId` field merged into the JSON object.
+ * - Commands are sent as plain serialized [DeltaCommand] JSON: the server knows the participation
+ *   from the connection, on which the client signed on or reconnected.
  * - Incoming messages are dispatched to registered [DeltaEventReceiver]s or to a waiting query
  *   future.
  */
@@ -35,7 +34,6 @@ class WebSocketDeltaChannel(
 ) : WebSocketClient(serverUri),
     DeltaChannel {
     private val serialization = DeltaMessageSerialization()
-    private val gson = Gson()
 
     private val eventReceivers = CopyOnWriteArrayList<DeltaEventReceiver>()
     private val queryResponseReceivers = CopyOnWriteArrayList<DeltaQueryResponseReceiver>()
@@ -101,11 +99,8 @@ class WebSocketDeltaChannel(
         commandProducer: Function<String, DeltaCommand>,
     ) {
         val commandId = "cmd-${nextCommandId.getAndIncrement()}"
-        val command = commandProducer.apply(commandId)
-        // Merge participationId into the serialized JSON so the server can extract it
-        val obj = JsonParser.parseString(serialization.serialize(command)).asJsonObject
-        obj.addProperty("participationId", participationId)
-        send(gson.toJson(obj))
+        // The participation is bound to the connection: it is not part of the message
+        send(serialization.serialize(commandProducer.apply(commandId)))
     }
 
     override fun sendEvent(eventProducer: Function<Int, DeltaEvent>) {

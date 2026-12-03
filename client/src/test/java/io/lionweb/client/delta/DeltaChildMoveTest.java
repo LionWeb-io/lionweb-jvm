@@ -312,7 +312,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     client1.sendSignOnRequest();
     client1.monitorPartition(box1);
 
-    DeltaClient client2 = new DeltaClient(channel, "my-client-2", REPOSITORY_ID);
+    DeltaClient client2 = new DeltaClient(prepareChannel(server), "my-client-2", REPOSITORY_ID);
     client2.registerLanguage(boxLang);
     client2.sendSignOnRequest();
     client2.monitorPartition((Node) box2);

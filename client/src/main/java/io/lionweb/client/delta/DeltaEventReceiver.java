@@ -15,7 +15,7 @@ public interface DeltaEventReceiver {
   /**
    * The participation on behalf of which this receiver is receiving events, if any. Channels can
    * use it to deliver events only to the participations they are addressed to (see {@link
-   * DeltaChannel#supportsTargetedEvents()}).
+   * DeltaChannel#sendEvent(String, DeltaEvent)}).
    *
    * @return the participation ID, or {@code null} if this receiver is not bound to a participation
    */
