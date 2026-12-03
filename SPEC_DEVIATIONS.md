@@ -7,6 +7,22 @@ These are deliberate choices, not bugs. Divergences that we still intend to fix 
 issues; the review against the 2024.1 specification is
 [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458).
 
+## Overview: LionWeb 2026.1
+
+The deviations below that concern the 2026.1 specification, which are documented in the sections of
+the same name (the support for 2026.1 is tracked in
+[#450](https://github.com/LionWeb-io/lionweb-jvm/issues/450)):
+
+- Serialization: [Reference targets without `reference` and `resolveInfo`, and non-root nodes with
+  `parent: null`](#reference-targets-without-reference-and-resolveinfo-and-non-root-nodes-with-parent-null-are-read-and-written)
+- Delta protocol: [Error events outside of a participation](#error-events-outside-of-a-participation-have-sequence-number-0),
+  [Composite commands](#composite-commands-are-applied-atomically),
+  [Structural validation only](#the-in-memory-repository-validates-delta-commands-structurally-only),
+  [Subscribing twice](#subscribing-twice-to-a-partition-or-unsubscribing-from-a-partition-not-subscribed-to-is-not-an-error)
+- Bulk API: HTTP binding of command ids and additional infos (added with the bulk API 2026.1 support)
+
+The other deviations are not specific to 2026.1.
+
 ## Integer values are limited to 32 bits
 
 Decided in [#458](https://github.com/LionWeb-io/lionweb-jvm/issues/458) and
