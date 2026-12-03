@@ -110,3 +110,32 @@ There is no participation to which the event could be attributed, so there is no
 a number from. Using the numbers of a participation which is not bound to the connection would
 create gaps in that participation's sequence. The value 0 cannot be confused with the number of
 an event belonging to a participation.
+
+## Composite commands are applied atomically
+
+Decided in [#474](https://github.com/LionWeb-io/lionweb-jvm/issues/474).
+
+The [delta specification](https://lionweb.io/specification/2026.1/delta/delta-api.html#cmd-CompositeCommand)
+says that a composite command has no transactional semantics: the repository processes all its
+parts in order, independently of the outcome of the previous ones, and the errors of the parts are
+reported (e.g. as `ErrorEvent`s among the parts of the `CompositeEvent`).
+
+The in-memory repository applies the parts of a composite command (including nested composite
+commands) atomically: if any part is rejected, the changes made by the previous parts are undone,
+nothing is sent to the other participations, and the sender receives a single `ErrorEvent`, with
+the error code of the rejected part, attributed to the composite command. Its message names the
+rejected part. When all the parts are applied, the `CompositeEvent`s are the ones the specification
+describes.
+
+### Why
+
+Every delta command of the in-memory repository is transactional (issues #567 and #573): a
+rejected command leaves the repository exactly as it was. Applying a composite command all or
+nothing extends the same guarantee to a group of commands, which is what clients grouping commands
+usually want (e.g. a refactoring touching several nodes must not be half applied). The
+specification already lets the repository take a composite command as a hint to resolve conflicts
+in a different manner; this goes one step further. The undo log needed to roll back is active only
+while a composite command is applied, so single commands pay nothing for it but a null check.
+
+Switching to the semantics of the specification would mean not rolling back and putting the error
+events of the rejected parts among the parts of the composite events.
