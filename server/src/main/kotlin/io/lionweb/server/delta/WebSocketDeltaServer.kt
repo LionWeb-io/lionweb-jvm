@@ -8,6 +8,7 @@ import io.lionweb.client.delta.DeltaEventReceiver
 import io.lionweb.client.delta.DeltaMessageSerialization
 import io.lionweb.client.delta.DeltaQueryReceiver
 import io.lionweb.client.delta.DeltaQueryResponseReceiver
+import io.lionweb.client.delta.messages.CustomMessage
 import io.lionweb.client.delta.messages.DeltaCommand
 import io.lionweb.client.delta.messages.DeltaEvent
 import io.lionweb.client.delta.messages.DeltaQuery
@@ -80,8 +81,15 @@ class WebSocketDeltaServer(
             }
         val kind = root?.get("messageKind")?.takeIf { it.isJsonPrimitive }?.asString
         val targetClass = kind?.let { serialization.getClassForKind(it) }
-        val isCommand = targetClass != null && DeltaMessageSerialization.isCommandClass(targetClass)
-        val isQuery = targetClass != null && DeltaMessageSerialization.isQueryClass(targetClass)
+        // Custom messages are handed over to the repository, which answers the ones it does not
+        // understand with a messageKindUnknown error attributed to the query or command
+        val isCustom = targetClass == null && kind != null && CustomMessage.isCustomMessageKind(kind)
+        val isCommand =
+            (targetClass != null && DeltaMessageSerialization.isCommandClass(targetClass)) ||
+                (isCustom && root?.has("commandId") == true)
+        val isQuery =
+            (targetClass != null && DeltaMessageSerialization.isQueryClass(targetClass)) ||
+                (isCustom && !isCommand && root?.has("queryId") == true)
         val category =
             when {
                 isCommand -> "command"

@@ -71,14 +71,20 @@ Key settings:
 ## Tasks
 
 - `generateLWLanguages`: Generates Java `Language` classes from serialized language definitions.
-- `generateLWNodeClasses`: Generates Java node classes (concepts, interfaces, enumerations) and,
-  for each language, a `<Language>Serialization` class registering them on a serialization.
+- `generateLWNodeClasses`: Generates Java node classes (concepts, annotations, interfaces,
+  enumerations) and, for each language, a `<Language>Serialization` class registering them on a
+  serialization.
 
 The generated concept classes store feature values in plain fields and implement the reflective
 `Node` API (`getPropertyValue`, `getChildren`, `addChild`, `removeChild`, `getReferenceValues`,
 `addReferenceValue`, `removeReferenceValue`, etc.) by dispatching on the feature key, without
 reflection or maps. Optional properties of types mapped to Java primitive types (`Integer`,
 `Boolean`) use the boxed types, so they can be null.
+
+The classes generated for annotations work in the same way. They extend the class of the extended
+annotation or, for annotations not extending another one, `AbstractAnnotationInstance` (core), which
+keeps track of the annotated node: `getAnnotated()` returns it, typed with the annotated concept
+when this is generated, and `setAnnotated(node)` moves the annotation instance to another node.
 
 Both tasks:
 
@@ -109,6 +115,9 @@ See [TESTING.md](../TESTING.md) for details.
 - Protobuf (`.pb`) language files are discovered but not yet supported.
 - No class is generated for structured data types: their values are represented as
   `StructuredDataTypeInstance` (deserialized as `DynamicStructuredDataTypeInstance`).
-- No class is generated for annotations: their instances are `DynamicAnnotationInstance`.
+- The classes generated for annotations implement `INamed`, but not the Java interfaces generated
+  for the other interfaces they implement, as these extend `Node`: the features of those
+  interfaces are generated in the annotation classes, but the annotation instances cannot be
+  used where the interface types are expected.
 - Values of the `JSON` primitive type (LionWeb 2023.1) are typed as `Object`, unless mapped with
   `primitiveTypes`.

@@ -7,6 +7,8 @@ import io.lionweb.client.api.RepositoryVersionToken;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import io.lionweb.serialization.data.SerializedContainmentValue;
+import io.lionweb.serialization.data.SerializedPropertyValue;
+import io.lionweb.serialization.data.SerializedReferenceValue;
 import io.lionweb.utils.IdUtils;
 import io.lionweb.validation.ValidationResult;
 import java.util.*;
@@ -265,7 +267,12 @@ class RepositoryData {
     return new RepositoryVersionToken("v-" + currentVersion);
   }
 
-  List<String> ids(int count) {
+  /**
+   * Returns ids which are not used in the repository, and which have never been returned before.
+   * Synchronized, as it is invoked both by the bulk API, without holding {@link #lock}, and by the
+   * delta protocol.
+   */
+  synchronized List<String> ids(int count) {
     List<String> res = new ArrayList<>(count);
     while (res.size() < count) {
       String candidate = "id-" + (nextId++);
@@ -328,6 +335,7 @@ class RepositoryData {
       }
     }
     // The request is valid: from here on nothing can fail
+    willChangePartitions();
     List<SerializedClassifierInstance> deleted = new ArrayList<>();
     for (String id : ids) {
       // An id listed twice is not a partition any more the second time
@@ -347,6 +355,146 @@ class RepositoryData {
   // changes nothing. The other methods cannot fail when given valid arguments. They are meant to be
   // called while holding the write lock of #lock.
   //
+
+  //
+  // Undo log, used to apply several delta commands atomically (the parts of a composite command).
+  //
+  // While the log is active, the first change to each node records the node as it was before
+  // (or that it did not exist), and the first change to the partitions records their list. Rolling
+  // back restores the recorded state. When the log is not active (the normal case) recording costs
+  // a field read and a null check.
+  //
+
+  /** Marks, in the undo log, a node which did not exist. */
+  private static final SerializedClassifierInstance ABSENT = new SerializedClassifierInstance();
+
+  private static final class UndoLog {
+    /** The nodes as they were before being changed, by id. ABSENT for the new ones. */
+    final Map<String, SerializedClassifierInstance> previousNodes = new HashMap<>();
+
+    /** The ids of the partitions before they changed, or null if they did not change. */
+    @Nullable List<String> previousPartitions;
+  }
+
+  private @Nullable UndoLog undoLog;
+
+  /**
+   * Starts recording the changes, so that they can be undone with {@link #rollback()}. It must be
+   * called while holding the write lock of {@link #lock}, and followed by {@link #commit()} or
+   * {@link #rollback()} before releasing it.
+   */
+  void beginUndoLog() {
+    if (undoLog != null) {
+      throw new IllegalStateException("The undo log is already active");
+    }
+    undoLog = new UndoLog();
+  }
+
+  /** Stops recording the changes, keeping them. */
+  void commit() {
+    undoLog = null;
+  }
+
+  /** Undoes all the changes made since {@link #beginUndoLog()}, and stops recording them. */
+  void rollback() {
+    UndoLog log = undoLog;
+    if (log == null) {
+      throw new IllegalStateException("The undo log is not active");
+    }
+    undoLog = null;
+    for (Map.Entry<String, SerializedClassifierInstance> entry : log.previousNodes.entrySet()) {
+      String id = entry.getKey();
+      SerializedClassifierInstance current = nodesByID.remove(id);
+      if (current != null) {
+        indexRemove(current);
+      }
+      SerializedClassifierInstance previous = entry.getValue();
+      if (previous != ABSENT) {
+        nodesByID.put(id, previous);
+        indexAdd(previous);
+      }
+    }
+    if (log.previousPartitions != null) {
+      partitionIDs.clear();
+      partitionIDs.addAll(log.previousPartitions);
+    }
+  }
+
+  /**
+   * To be called before changing a stored node in place: if the undo log is active, and the node
+   * was not changed before, a copy of it is recorded.
+   */
+  void willChange(@NotNull SerializedClassifierInstance node) {
+    UndoLog log = undoLog;
+    if (log != null && !log.previousNodes.containsKey(node.getID())) {
+      log.previousNodes.put(node.getID(), copyOf(node));
+    }
+  }
+
+  /** To be called before removing a stored node, which is then not changed any more. */
+  private void willRemove(@NotNull SerializedClassifierInstance node) {
+    UndoLog log = undoLog;
+    if (log != null) {
+      log.previousNodes.putIfAbsent(node.getID(), node);
+    }
+  }
+
+  /** To be called before storing a node with the given id, replacing the one stored, if any. */
+  private void willStore(@NotNull String id) {
+    UndoLog log = undoLog;
+    if (log != null && !log.previousNodes.containsKey(id)) {
+      SerializedClassifierInstance stored = nodesByID.get(id);
+      log.previousNodes.put(id, stored == null ? ABSENT : copyOf(stored));
+    }
+  }
+
+  /** To be called before changing the partitions. */
+  private void willChangePartitions() {
+    UndoLog log = undoLog;
+    if (log != null && log.previousPartitions == null) {
+      log.previousPartitions = partitionIDs.unmodifiableSnapshot();
+    }
+  }
+
+  /** A deep copy of a node, sharing only the immutable parts. */
+  static @NotNull SerializedClassifierInstance copyOf(@NotNull SerializedClassifierInstance node) {
+    List<SerializedPropertyValue> properties = node.getProperties();
+    List<SerializedContainmentValue> containments = node.getContainments();
+    List<SerializedReferenceValue> references = node.getReferences();
+    List<String> annotations = node.getAnnotations();
+    SerializedClassifierInstance copy =
+        new SerializedClassifierInstance(
+            properties.size(), containments.size(), references.size(), annotations.size());
+    copy.setID(node.getID());
+    copy.setClassifier(node.getClassifier());
+    copy.setParentNodeID(node.getParentNodeID());
+    for (int i = 0, n = properties.size(); i < n; i++) {
+      // Property values are immutable
+      copy.unsafeAppendPropertyValue(properties.get(i));
+    }
+    for (int i = 0, n = containments.size(); i < n; i++) {
+      SerializedContainmentValue containment = containments.get(i);
+      copy.unsafeAppendContainmentValue(
+          new SerializedContainmentValue(
+              containment.getMetaPointer(), new ArrayList<>(containment.getChildrenIds())));
+    }
+    for (int i = 0, n = references.size(); i < n; i++) {
+      SerializedReferenceValue reference = references.get(i);
+      List<SerializedReferenceValue.Entry> entries = reference.getValue();
+      List<SerializedReferenceValue.Entry> copiedEntries = new ArrayList<>(entries.size());
+      for (int j = 0, m = entries.size(); j < m; j++) {
+        SerializedReferenceValue.Entry entry = entries.get(j);
+        copiedEntries.add(
+            new SerializedReferenceValue.Entry(entry.getReference(), entry.getResolveInfo()));
+      }
+      copy.unsafeAppendReferenceValue(
+          new SerializedReferenceValue(reference.getMetaPointer(), copiedEntries));
+    }
+    if (!annotations.isEmpty()) {
+      copy.setAnnotations(new ArrayList<>(annotations));
+    }
+    return copy;
+  }
 
   /** A new tree, checked against the content of the repository, which can be added to it. */
   final class NewTree {
@@ -406,6 +554,7 @@ class RepositoryData {
   void insertContained(
       @NotNull String containerId, @Nullable MetaPointer containment, int index, String id) {
     SerializedClassifierInstance container = nodesByID.get(containerId);
+    willChange(container);
     if (containment == null) {
       List<String> annotations = new ArrayList<>(container.getAnnotations().size() + 1);
       annotations.addAll(container.getAnnotations());
@@ -429,6 +578,7 @@ class RepositoryData {
       @Nullable String id,
       int removedIndex) {
     SerializedClassifierInstance container = nodesByID.get(containerId);
+    willChange(container);
     List<String> contents = new ArrayList<>(contained(containerId, containment));
     if (id != null) {
       contents.set(index, id);
@@ -447,6 +597,7 @@ class RepositoryData {
   void moveContained(
       @NotNull String containerId, @Nullable MetaPointer containment, int oldIndex, int newIndex) {
     SerializedClassifierInstance container = nodesByID.get(containerId);
+    willChange(container);
     List<String> contents = new ArrayList<>(contained(containerId, containment));
     contents.add(newIndex, contents.remove(oldIndex));
     setContents(container, containment, contents);
@@ -480,12 +631,15 @@ class RepositoryData {
 
   /** Sets the parent of a stored node. */
   void setParent(@NotNull String id, @NotNull String parentId) {
-    nodesByID.get(id).setParentNodeID(parentId);
+    SerializedClassifierInstance node = nodesByID.get(id);
+    willChange(node);
+    node.setParentNodeID(parentId);
   }
 
   /** Changes the classifier of a stored node, updating the classifier index. */
   void changeClassifier(@NotNull String id, @NotNull MetaPointer classifier) {
     SerializedClassifierInstance node = nodesByID.get(id);
+    willChange(node);
     indexRemove(node);
     node.setClassifier(classifier);
     indexAdd(node);
@@ -506,7 +660,8 @@ class RepositoryData {
    * deleted}. Nodes which are not stored are skipped.
    */
   private void deleteTree(String rootId, List<SerializedClassifierInstance> deleted) {
-    int next = deleted.size();
+    int first = deleted.size();
+    int next = first;
     SerializedClassifierInstance root = nodesByID.remove(rootId);
     if (root != null) {
       deleted.add(root);
@@ -530,6 +685,11 @@ class RepositoryData {
         if (annotation != null) {
           deleted.add(annotation);
         }
+      }
+    }
+    if (undoLog != null) {
+      for (int i = first, n = deleted.size(); i < n; i++) {
+        willRemove(deleted.get(i));
       }
     }
   }
@@ -1429,6 +1589,9 @@ class RepositoryData {
 
     /** Applies the validated command. This is not expected to fail. */
     void apply() {
+      if (undoLog != null) {
+        recordUndo();
+      }
       if (moves != null) {
         for (Map.Entry<String, Move> entry : moves.entrySet()) {
           Move move = entry.getValue();
@@ -1468,6 +1631,37 @@ class RepositoryData {
         nodesByID.remove(removed.get(i).getID());
       }
       indexRemoveAll(removed);
+    }
+
+    /** Records in the undo log the nodes and the partitions about to be changed by apply. */
+    private void recordUndo() {
+      if (moves != null) {
+        for (Map.Entry<String, Move> entry : moves.entrySet()) {
+          Move move = entry.getValue();
+          willChange(move.node);
+          SerializedClassifierInstance oldParent = nodesByID.get(move.node.getParentNodeID());
+          if (oldParent != null) {
+            willChange(oldParent);
+          }
+        }
+      }
+      for (int k = 0; k < reparentedCount; k++) {
+        String oldParent = stored[reparented[k]].getParentNodeID();
+        SerializedClassifierInstance oldParentNode =
+            oldParent == null ? null : nodesByID.get(oldParent);
+        if (oldParentNode != null) {
+          willChange(oldParentNode);
+        }
+      }
+      for (int i = 0; i < size; i++) {
+        willStore(ids[i]);
+      }
+      for (int i = 0, n = removed.size(); i < n; i++) {
+        willRemove(removed.get(i));
+      }
+      if (!newPartitions.isEmpty()) {
+        willChangePartitions();
+      }
     }
   }
 

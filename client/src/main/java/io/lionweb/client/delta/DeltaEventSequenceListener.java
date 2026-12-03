@@ -44,4 +44,21 @@ public interface DeltaEventSequenceListener {
    * @param sequenceNumber the sequence number of the ignored event
    */
   default void duplicateEventIgnored(long sequenceNumber) {}
+
+  /**
+   * A split event (an event with {@code split} set to true) could not be reassembled from its
+   * {@code ContinuedEvent}s: for example a {@code ContinuedEvent} was received while no split event
+   * was waiting for it, or another event was received before the split event was completed. Unless
+   * the error code is {@code duplicateContinuedChunk}, the split event, if any, has been discarded
+   * without being applied: the local model may now be out of sync with the repository.
+   *
+   * @param sequenceNumber the sequence number of the event which could not be processed
+   * @param errorCode the code of the error, among the ones the LionWeb delta protocol defines for
+   *     continued chunks
+   * @param message a description of the error
+   */
+  default void splitEventNotReassembled(
+      long sequenceNumber,
+      @org.jetbrains.annotations.NotNull String errorCode,
+      @org.jetbrains.annotations.NotNull String message) {}
 }

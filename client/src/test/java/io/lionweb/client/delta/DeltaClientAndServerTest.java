@@ -90,7 +90,7 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
       language1.setName("Language B");
     } catch (ErrorEventReceivedException e) {
       assertEquals(StandardErrorCode.UNKNOWN_NODE.code, e.getCode());
-      assertEquals("Node with id lang-a not found", e.getErrorMessage());
+      assertEquals("Unknown node lang-a (parameter node)", e.getErrorMessage());
       return;
     }
     fail("Expected exception not thrown");

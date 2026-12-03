@@ -39,6 +39,12 @@ public class ListPartitionsRequest extends DeltaQuery {
 
   @Override
   public String toString() {
-    return "ListPartitionsRequest{" + "queryId='" + queryId + '\'' + '}';
+    return "ListPartitionsRequest{"
+        + "depthLimit="
+        + depthLimit
+        + ", queryId='"
+        + queryId
+        + '\''
+        + '}';
   }
 }
