@@ -182,6 +182,75 @@ class WebSocketRoutingTest {
     }
 
     @Test
+    fun `custom messages are answered with messageKindUnknown`() {
+        val client = connect()
+        val pid = client.signOn("client")
+        val response =
+            client.query("""{"messageKind":"Custom_myQuery","queryId":"q-c","myMember":1,"additionalInfos":[]}""")
+        assertEquals("ErrorResponse", response["messageKind"].asString)
+        assertEquals("q-c", response["queryId"].asString)
+        assertEquals("messageKindUnknown", response["errorCode"].asString)
+
+        client.send("""{"messageKind":"Custom_myCommand","commandId":"c-c","myMember":1,"additionalInfos":[]}""")
+        val event = client.next()
+        assertEquals("ErrorEvent", event["messageKind"].asString)
+        assertEquals("messageKindUnknown", event["errorCode"].asString)
+        val origin = event["originCommands"].asJsonArray[0].asJsonObject
+        assertEquals(pid, origin["participationId"].asString)
+        assertEquals("c-c", origin["commandId"].asString)
+    }
+
+    @Test
+    fun `split commands are executed once their continued chunks are received`() {
+        val client = connect()
+        client.signOn("client")
+        val partition = """{"language":"r-lang","version":"1","key":"Partition"}"""
+        val children = """{"language":"r-lang","version":"1","key":"children"}"""
+        client.send(
+            """{"messageKind":"AddChild","commandId":"cmd-1","parent":"p","index":0,"containment":$children,""" +
+                """"newChild":{"nodes":[{"id":"n","classifier":$partition,"properties":[],""" +
+                """"containments":[{"containment":$children,"children":["n1"]}],"references":[],""" +
+                """"annotations":[],"parent":"p"}]},"split":true,"additionalInfos":[]}""",
+        )
+        client.nothingMore()
+        client.send(
+            """{"messageKind":"ContinuedCommand","commandId":"cmd-1","continuedChunkCompleted":true,""" +
+                """"continuedChunkSequenceNumber":1,"chunk":{"nodes":[{"id":"n1","classifier":$partition,""" +
+                """"properties":[],"containments":[],"references":[],"annotations":[],"parent":"n"}]},""" +
+                """"additionalInfos":[]}""",
+        )
+        val event = client.next()
+        assertEquals("ChildAdded", event["messageKind"].asString, event.toString())
+        assertFalse(event.has("split"))
+        assertEquals(2, event["newChild"].asJsonObject["nodes"].asJsonArray.size())
+    }
+
+    @Test
+    fun `composite commands produce composite events`() {
+        val sender = connect()
+        sender.signOn("sender")
+        val subscriber = connect()
+        subscriber.signOn("subscriber")
+        subscriber.subscribe("p")
+        val name = """{"language":"r-lang","version":"1","key":"name"}"""
+        sender.send(
+            """{"messageKind":"CompositeCommand","commandId":"cmd-1","parts":[""" +
+                """{"messageKind":"AddProperty","commandId":"cmd-1-1","node":"p","property":$name,""" +
+                """"newValue":"A","additionalInfos":[]},""" +
+                """{"messageKind":"AddProperty","commandId":"cmd-1-2","node":"q","property":$name,""" +
+                """"newValue":"B","additionalInfos":[]}],"additionalInfos":[]}""",
+        )
+        val all = sender.next()
+        assertEquals("CompositeEvent" to 1, messageKindsAndSequenceNumbers(all))
+        assertEquals(2, all["parts"].asJsonArray.size())
+        val ofP = subscriber.next()
+        assertEquals("CompositeEvent" to 1, messageKindsAndSequenceNumbers(ofP))
+        val parts = ofP["parts"].asJsonArray
+        assertEquals(1, parts.size())
+        assertEquals("PropertyAdded" to 2, messageKindsAndSequenceNumbers(parts[0].asJsonObject))
+    }
+
+    @Test
     fun `sign on with unsupported version or unknown repository is rejected`() {
         val client = connect()
         val wrongVersion =
