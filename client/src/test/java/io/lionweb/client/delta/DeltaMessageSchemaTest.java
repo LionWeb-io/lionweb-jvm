@@ -15,6 +15,8 @@ import io.lionweb.client.delta.messages.BaseDeltaEvent;
 import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.commands.ChangeClassifier;
 import io.lionweb.client.delta.messages.commands.CompositeCommand;
+import io.lionweb.client.delta.messages.commands.ContinuedCommand;
+import io.lionweb.client.delta.messages.commands.CustomCommand;
 import io.lionweb.client.delta.messages.commands.annotations.*;
 import io.lionweb.client.delta.messages.commands.children.*;
 import io.lionweb.client.delta.messages.commands.partitions.AddPartition;
@@ -27,6 +29,8 @@ import io.lionweb.client.delta.messages.commands.references.ChangeReference;
 import io.lionweb.client.delta.messages.commands.references.DeleteReference;
 import io.lionweb.client.delta.messages.events.ClassifierChanged;
 import io.lionweb.client.delta.messages.events.CompositeEvent;
+import io.lionweb.client.delta.messages.events.ContinuedEvent;
+import io.lionweb.client.delta.messages.events.CustomEvent;
 import io.lionweb.client.delta.messages.events.ErrorEvent;
 import io.lionweb.client.delta.messages.events.NoOp;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
@@ -73,8 +77,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * protocol 2026.1 JSON schema (Appendix A of the specification, vendored as a test resource).
  *
  * <p>One instance of every registered message class is serialized and validated. The test also
- * fails if a message kind of the schema, other than the split ({@code Continued*}) and custom
- * ({@code Custom*}) messages which are not supported yet (issue #474), has no Java class.
+ * fails if a message kind of the schema has no Java class. Custom messages, whose kind is not a
+ * constant, are validated separately.
  */
 public class DeltaMessageSchemaTest {
 
@@ -140,16 +144,10 @@ public class DeltaMessageSchemaTest {
     return kinds;
   }
 
-  /** Message kinds that are not supported yet (issue #474): split and custom messages. */
-  private static boolean isNotYetSupported(String kind) {
-    return kind.startsWith("Continued") || kind.startsWith("Custom");
-  }
-
   @Test
   void everySchemaMessageKindHasAClass() {
     Set<String> missing =
         schemaMessageKinds().stream()
-            .filter(kind -> !isNotYetSupported(kind))
             .filter(kind -> !SERIALIZATION.isKnownKind(kind))
             .collect(Collectors.toCollection(TreeSet::new));
     assertTrue(missing.isEmpty(), "Message kinds of the schema without a Java class: " + missing);
@@ -629,6 +627,79 @@ public class DeltaMessageSchemaTest {
     s.put(
         "UnsubscribeFromPartitionContentsResponse",
         () -> new UnsubscribeFromPartitionContentsResponse("q-1"));
+    // Continued chunks
+    s.put(
+        "ContinuedCommand",
+        () -> withInfo(new ContinuedCommand("cmd-1", chunk("node-2", "node-1"), false, 1)));
+    s.put(
+        "ContinuedEvent",
+        () -> withSource(new ContinuedEvent(4, chunk("node-2", "node-1"), true, 2, 3)));
+    s.put(
+        "ContinuedQueryResponse",
+        () -> new ContinuedQueryResponse("q-1", chunk("node-2", "node-1"), true, 1));
     return s;
+  }
+
+  // ===================================================================
+  // Custom messages
+  // ===================================================================
+
+  private static JsonObject customContent() {
+    JsonObject content = new JsonObject();
+    content.addProperty("myMember", "value");
+    JsonObject nested = new JsonObject();
+    nested.addProperty("count", 3);
+    content.add("myObject", nested);
+    return content;
+  }
+
+  static Stream<Object[]> customMessages() {
+    CustomCommand command =
+        withInfo(new CustomCommand("cmd-1", "Custom_myCommand", customContent()));
+    CustomEvent event = withSource(new CustomEvent(1, "Custom_myEvent", customContent()));
+    CustomQuery query = new CustomQuery("q-1", "Custom_myQuery", customContent());
+    query.additionalInfos.add(info());
+    CustomQueryResponse response =
+        new CustomQueryResponse("q-1", "Custom_myQuery", customContent());
+    return Stream.of(
+        new Object[] {"CustomCommand", command},
+        new Object[] {"CustomEvent", event},
+        new Object[] {"CustomQueryRequest", query},
+        new Object[] {"CustomQueryResponse", response});
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("customMessages")
+  void customMessageValidatesAgainstSchema(String definition, Object message) {
+    String json = SERIALIZATION.serialize(message);
+    assertValid(definition, json);
+    JsonObject object = JsonParser.parseString(json).getAsJsonObject();
+    assertEquals("value", object.get("myMember").getAsString());
+    Object readBack = SERIALIZATION.deserialize(json);
+    assertNotNull(readBack, "Unable to read back " + json);
+    // A custom response is read as a query, as the two cannot be told apart
+    Class<?> expected =
+        message instanceof CustomQueryResponse ? CustomQuery.class : message.getClass();
+    assertSame(expected, readBack.getClass());
+    Object normalized =
+        message instanceof CustomQueryResponse ? ((CustomQuery) readBack).toResponse() : readBack;
+    assertEquals(
+        JsonParser.parseString(json), JsonParser.parseString(SERIALIZATION.serialize(normalized)));
+  }
+
+  @Test
+  void compositeCommandPartsCanBeCustomCommands() {
+    CompositeCommand composite =
+        new CompositeCommand(
+            "cmd-1",
+            new ArrayList<>(
+                Arrays.asList(
+                    new CustomCommand("cmd-2", "Custom_myCommand", customContent()),
+                    new DeleteProperty("cmd-3", "node-1", PROPERTY))));
+    String json = SERIALIZATION.serialize(composite);
+    assertValid("CompositeCommand", json);
+    CompositeCommand readBack = (CompositeCommand) SERIALIZATION.deserialize(json);
+    assertInstanceOf(CustomCommand.class, readBack.parts.get(0));
+    assertInstanceOf(DeleteProperty.class, readBack.parts.get(1));
   }
 }

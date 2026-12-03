@@ -613,6 +613,26 @@ public class SerializedJsonComparisonUtilsTest {
     SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual);
   }
 
+  @Test
+  public void testAssertEquivalentNodes_withAnnotations() {
+    JsonObject expected = createLionWebJsonWithAnnotations("ann1", "ann2");
+    JsonObject actual = createLionWebJsonWithAnnotations("ann1", "ann2");
+
+    SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual);
+  }
+
+  @Test
+  public void testAssertEquivalentNodes_differentAnnotations() {
+    JsonObject expected = createLionWebJsonWithAnnotations("ann1", "ann2");
+    JsonObject actual = createLionWebJsonWithAnnotations("ann1", "ann3");
+
+    AssertionError e =
+        assertThrows(
+            AssertionError.class,
+            () -> SerializedJsonComparisonUtils.assertEquivalentLionWebJson(expected, actual));
+    assertTrue(e.getMessage().contains("Annotations of Node node1"));
+  }
+
   // ========== Helper Methods ==========
 
   private JsonObject createMinimalLionWebJson() {
@@ -636,6 +656,20 @@ public class SerializedJsonComparisonUtilsTest {
     JsonArray languages = new JsonArray();
     languages.add(createLanguage("lang1", "1.0"));
     json.add("languages", languages);
+    return json;
+  }
+
+  private JsonObject createLionWebJsonWithAnnotations(String... annotationIDs) {
+    JsonObject json = createMinimalLionWebJson();
+    JsonArray nodes = new JsonArray();
+    JsonObject node = createNode("node1");
+    JsonArray annotations = new JsonArray();
+    for (String annotationID : annotationIDs) {
+      annotations.add(annotationID);
+    }
+    node.add("annotations", annotations);
+    nodes.add(node);
+    json.add("nodes", nodes);
     return json;
   }
 
