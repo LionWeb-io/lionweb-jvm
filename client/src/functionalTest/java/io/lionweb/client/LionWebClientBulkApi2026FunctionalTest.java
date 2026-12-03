@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -30,7 +31,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * bulk API features.
  */
 @Testcontainers
-public class LionWebClientBulkApi2026FunctionalTest extends LionWebClientBulkApiFunctionalTest {
+public class LionWebClientBulkApi2026FunctionalTest
+    extends AbstractLionWebClientBulkApiFunctionalTest {
 
   public LionWebClientBulkApi2026FunctionalTest() {
     super(LionWebVersion.v2026_1);
@@ -103,6 +105,9 @@ public class LionWebClientBulkApi2026FunctionalTest extends LionWebClientBulkApi
 
   /** In 2026.1 createPartitions accepts partitions with descendants. */
   @Test
+  @Disabled(
+      "lionweb-server (develop, 49c2208) still implements the 2024.1 createPartitions: it rejects"
+          + " partitions with descendants with PartitionHasChildren")
   public void createPartitionsWithChildren() throws IOException {
     LionWebBulkClient client = newClientOnNewRepository("repo_createPartitionsWithChildren");
 
@@ -115,6 +120,9 @@ public class LionWebClientBulkApi2026FunctionalTest extends LionWebClientBulkApi
 
   /** In 2026.1 listPartitions returns the descendants of the partitions up to depthLimit. */
   @Test
+  @Disabled(
+      "lionweb-server (develop, 49c2208) ignores the depthLimit of listPartitions: it always"
+          + " returns only the partitions, as in 2024.1")
   public void listPartitionsWithDepthLimit() throws IOException {
     LionWebBulkClient client = newClientOnNewRepository("repo_listPartitionsWithDepthLimit");
 
