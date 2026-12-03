@@ -14,26 +14,6 @@ public interface JsonFormattingConfigurable {
   /** Sets line separator and indentation used in serialized JSON strings at once. */
   void setFormatting(JsonFormatting formatting);
 
-  /**
-   * Whether serialized JSON strings use the line separator of the local OS.
-   *
-   * @see #getLineSeparator()
-   */
-  default boolean isOsDependentEol() {
-    return getLineSeparator() == LineSeparator.SYSTEM;
-  }
-
-  /**
-   * Sets whether serialized JSON strings use the line separator of the local OS (true) or "\n"
-   * (false, the default).
-   *
-   * @deprecated use {@link #setLineSeparator(LineSeparator)}, which also supports CRLF on every OS
-   */
-  @Deprecated
-  default void setOsDependentEol(boolean osDependentEol) {
-    setLineSeparator(osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF);
-  }
-
   /** The line separator used in serialized JSON strings. {@link LineSeparator#LF} by default. */
   default LineSeparator getLineSeparator() {
     return getFormatting().getLineSeparator();

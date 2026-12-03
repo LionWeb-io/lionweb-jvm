@@ -3,7 +3,7 @@
 ### Version 1.6.1
 
 * JSON formatting options now reach the places where the library writes JSON itself (issue #590, follow-up of #316). Backward compatible:
-  * New `LineSeparator` enum (`LF`, `CRLF`, `SYSTEM`) and immutable `JsonFormatting` (line separator and `IndentationStyle`, `JsonFormatting.DEFAULT` being LF and two spaces). `JsonSerialization` and `LowLevelJsonSerialization` gain `getLineSeparator`/`setLineSeparator` and `getFormatting`/`setFormatting`. `setOsDependentEol(boolean)` is deprecated (true means `SYSTEM`, false means `LF`) in favour of `setLineSeparator`, which also allows forcing CRLF on any OS
+  * New `LineSeparator` enum (`LF`, `CRLF`, `SYSTEM`) and immutable `JsonFormatting` (line separator and `IndentationStyle`, `JsonFormatting.DEFAULT` being LF and two spaces). `JsonSerialization` and `LowLevelJsonSerialization` gain `getLineSeparator`/`setLineSeparator` and `getFormatting`/`setFormatting`. **Breaking change**: `setOsDependentEol(boolean)` and `isOsDependentEol()`, added in 1.6.0, are removed: use `setLineSeparator(LineSeparator.SYSTEM)` (or `LF`, or `CRLF`, which can now be forced on any OS) and `getLineSeparator()`
   * `JsonSerialization.saveLanguageToFile` gains overloads taking a `JsonFormatting`; the existing ones still write LF and two spaces
   * `RepoSerialization` gains `setFormatting`/`getFormatting`: when set, the JSON files written by `downloadRepoAsDirectory` and `downloadRepoAsZip` are reformatted; by default the JSON received from the repository is written unchanged
   * `emf-cli`: `import-metamodel` and `import-model` accept `--line-separator` (`lf`, `crlf`, `system`) and `--indentation` (`2`, `4`); defaults are unchanged

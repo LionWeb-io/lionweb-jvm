@@ -20,17 +20,6 @@ class SerializationUtils {
   }
 
   /**
-   * Creates a Gson instance for pretty-printing serialized JSON. By default Gson's standard pretty
-   * printing is used ("\n" newlines, {@link IndentationStyle#TwoSpaces}). When {@code
-   * osDependentEol} is true, the newline is the local OS line separator from {@link
-   * System#lineSeparator()}.
-   */
-  static Gson createPrettyPrintingGson(boolean osDependentEol, IndentationStyle indentationStyle) {
-    return createPrettyPrintingGson(
-        osDependentEol ? LineSeparator.SYSTEM : LineSeparator.LF, indentationStyle);
-  }
-
-  /**
    * Creates a Gson instance for pretty-printing serialized JSON with the given line separator and
    * indentation. With LF and {@link IndentationStyle#TwoSpaces} Gson's standard pretty printing is
    * used, with no extra work.

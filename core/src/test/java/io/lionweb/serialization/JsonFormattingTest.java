@@ -65,24 +65,6 @@ public class JsonFormattingTest {
   }
 
   @Test
-  @SuppressWarnings("deprecation")
-  public void deprecatedOsDependentEolMapsToLineSeparator() {
-    JsonSerialization js = new JsonSerialization();
-    js.setOsDependentEol(true);
-    assertEquals(LineSeparator.SYSTEM, js.getLineSeparator());
-    assertTrue(js.isOsDependentEol());
-    js.setOsDependentEol(false);
-    assertEquals(LineSeparator.LF, js.getLineSeparator());
-    assertFalse(js.isOsDependentEol());
-
-    LowLevelJsonSerialization ll = new LowLevelJsonSerialization();
-    ll.setOsDependentEol(true);
-    assertEquals(LineSeparator.SYSTEM, ll.getLineSeparator());
-    ll.setLineSeparator(LineSeparator.CRLF);
-    assertFalse(ll.isOsDependentEol());
-  }
-
-  @Test
   public void crlfOnAnyOs() {
     JsonSerialization js = serialization();
     js.setLineSeparator(LineSeparator.CRLF);
