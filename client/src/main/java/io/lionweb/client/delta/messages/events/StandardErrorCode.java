@@ -30,7 +30,16 @@ public enum StandardErrorCode {
   INDEX_CHILD_MISMATCH("indexChildMismatch"),
   MESSAGE_SYNTAX_INCORRECT("messageSyntaxIncorrect"),
   UNSUPPORTED_PROTOCOL_VERSION("unsupportedProtocolVersion"),
-  UNKNOWN_REPOSITORY("unknownRepository");
+  UNKNOWN_REPOSITORY("unknownRepository"),
+  MIXED_INFORM_ABOUT_AND_SUBSCRIBE_TO_CHANGING_PARTITIONS(
+      "mixedInformAboutAndSubscribeToChangingPartitions"),
+  INVALID_DEPTH_LIMIT("invalidDepthLimit"),
+  NO_ACTIVE_SPLIT_MESSAGE("noActiveSplitMessage"),
+  DUPLICATE_CONTINUED_CHUNK("duplicateContinuedChunk"),
+  UNKNOWN_SPLITTABLE_MESSAGE_IN_CONTINUED_CHUNK("unknownSplittableMessageInContinuedChunk"),
+  INVALID_SPLITTABLE_MESSAGE_IN_CONTINUED_CHUNK("invalidSplittableMessageInContinuedChunk"),
+  INTERRUPTED_CONTINUED_CHUNK("interruptedContinuedChunk"),
+  COMPOSITE_COMMAND_CONTAINS_SPLITTABLE("compositeCommandContainsSplittable");
 
   public final @NotNull String code;
 

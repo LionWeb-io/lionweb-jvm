@@ -7,10 +7,15 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import io.lionweb.client.delta.messages.AdditionalInfo;
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
+import io.lionweb.client.delta.messages.CustomMessage;
 import io.lionweb.client.delta.messages.DeltaCommand;
 import io.lionweb.client.delta.messages.DeltaEvent;
 import io.lionweb.client.delta.messages.DeltaQuery;
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
+import io.lionweb.client.delta.messages.commands.CustomCommand;
+import io.lionweb.client.delta.messages.events.CustomEvent;
+import io.lionweb.client.delta.messages.queries.CustomQuery;
+import io.lionweb.client.delta.messages.queries.CustomQueryResponse;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
@@ -23,6 +28,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.NotNull;
@@ -33,7 +40,13 @@ import org.jetbrains.annotations.Nullable;
  * classes.
  *
  * <p>Uses the {@code messageKind} discriminator field to determine the target type. Returns null
- * for unknown or unimplemented message kinds (custom_*, Chunked*, etc.).
+ * for unknown message kinds.
+ *
+ * <p>Custom messages (whose kind starts with {@code Custom_}) are read as {@link CustomCommand} if
+ * they have a {@code commandId}, as {@link CustomEvent} if they have a {@code sequenceNumber}, and
+ * as {@link CustomQuery} if they have a {@code queryId}: custom queries and their responses cannot
+ * be told apart, so the receiver of a response turns it into a {@link CustomQueryResponse} with
+ * {@link CustomQuery#toResponse()}.
  *
  * <p>The map from messageKind to class is built once at class-load time by scanning the {@code
  * io.lionweb.client.delta.messages} package. For every concrete subclass of {@link DeltaCommand},
@@ -51,6 +64,7 @@ public class DeltaMessageSerialization {
     "commands.partitions.DeletePartition",
     "commands.ChangeClassifier",
     "commands.CompositeCommand",
+    "commands.ContinuedCommand",
     "commands.children.AddChild",
     "commands.children.DeleteChild",
     "commands.children.MoveChildInSameContainmentInSameParent",
@@ -77,6 +91,7 @@ public class DeltaMessageSerialization {
     "events.partitions.PartitionDeleted",
     "events.ClassifierChanged",
     "events.CompositeEvent",
+    "events.ContinuedEvent",
     "events.ErrorEvent",
     "events.NoOp",
     "events.children.ChildAdded",
@@ -114,6 +129,7 @@ public class DeltaMessageSerialization {
     "queries.GetAvailableIdsRequest",
     "queries.GetAvailableIdsResponse",
     "queries.ErrorResponse",
+    "queries.ContinuedQueryResponse",
     "queries.InformAboutChangingPartitionsRequest",
     "queries.InformAboutChangingPartitionsResponse",
     "queries.subscriptions.SubscribeToPartitionContentsRequest",
@@ -243,9 +259,34 @@ public class DeltaMessageSerialization {
     String kind = kindElement.getAsString();
     Class<?> targetClass = KIND_TO_CLASS.get(kind);
     if (targetClass == null) {
-      return null;
+      targetClass = customMessageClass(kind, obj, Object.class);
+      if (targetClass == null) {
+        return null;
+      }
     }
     return gson.fromJson(element, targetClass);
+  }
+
+  /**
+   * The class used to read a custom message of the given kind, if it is a subclass of the given
+   * one; null if the message is not a custom message of such category.
+   */
+  private static @Nullable Class<?> customMessageClass(
+      @NotNull String kind, @NotNull JsonObject obj, @NotNull Class<?> baseType) {
+    if (!CustomMessage.isCustomMessageKind(kind)) {
+      return null;
+    }
+    Class<?> result;
+    if (obj.has("commandId")) {
+      result = CustomCommand.class;
+    } else if (obj.has("sequenceNumber")) {
+      result = CustomEvent.class;
+    } else if (obj.has("queryId")) {
+      result = CustomQuery.class;
+    } else {
+      return null;
+    }
+    return baseType.isAssignableFrom(result) ? result : null;
   }
 
   // ===================================================================
@@ -270,6 +311,14 @@ public class DeltaMessageSerialization {
       }
       if (DeltaEvent.class == raw || BaseDeltaEvent.class == raw) {
         return (TypeAdapter<T>) createPolymorphicAdapter(gson, DeltaEvent.class);
+      }
+
+      // Custom messages: messageKind is a member of the message, extra members are its content
+      if (CustomCommand.class == raw
+          || CustomEvent.class == raw
+          || CustomQuery.class == raw
+          || CustomQueryResponse.class == raw) {
+        return (TypeAdapter<T>) new CustomMessageAdapter(gson, raw);
       }
 
       // AdditionalInfo — distribute field is optional: omit when null, include when false/true
@@ -330,6 +379,7 @@ public class DeltaMessageSerialization {
           if (kindElem == null || kindElem.isJsonNull()) return null;
           String kind = kindElem.getAsString();
           Class<?> targetClass = KIND_TO_CLASS.get(kind);
+          if (targetClass == null) targetClass = customMessageClass(kind, obj, baseType);
           if (targetClass == null || !baseType.isAssignableFrom(targetClass)) return null;
           @SuppressWarnings("unchecked")
           T result = (T) gson.fromJson(obj, targetClass);
@@ -384,6 +434,137 @@ public class DeltaMessageSerialization {
           return delegate.read(in);
         }
       };
+    }
+  }
+
+  // ===================================================================
+  // TypeAdapter for custom messages
+  // ===================================================================
+
+  /**
+   * Reads and writes the custom messages: the members required for their category are mapped to the
+   * fields of the message, all the others are kept in its content.
+   */
+  private static final class CustomMessageAdapter extends TypeAdapter<Object> {
+    private static final Set<String> RESERVED =
+        new HashSet<>(
+            java.util.Arrays.asList(
+                "messageKind",
+                "commandId",
+                "queryId",
+                "sequenceNumber",
+                "originCommands",
+                "additionalInfos"));
+
+    private final Class<?> type;
+    private final TypeAdapter<JsonElement> elementAdapter;
+    private final TypeAdapter<List<AdditionalInfo>> additionalInfosAdapter;
+    private final TypeAdapter<List<CommandSource>> commandSourcesAdapter;
+
+    CustomMessageAdapter(Gson gson, Class<?> type) {
+      this.type = type;
+      this.elementAdapter = gson.getAdapter(JsonElement.class);
+      this.additionalInfosAdapter = gson.getAdapter(new TypeToken<List<AdditionalInfo>>() {});
+      this.commandSourcesAdapter = gson.getAdapter(new TypeToken<List<CommandSource>>() {});
+    }
+
+    @Override
+    public void write(JsonWriter out, Object value) throws IOException {
+      if (value == null) {
+        out.nullValue();
+        return;
+      }
+      CustomMessage message = (CustomMessage) value;
+      out.beginObject();
+      out.name("messageKind").value(message.getMessageKind());
+      for (Map.Entry<String, JsonElement> entry : message.getContent().entrySet()) {
+        if (!RESERVED.contains(entry.getKey())) {
+          out.name(entry.getKey());
+          elementAdapter.write(out, entry.getValue());
+        }
+      }
+      List<AdditionalInfo> additionalInfos;
+      if (value instanceof CustomCommand) {
+        CustomCommand command = (CustomCommand) value;
+        out.name("commandId").value(command.commandId);
+        additionalInfos = command.additionalInfos;
+      } else if (value instanceof CustomEvent) {
+        CustomEvent event = (CustomEvent) value;
+        out.name("originCommands");
+        commandSourcesAdapter.write(out, event.originCommands);
+        out.name("sequenceNumber").value(event.sequenceNumber);
+        additionalInfos = event.additionalInfos;
+      } else if (value instanceof CustomQuery) {
+        CustomQuery query = (CustomQuery) value;
+        out.name("queryId").value(query.queryId);
+        additionalInfos = query.additionalInfos;
+      } else {
+        CustomQueryResponse response = (CustomQueryResponse) value;
+        out.name("queryId").value(response.queryId);
+        additionalInfos = response.additionalInfos;
+      }
+      out.name("additionalInfos");
+      additionalInfosAdapter.write(out, additionalInfos);
+      out.endObject();
+    }
+
+    @Override
+    public Object read(JsonReader in) throws IOException {
+      if (in.peek() == JsonToken.NULL) {
+        in.nextNull();
+        return null;
+      }
+      JsonObject o = JsonParser.parseReader(in).getAsJsonObject();
+      String kind = str(o, "messageKind");
+      JsonObject content = new JsonObject();
+      for (Map.Entry<String, JsonElement> entry : o.entrySet()) {
+        if (!RESERVED.contains(entry.getKey())) {
+          content.add(entry.getKey(), entry.getValue());
+        }
+      }
+      List<AdditionalInfo> additionalInfos;
+      Object result;
+      if (type == CustomCommand.class) {
+        CustomCommand command = new CustomCommand(required(o, "commandId"), kind, content);
+        additionalInfos = command.additionalInfos;
+        result = command;
+      } else if (type == CustomEvent.class) {
+        JsonElement sequenceNumber = o.get("sequenceNumber");
+        if (sequenceNumber == null || sequenceNumber.isJsonNull()) {
+          throw new JsonParseException("Custom event without sequenceNumber");
+        }
+        CustomEvent event = new CustomEvent(sequenceNumber.getAsInt(), kind, content);
+        JsonElement origins = o.get("originCommands");
+        if (origins != null && !origins.isJsonNull()) {
+          List<CommandSource> sources = commandSourcesAdapter.fromJsonTree(origins);
+          if (sources != null) event.originCommands.addAll(sources);
+        }
+        additionalInfos = event.additionalInfos;
+        result = event;
+      } else if (type == CustomQuery.class) {
+        CustomQuery query = new CustomQuery(required(o, "queryId"), kind, content);
+        additionalInfos = query.additionalInfos;
+        result = query;
+      } else {
+        CustomQueryResponse response =
+            new CustomQueryResponse(required(o, "queryId"), kind, content);
+        additionalInfos = response.additionalInfos;
+        result = response;
+      }
+      JsonElement infos = o.get("additionalInfos");
+      if (infos != null && !infos.isJsonNull()) {
+        List<AdditionalInfo> read = additionalInfosAdapter.fromJsonTree(infos);
+        if (read != null) additionalInfos.addAll(read);
+      }
+      return result;
+    }
+
+    private static String required(JsonObject o, String key) {
+      String value = str(o, key);
+      if (value == null) {
+        throw new JsonParseException("Custom message without " + key);
+      }
+      return value;
     }
   }
 
