@@ -19,7 +19,7 @@ the same name (the support for 2026.1 is tracked in
   [Composite commands](#composite-commands-are-applied-atomically),
   [Structural validation only](#the-in-memory-repository-validates-delta-commands-structurally-only),
   [Subscribing twice](#subscribing-twice-to-a-partition-or-unsubscribing-from-a-partition-not-subscribed-to-is-not-an-error)
-- Bulk API: HTTP binding of command ids and additional infos (added with the bulk API 2026.1 support)
+- Bulk API: [HTTP binding of command ids and additional infos](#bulk-api-20261-http-binding-of-command-ids-and-additional-infos)
 
 The other deviations are not specific to 2026.1.
 
