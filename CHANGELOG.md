@@ -2,6 +2,7 @@
 
 ### Version 1.6.0
 
+* Support for LionWeb 2026.1 (umbrella issue #450): `LionWebVersion.v2026_1` (see also 1.5.2), the 2026.1 serialization rules, the Delta protocol 2026.1 (participations, sequence numbers, all queries, commands and events, error codes and command validation, `NoOp` and additional infos) and the 2026.1 bulk API (command ids, additional infos, `depthLimit` of `listPartitions`). `LionWebVersion.currentVersion` remains 2024.1. The 2026.1 deviations we chose to keep are listed in `SPEC_DEVIATIONS.md`. Breaking changes are marked as such below
 * Delta protocol, repository side: participations, sequence numbers and event routing follow the LionWeb Delta protocol 2026.1 (issue #473 and the server part of #471):
   * The participation is bound to the connection: each `DeltaChannel` monitored by `InMemoryServer.monitorDeltaChannel` is one connection, bound to a participation by `SignOnRequest` and `ReconnectRequest`. Commands and subscriptions received through a channel are attributed to its participation; a command whose participation id is not the one bound to the channel is rejected with `invalidParticipation`. Several participations no longer share the state of a channel (before, the last one signing on through a channel took it over, and SignOff ended the wrong one)
   * Each participation has its own event sequence numbers, starting at 1 and without gaps, assigned when the event is sent, in the order in which the commands are applied (before, each channel had one counter shared by all participations)
