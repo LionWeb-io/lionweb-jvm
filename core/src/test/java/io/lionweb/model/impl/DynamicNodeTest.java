@@ -1200,6 +1200,40 @@ public class DynamicNodeTest {
   }
 
   @Test
+  public void testSetReferenceValuesOnObservedNodeWithoutValues() {
+    DynamicNode n1 = new DynamicNode("n1", MyNodeWithReferences.CONCEPT);
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+    Reference r2 = n1.getClassifier().getReferenceByName("r2");
+    DynamicNode target1 = new DynamicNode("target1", MyNodeWithReferences.CONCEPT);
+    DynamicNode target2 = new DynamicNode("target2", MyNodeWithReferences.CONCEPT);
+
+    // No value was ever set for the reference: this used to cause a NullPointerException
+    n1.setReferenceValues(r2, Collections.singletonList(new ReferenceValue(target1, "target1")));
+    assertEquals(1, n1.getReferenceValues(r2).size());
+    assertEquals(1, observer.getRecords().size());
+    assertInstanceOf(
+        MockPartitionObserver.ReferenceAddedRecord.class, observer.getRecords().get(0));
+
+    // The list given is not retained: more values can be added, also when it is immutable
+    n1.addReferenceValue(r2, new ReferenceValue(target2, "target2"));
+    assertEquals(2, n1.getReferenceValues(r2).size());
+    observer.clearRecords();
+
+    // Removals are notified from the last to the first, with the index each value has when removed
+    n1.setReferenceValues(r2, Collections.emptyList());
+    assertEquals(0, n1.getReferenceValues(r2).size());
+    assertEquals(2, observer.getRecords().size());
+    MockPartitionObserver.ReferenceRemovedRecord first =
+        (MockPartitionObserver.ReferenceRemovedRecord) observer.getRecords().get(0);
+    MockPartitionObserver.ReferenceRemovedRecord second =
+        (MockPartitionObserver.ReferenceRemovedRecord) observer.getRecords().get(1);
+    assertEquals(1, first.index);
+    assertEquals(0, second.index);
+    observer.clearRecords();
+  }
+
+  @Test
   public void testSetReferenceValues() {
     DynamicNode n1 = new DynamicNode("n1", MyNodeWithReferences.CONCEPT);
     MockPartitionObserver observer = new MockPartitionObserver();

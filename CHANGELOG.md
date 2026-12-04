@@ -1,5 +1,12 @@
 # Changelog
 
+### Version 1.6.2
+
+* Changes driven by running the delta client against the C# repository in lionweb-integration-testing:
+  * New `DeltaClient.addPartition(Node)`, which creates a partition in the repository and monitors it, and `DeltaClient.monitorPartition(Node, boolean subscribe)`. They permit monitoring a partition without sending a `SubscribeToPartitionContents` query, for the partitions the participation is already subscribed to: the ones it creates and, after `SubscribeToChangingPartitions`, the ones created by others. `sendAddPartitionCommand` followed by `monitorPartition(Node)` sent a superfluous subscription, which other repositories reject
+  * **Behavior change**: a required boolean property of a `DynamicNode` or `DynamicAnnotationInstance` which was never set is no longer serialized as `false`: it is serialized as missing (or not at all, depending on the serialization settings), as other LionWeb implementations consider a property serialized as `false` as explicitly set. `getPropertyValue` still returns false for it. A required boolean property explicitly set to false is now stored, and serialized as `false` (before, it was treated as never set). New `DynamicClassifierInstance.hasPropertyValue(Property)`
+  * Fix `DynamicClassifierInstance.setReferenceValues` throwing a `NullPointerException` on an observed node when no value was ever set for the reference. The removals are now notified to the partition observer from the last value to the first, so that each index is the one the value has when it is removed, and the list received is copied instead of being retained (it could be immutable)
+
 ### Version 1.6.1
 
 * JSON formatting options now reach the places where the library writes JSON itself (issue #590, follow-up of #316):

@@ -67,6 +67,16 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
     return storedValue;
   }
 
+  /**
+   * Tells whether a value was set for the given property. For a required boolean property without a
+   * value {@link #getPropertyValue(Property)} returns false, while this method tells that no value
+   * was set.
+   */
+  public boolean hasPropertyValue(@Nonnull Property property) {
+    Objects.requireNonNull(property, "Property should not be null");
+    return propertyValues.get(property.getKey()) != null;
+  }
+
   @Override
   public void setPropertyValue(@Nonnull Property property, @Nullable Object value) {
     Objects.requireNonNull(property, "Property should not be null");
@@ -78,9 +88,10 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       partitionObserverCache.propertyChanged(
           this, property, propertyValues.get(property.getKey()), value);
     }
-    if ((value == null || value == Boolean.FALSE) && property.isRequired()) {
-      // We remove values corresponding to default values, so that comparisons of instances of
-      // DynamicNode can be simplified
+    if (value == null && property.isRequired()) {
+      // We do not keep track of missing values, so that comparisons of instances of DynamicNode
+      // can be simplified. A required boolean property explicitly set to false is kept instead, as
+      // it is serialized as false, while a value which was never set is serialized as missing
       propertyValues.remove(property.getKey());
     } else {
       propertyValues.put(property.getKey(), value);
@@ -306,11 +317,16 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
     initReferences();
     if (partitionObserverCache != null) {
       List<ReferenceValue> current = referenceValues.get(reference.getKey());
-      for (int i = 0; i < current.size(); i++) {
-        partitionObserverCache.referenceValueRemoved(this, reference, i, current.get(i));
+      if (current != null) {
+        // Removals are notified from the last value to the first, so that each index is the one
+        // the value has when it is removed
+        for (int i = current.size() - 1; i >= 0; i--) {
+          partitionObserverCache.referenceValueRemoved(this, reference, i, current.get(i));
+        }
       }
     }
-    referenceValues.put(reference.getKey(), (List<ReferenceValue>) values);
+    // The values are copied: the list received may be immutable, or changed later by the caller
+    referenceValues.put(reference.getKey(), new ArrayList<>(values));
     if (partitionObserverCache != null) {
       for (int i = 0; i < values.size(); i++) {
         partitionObserverCache.referenceValueAdded(this, reference, i, values.get(i));

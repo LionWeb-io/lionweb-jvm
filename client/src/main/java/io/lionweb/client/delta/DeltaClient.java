@@ -195,14 +195,46 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * concerning it. If the client is not yet connected, the subscription is performed upon sign-on.
    */
   public void monitorPartition(@NotNull Node partition) {
+    monitorPartition(partition, true);
+  }
+
+  /**
+   * It is the responsibility of the caller to ensure that the partition is initially in sync with
+   * the server.
+   *
+   * @param partition the partition to monitor
+   * @param subscribe whether the client should subscribe to the contents of the partition (if the
+   *     client is not yet connected, the subscription is performed upon sign-on). Pass false when
+   *     the participation is already subscribed to the partition: the repository subscribes a
+   *     participation to the partitions it creates and, after a {@code
+   *     SubscribeToChangingPartitions} query, to the partitions created by others. Subscribing
+   *     again is superfluous, and repositories may reject it.
+   */
+  public void monitorPartition(@NotNull Node partition, boolean subscribe) {
     Objects.requireNonNull(partition, "partition should not be null");
     synchronized (partition) {
       monitorTree(partition);
       partition.registerPartitionObserver(observer);
     }
-    if (monitoredPartitions.add(partition.getID()) && state == ParticipationState.CONNECTED) {
+    if (monitoredPartitions.add(partition.getID())
+        && subscribe
+        && state == ParticipationState.CONNECTED) {
       subscribeToMonitoredPartition(partition.getID());
     }
+  }
+
+  /**
+   * Creates the given partition in the repository and monitors it, so that the following changes to
+   * it are sent to the repository and the changes made by others are applied to it. The client does
+   * not subscribe to the contents of the partition, as the repository subscribes a participation to
+   * the partitions it creates.
+   *
+   * @param partition the root node of the partition to add
+   */
+  public void addPartition(@NotNull Node partition) {
+    Objects.requireNonNull(partition, "partition must not be null");
+    sendAddPartitionCommand(partition);
+    monitorPartition(partition, false);
   }
 
   /**

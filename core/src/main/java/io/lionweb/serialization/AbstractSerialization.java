@@ -8,6 +8,7 @@ import io.lionweb.api.LocalClassifierInstanceResolver;
 import io.lionweb.language.*;
 import io.lionweb.model.*;
 import io.lionweb.model.impl.AbstractClassifierInstance;
+import io.lionweb.model.impl.DynamicClassifierInstance;
 import io.lionweb.serialization.data.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -393,7 +394,14 @@ public abstract class AbstractSerialization {
         .allProperties(classifierInstance.getClassifier())
         .forEach(
             property -> {
-              Object propertyValue = classifierInstance.getPropertyValue(property);
+              // The value of a required boolean property which was never set is read as false
+              // from dynamic instances: it is serialized as missing, not as false
+              Object propertyValue =
+                  classifierInstance instanceof DynamicClassifierInstance
+                          && !((DynamicClassifierInstance<?>) classifierInstance)
+                              .hasPropertyValue(property)
+                      ? null
+                      : classifierInstance.getPropertyValue(property);
               if (serializeEmptyFeatures || propertyValue != null) {
                 SerializedPropertyValue serializedValue =
                     SerializedPropertyValue.get(
