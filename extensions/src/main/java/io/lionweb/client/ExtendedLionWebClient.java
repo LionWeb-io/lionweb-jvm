@@ -20,10 +20,7 @@ public class ExtendedLionWebClient extends LionWebBulkClient implements Addition
 
   private final ClientForAdditionalAPIs additionalAPIs;
 
-  // FIXME: this should be static, as it does not use the enclosing instance, but changing it is an
-  // API change: today it can only be created from an existing client (client.new Builder()).
-  @SuppressWarnings("ClassCanBeStatic")
-  public class Builder extends LionWebBulkClient.Builder {
+  public static class Builder extends LionWebBulkClient.Builder {
     @Override
     public ExtendedLionWebClient build() {
       ExtendedLionWebClient client =
