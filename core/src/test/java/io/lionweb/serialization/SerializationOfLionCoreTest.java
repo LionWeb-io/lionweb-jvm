@@ -92,6 +92,19 @@ public class SerializationOfLionCoreTest extends SerializationTest {
             .filter(n -> "-id-Interface-extends".equals(n.getID()))
             .findFirst()
             .get();
+    assertEquals(
+        MetaPointer.get("LionCore-M3", "2023.1", "Reference"),
+        LionCore_M3_Interface_extends.getClassifier());
+    assertEquals("-id-Interface", LionCore_M3_Interface_extends.getParentNodeID());
+    assertEquals(
+        "extends", LionCore_M3_Interface_extends.getPropertyValue("LionCore-builtins-INamed-name"));
+    assertEquals("Interface-extends", LionCore_M3_Interface_extends.getPropertyValue("IKeyed-key"));
+    assertEquals("true", LionCore_M3_Interface_extends.getPropertyValue("Link-multiple"));
+    assertEquals("true", LionCore_M3_Interface_extends.getPropertyValue("Feature-optional"));
+    assertEquals(1, LionCore_M3_Interface_extends.getReferenceValues("Link-type").size());
+    assertEquals(
+        "-id-Interface",
+        LionCore_M3_Interface_extends.getReferenceValues("Link-type").get(0).getReference());
   }
 
   @Test
@@ -162,6 +175,22 @@ public class SerializationOfLionCoreTest extends SerializationTest {
             .filter(n -> "-id-Interface-extends-2024-1".equals(n.getID()))
             .findFirst()
             .get();
+    assertEquals(
+        MetaPointer.get("LionCore-M3", "2024.1", "Reference"),
+        LionCore_M3_Interface_extends.getClassifier());
+    assertEquals("-id-Interface-2024-1", LionCore_M3_Interface_extends.getParentNodeID());
+    assertEquals(
+        "extends", LionCore_M3_Interface_extends.getPropertyValue("LionCore-builtins-INamed-name"));
+    assertEquals("Interface-extends", LionCore_M3_Interface_extends.getPropertyValue("IKeyed-key"));
+    assertEquals("true", LionCore_M3_Interface_extends.getPropertyValue("Link-multiple"));
+    assertEquals("true", LionCore_M3_Interface_extends.getPropertyValue("Feature-optional"));
+    // From 2024.1, references to M3 elements carry no target id and are resolved through the
+    // qualified resolveInfo
+    assertEquals(1, LionCore_M3_Interface_extends.getReferenceValues("Link-type").size());
+    SerializedReferenceValue.Entry linkType =
+        LionCore_M3_Interface_extends.getReferenceValues("Link-type").get(0);
+    assertNull(linkType.getReference());
+    assertEquals("LionWeb.LionCore_M3.Interface", linkType.getResolveInfo());
   }
 
   @Test
@@ -184,6 +213,7 @@ public class SerializationOfLionCoreTest extends SerializationTest {
         new LowLevelJsonSerialization().deserializeSerializationBlock(jsonElement);
     List<SerializedClassifierInstance> deserializedSerializedClassifierInstanceData =
         serializationChunk.getClassifierInstances();
+    assertEquals(35, deserializedSerializedClassifierInstanceData.size());
 
     SerializedClassifierInstance lioncore = serializationChunk.getInstanceByID("-id-LionCore-M3");
     assertEquals(

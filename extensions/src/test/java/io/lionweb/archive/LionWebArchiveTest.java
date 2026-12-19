@@ -52,9 +52,9 @@ public class LionWebArchiveTest {
     Role salesman = acme.addRole("r-4", "Salesman");
     salesman.setSalaryBand(30_000, 80_000);
 
-    Department marketing = acme.addDepartment("d-1", "Marketing");
+    acme.addDepartment("d-1", "Marketing");
     Department sales = acme.addDepartment("d-2", "Sales");
-    Department production = acme.addDepartment("d-3", "Production");
+    acme.addDepartment("d-3", "Production");
 
     Employee employee1 = acme.addEmployee("e-1", "Gino", "De pinis");
     employee1.addRole(ceo);

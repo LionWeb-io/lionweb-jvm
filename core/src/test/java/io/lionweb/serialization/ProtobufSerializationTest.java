@@ -281,8 +281,8 @@ public class ProtobufSerializationTest extends SerializationTest {
     Annotation metaAnn = new Annotation(metaLang, "metaAnn", "metaAnn", "metaAnn");
 
     Language l = new Language("l", "l", "l", "1");
-    Annotation a1 = new Annotation(l, "a1", "a1", "a1");
-    Annotation a2 = new Annotation(l, "a2", "a2", "a2");
+    new Annotation(l, "a1", "a1", "a1");
+    new Annotation(l, "a2", "a2", "a2");
     Concept c = new Concept(l, "c", "c", "c");
     DynamicAnnotationInstance ann = new DynamicAnnotationInstance("metaAnn_1", metaAnn, c);
     c.addAnnotation(ann);
@@ -342,8 +342,8 @@ public class ProtobufSerializationTest extends SerializationTest {
     l.setKey("l");
     l.setID("l");
     l.setVersion("1");
-    Annotation a1 = new Annotation(l, "a1", "a1", "a1");
-    Annotation a2 = new Annotation(l, "a2", "a2", "a2");
+    new Annotation(l, "a1", "a1", "a1");
+    new Annotation(l, "a2", "a2", "a2");
     Concept c = new Concept(l, "c", "c", "c");
     DynamicAnnotationInstance ann = new DynamicAnnotationInstance("metaAnn_1", metaAnn, c);
     c.addAnnotation(ann);
@@ -370,9 +370,9 @@ public class ProtobufSerializationTest extends SerializationTest {
     Concept c = new Concept(l, "c", "c", "c");
 
     DynamicNode n1 = new DynamicNode("n1", c);
-    AnnotationInstance a1_1 = new DynamicAnnotationInstance("a1_1", a1, n1);
-    AnnotationInstance a1_2 = new DynamicAnnotationInstance("a1_2", a1, n1);
-    AnnotationInstance a2_3 = new DynamicAnnotationInstance("a2_3", a2, n1);
+    new DynamicAnnotationInstance("a1_1", a1, n1);
+    new DynamicAnnotationInstance("a1_2", a1, n1);
+    new DynamicAnnotationInstance("a2_3", a2, n1);
 
     ProtoBufSerialization serialization =
         SerializationProvider.getStandardProtoBufSerialization(LionWebVersion.v2023_1);
@@ -406,8 +406,8 @@ public class ProtobufSerializationTest extends SerializationTest {
     l.setKey("l");
     l.setID("l");
     l.setVersion("1");
-    Annotation a1 = new Annotation(l, "a1", "a1", "a1");
-    Annotation a2 = new Annotation(l, "a2", "a2", "a2");
+    new Annotation(l, "a1", "a1", "a1");
+    new Annotation(l, "a2", "a2", "a2");
     Concept c = new Concept(l, "c", "c", "c");
     DynamicAnnotationInstance ann = new DynamicAnnotationInstance("metaAnn_1", metaAnn, c);
     c.addAnnotation(ann);

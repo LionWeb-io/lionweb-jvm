@@ -58,7 +58,14 @@ public final class ResponseMessage {
       @NotNull String message,
       @Nullable Map<String, String> data,
       boolean distribute,
-      boolean owned) {
+      // Never read, and every caller passes true: it only gives this constructor a signature
+      // different from the public (String, String, Map, boolean) one. Alternatives considered:
+      // - a different parameter order: works, but two constructors with the same parameters in
+      //   another order are easy to mix up;
+      // - a static factory: it would still need a constructor that does not copy the map;
+      // - always going through the public constructor: one more copy of the map for each message
+      //   parsed from a response, which this constructor exists to avoid.
+      @SuppressWarnings("UnusedVariable") boolean owned) {
     Objects.requireNonNull(kind, "kind must not be null");
     Objects.requireNonNull(message, "message must not be null");
     this.kind = kind;

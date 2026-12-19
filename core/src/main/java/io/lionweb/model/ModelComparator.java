@@ -370,7 +370,6 @@ public class ModelComparator {
   }
 
   private void compareAnnotations(
-      Classifier<?> concept,
       ClassifierInstance<?> nodeA,
       ClassifierInstance<?> nodeB,
       ComparisonResult comparisonResult,
@@ -399,7 +398,7 @@ public class ModelComparator {
         compareProperties(concept, nodeA, nodeB, comparisonResult, context);
         compareReferences(concept, nodeA, nodeB, comparisonResult, context);
         compareContainments(concept, nodeA, nodeB, comparisonResult, context);
-        compareAnnotations(concept, nodeA, nodeB, comparisonResult, context);
+        compareAnnotations(nodeA, nodeB, comparisonResult, context);
       } else {
         comparisonResult.markDifferentConcept(
             context, nodeA.getID(), nodeA.getClassifier().getID(), nodeB.getClassifier().getID());
@@ -424,7 +423,7 @@ public class ModelComparator {
         compareProperties(concept, nodeA, nodeB, comparisonResult, context);
         compareReferences(concept, nodeA, nodeB, comparisonResult, context);
         compareContainments(concept, nodeA, nodeB, comparisonResult, context);
-        compareAnnotations(concept, nodeA, nodeB, comparisonResult, context);
+        compareAnnotations(nodeA, nodeB, comparisonResult, context);
       } else {
         comparisonResult.markDifferentConcept(
             context, nodeA.getID(), nodeA.getClassifier().getID(), nodeB.getClassifier().getID());

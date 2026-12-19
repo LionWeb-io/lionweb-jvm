@@ -58,7 +58,6 @@ public class DeltaCommandValidationTest extends AbstractDeltaProtocolTest {
 
   private static final MetaPointer PART = MetaPointer.get("v-lang", "1", "Part");
   private static final MetaPointer ITEM = MetaPointer.get("v-lang", "1", "Item");
-  private static final MetaPointer OTHER_ITEM = MetaPointer.get("v-lang", "1", "OtherItem");
   private static final MetaPointer NOTE = MetaPointer.get("v-lang", "1", "Note");
   private static final MetaPointer CH = MetaPointer.get("v-lang", "1", "children");
   private static final MetaPointer OTHER = MetaPointer.get("v-lang", "1", "other");

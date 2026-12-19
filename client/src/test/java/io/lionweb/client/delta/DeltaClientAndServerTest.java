@@ -74,8 +74,6 @@ public class DeltaClientAndServerTest extends AbstractDeltaProtocolTest {
     server.createRepository(
         new RepositoryConfiguration("MyRepo", LionWebVersion.v2024_1, HistorySupport.DISABLED));
 
-    JsonSerialization serialization =
-        SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2024_1);
     Language language1 = new Language("Language A", "lang-a", "lang-a-key");
     // We do NOT create the partition on the repository
 

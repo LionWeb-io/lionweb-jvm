@@ -83,6 +83,21 @@ public class EMFMetamodelExporterTest {
                 .filter(e -> e.getName().equals("Library"))
                 .findFirst()
                 .get();
+    assertEquals("Library", library.getName());
+    assertEquals(false, library.isAbstract());
+    assertEquals(false, library.isInterface());
+    assertEquals(2, library.getEStructuralFeatures().size());
+
+    EAttribute libraryName = (EAttribute) library.getEStructuralFeature("name");
+    assertEquals(1, libraryName.getLowerBound());
+    assertEquals(1, libraryName.getUpperBound());
+    assertEquals(EcorePackage.eINSTANCE.getEString(), libraryName.getEType());
+
+    EReference libraryBooks = (EReference) library.getEStructuralFeature("books");
+    assertEquals(true, libraryBooks.isContainment());
+    assertEquals(0, libraryBooks.getLowerBound());
+    assertEquals(-1, libraryBooks.getUpperBound());
+    assertEquals(book, libraryBooks.getEType());
 
     EClass specialistBookWriter =
         (EClass)

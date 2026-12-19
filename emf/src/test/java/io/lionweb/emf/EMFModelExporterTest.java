@@ -83,6 +83,34 @@ public class EMFModelExporterTest {
 
     EMFModelExporter emfExporter = new EMFModelExporter(LionWebVersion.v2023_1);
     Resource resource = emfExporter.exportResource(roots);
+
+    assertEquals(1, resource.getContents().size());
+    EObject file = resource.getContents().get(0);
+    assertEquals("PropertiesFile", file.eClass().getName());
+    List<?> props = (List<?>) file.eGet(file.eClass().getEStructuralFeature("props"));
+    assertEquals(3, props.size());
+    EObject integerProp = (EObject) props.get(0);
+    EObject booleanProp = (EObject) props.get(1);
+    EObject stringProp = (EObject) props.get(2);
+
+    // Property.value is a single containment: it is exported as one EObject, not as a list
+    EObject intValue =
+        (EObject) integerProp.eGet(integerProp.eClass().getEStructuralFeature("value"));
+    assertEquals("IntValue", intValue.eClass().getName());
+    assertEquals(integerProp, intValue.eContainer());
+    assertEquals("1", intValue.eGet(intValue.eClass().getEStructuralFeature("value")));
+
+    EObject boolValue =
+        (EObject) booleanProp.eGet(booleanProp.eClass().getEStructuralFeature("value"));
+    assertEquals("BooleanValue", boolValue.eClass().getName());
+    assertEquals(true, boolValue.eGet(boolValue.eClass().getEStructuralFeature("value")));
+
+    EObject stringValue =
+        (EObject) stringProp.eGet(stringProp.eClass().getEStructuralFeature("value"));
+    assertEquals("StringValue", stringValue.eClass().getName());
+    assertEquals(
+        "Hello, StarLasu, MPS, and Freon!",
+        stringValue.eGet(stringValue.eClass().getEStructuralFeature("value")));
   }
 
   @Test
