@@ -155,7 +155,7 @@ public class LanguageEntitiesToEElementsMapping {
     return eClassesToAnnotations.get(eClass);
   }
 
-  public EClassifier getCorrespondingEClass(Classifier type) {
+  public EClassifier getCorrespondingEClass(Classifier<?> type) {
     if (!knows(type)) {
       if (languagesToEPackages.containsKey(type.getLanguage())) {
         throw new IllegalStateException(
@@ -214,7 +214,7 @@ public class LanguageEntitiesToEElementsMapping {
     return enumerationsToEEnums.get(enumeration);
   }
 
-  public EDataType getCorrespondingEDataType(DataType dataType) {
+  public EDataType getCorrespondingEDataType(DataType<?> dataType) {
     if (dataType instanceof Enumeration) {
       return getCorrespondingEEnum((Enumeration) dataType);
     }
@@ -235,6 +235,8 @@ public class LanguageEntitiesToEElementsMapping {
     return primitiveTypesToEDataTypes.get(dataType);
   }
 
+  // The raw return type is part of the public API
+  @SuppressWarnings("rawtypes")
   public DataType getCorrespondingDataType(EDataType eDataType) {
     if (eDataType instanceof EEnum) {
       return getCorrespondingEnumeration((EEnum) eDataType);
@@ -282,10 +284,10 @@ public class LanguageEntitiesToEElementsMapping {
   }
 
   public void registerMapping(Language language, EPackage ePackage) {
-    for (LanguageEntity entity : language.getElements()) {
+    for (LanguageEntity<?> entity : language.getElements()) {
       EClassifier eClassifier = ePackage.getEClassifier(entity.getName());
       if (entity instanceof Classifier) {
-        Classifier classifier = (Classifier) entity;
+        Classifier<?> classifier = (Classifier<?>) entity;
         if (eClassifier != null && knows(classifier)) {
           EClassifier correspondingEClass = getCorrespondingEClass(classifier);
           if (!eClassifier.equals(correspondingEClass)) {
@@ -340,12 +342,14 @@ public class LanguageEntitiesToEElementsMapping {
         || eClassesToAnnotations.containsKey(eClassifier);
   }
 
-  public boolean knows(Classifier classifier) {
+  public boolean knows(Classifier<?> classifier) {
     return conceptsToEClasses.containsKey(classifier)
         || interfacesToEClasses.containsKey(classifier)
         || annotationsToEClasses.containsKey(classifier);
   }
 
+  // The raw return type is part of the public API
+  @SuppressWarnings("rawtypes")
   public @Nullable Classifier getCorrespondingClassifier(EClassifier eClassifier) {
     if (eClassesToConcepts.containsKey(eClassifier)) {
       return eClassesToConcepts.get(eClassifier);

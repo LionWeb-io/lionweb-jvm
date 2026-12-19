@@ -50,17 +50,16 @@ public class EMFModelExporterTest {
         "Language Engineering Library",
         library.eGet(library.eClass().getEStructuralFeature("name")));
     assertEquals(2, library.eContents().size());
-    List<EObject> books =
-        (List<EObject>) library.eGet(library.eClass().getEStructuralFeature("books"));
+    List<?> books = (List<?>) library.eGet(library.eClass().getEStructuralFeature("books"));
     assertEquals(2, books.size());
 
-    EObject de = books.get(0);
+    EObject de = (EObject) books.get(0);
     assertEquals("Book", de.eClass().getName());
     assertEquals("DSL Engineering", de.eGet(de.eClass().getEStructuralFeature("title")));
     assertEquals(558, de.eGet(de.eClass().getEStructuralFeature("pages")));
     assertEquals(mv, de.eGet(de.eClass().getEStructuralFeature("author")));
 
-    EObject bfd = books.get(1);
+    EObject bfd = (EObject) books.get(1);
     assertEquals("Book", bfd.eClass().getName());
     assertEquals("Business-Friendly DSLs", bfd.eGet(de.eClass().getEStructuralFeature("title")));
     assertEquals(517, bfd.eGet(bfd.eClass().getEStructuralFeature("pages")));
@@ -137,45 +136,45 @@ public class EMFModelExporterTest {
 
     EObject file = resource.getContents().get(0);
     assertEquals("PropertiesFile", file.eClass().getName());
-    List<EObject> props = (List<EObject>) file.eGet(file.eClass().getEStructuralFeature("props"));
+    List<?> props = (List<?>) file.eGet(file.eClass().getEStructuralFeature("props"));
     assertNull(file.eContainer());
     assertEquals(3, props.size());
 
-    EObject integerProp = props.get(0);
+    EObject integerProp = (EObject) props.get(0);
     assertEquals("Property", integerProp.eClass().getName());
     assertEquals(
         "integerProp", integerProp.eGet(integerProp.eClass().getEStructuralFeature("name")));
-    List<EObject> intPropValues =
-        (List<EObject>) integerProp.eGet(integerProp.eClass().getEStructuralFeature("value"));
+    List<?> intPropValues =
+        (List<?>) integerProp.eGet(integerProp.eClass().getEStructuralFeature("value"));
     assertEquals(file, integerProp.eContainer());
     assertEquals(1, intPropValues.size());
 
-    EObject intValue = intPropValues.get(0);
+    EObject intValue = (EObject) intPropValues.get(0);
     assertEquals("IntValue", intValue.eClass().getName());
     assertEquals("1", intValue.eGet(intValue.eClass().getEStructuralFeature("value")));
 
-    EObject booleanProp = props.get(1);
+    EObject booleanProp = (EObject) props.get(1);
     assertEquals("Property", booleanProp.eClass().getName());
     assertEquals(
         "booleanProp", booleanProp.eGet(booleanProp.eClass().getEStructuralFeature("name")));
-    List<EObject> boolPropValues =
-        (List<EObject>) booleanProp.eGet(booleanProp.eClass().getEStructuralFeature("value"));
+    List<?> boolPropValues =
+        (List<?>) booleanProp.eGet(booleanProp.eClass().getEStructuralFeature("value"));
     assertEquals(file, booleanProp.eContainer());
     assertEquals(1, boolPropValues.size());
 
-    EObject boolValue = boolPropValues.get(0);
+    EObject boolValue = (EObject) boolPropValues.get(0);
     assertEquals("BooleanValue", boolValue.eClass().getName());
     assertEquals(true, boolValue.eGet(boolValue.eClass().getEStructuralFeature("value")));
 
-    EObject stringProp = props.get(2);
+    EObject stringProp = (EObject) props.get(2);
     assertEquals("Property", stringProp.eClass().getName());
     assertEquals("stringProp", stringProp.eGet(stringProp.eClass().getEStructuralFeature("name")));
-    List<EObject> stringPropValues =
-        (List<EObject>) stringProp.eGet(stringProp.eClass().getEStructuralFeature("value"));
+    List<?> stringPropValues =
+        (List<?>) stringProp.eGet(stringProp.eClass().getEStructuralFeature("value"));
     assertEquals(file, stringProp.eContainer());
     assertEquals(1, stringPropValues.size());
 
-    EObject stringValue = stringPropValues.get(0);
+    EObject stringValue = (EObject) stringPropValues.get(0);
     assertEquals("StringValue", stringValue.eClass().getName());
     assertEquals(
         "Hello, StarLasu, MPS, and Freon!",

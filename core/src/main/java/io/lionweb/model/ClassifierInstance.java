@@ -95,6 +95,7 @@ public interface ClassifierInstance<T extends Classifier<T>> extends HasFeatureV
   ClassifierInstance<?> getParent();
 
   /** Collects `self` and all its descendants into `result`. */
+  @SuppressWarnings("unchecked")
   static <T extends ClassifierInstance<?>> void collectSelfAndDescendants(
       T self, boolean includeAnnotations, Collection<T> result) {
     result.add(self);

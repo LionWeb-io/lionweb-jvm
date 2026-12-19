@@ -77,7 +77,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     client1.sendMoveChildInSameContainmentInSameParentCommand("lang-a", elementsMp, "cc", 2, 0);
 
     // client2 (the receiver) reflects the reordering
-    List<io.lionweb.language.LanguageEntity> elements2 = lang2.getElements();
+    var elements2 = lang2.getElements();
     assertEquals("cc", elements2.get(0).getID());
     assertEquals("ca", elements2.get(1).getID());
     assertEquals("cb", elements2.get(2).getID());
@@ -134,7 +134,7 @@ public class DeltaChildMoveTest extends AbstractDeltaProtocolTest {
     // Move A (index 0) to index 2: expected [B, C, A]
     client1.sendMoveChildInSameContainmentInSameParentCommand("lang-a", elementsMp, "ca", 0, 2);
 
-    List<io.lionweb.language.LanguageEntity> elements2 = lang2.getElements();
+    var elements2 = lang2.getElements();
     assertEquals("cb", elements2.get(0).getID());
     assertEquals("cc", elements2.get(1).getID());
     assertEquals("ca", elements2.get(2).getID());

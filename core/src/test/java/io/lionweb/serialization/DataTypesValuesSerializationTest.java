@@ -10,7 +10,6 @@ import io.lionweb.model.StructuredDataTypeInstance;
 import io.lionweb.model.impl.DynamicStructuredDataTypeInstance;
 import io.lionweb.model.impl.EnumerationValue;
 import io.lionweb.model.impl.EnumerationValueImpl;
-import io.lionweb.model.impl.M3Node;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -125,7 +124,7 @@ public class DataTypesValuesSerializationTest {
 
     serialization.registerDeserializer("custom-type-id", customDeserializer);
 
-    DataType<? extends M3Node> customType =
+    DataType<?> customType =
         new PrimitiveType(LionWebVersion.v2024_1, "CustomType") {
           @Override
           public String getID() {
@@ -618,7 +617,7 @@ public class DataTypesValuesSerializationTest {
 
   @Test
   public void testUnknownDataTypeDeserialization() {
-    DataType<? extends M3Node> unknownType =
+    DataType<?> unknownType =
         new PrimitiveType(LionWebVersion.v2024_1, "UnknownType") {
           @Override
           public String getID() {

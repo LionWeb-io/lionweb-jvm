@@ -336,7 +336,7 @@ public class EMFMetamodelImporterTest {
     Enumeration issueType = languages.get(0).getEnumerationByName("IssueType");
     assertEquals(3, issueType.getLiterals().size());
     assertEquals(
-        new HashSet(Arrays.asList("LEXICAL", "SYNTACTIC", "SEMANTIC")),
+        new HashSet<>(Arrays.asList("LEXICAL", "SYNTACTIC", "SEMANTIC")),
         issueType.getLiterals().stream().map(l -> l.getName()).collect(Collectors.toSet()));
 
     EnumerationLiteral literal = issueType.getLiterals().get(0);

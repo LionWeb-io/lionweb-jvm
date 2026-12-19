@@ -47,7 +47,7 @@ public class ClientForBulkAPIs extends BulkAPIsLionWebClientImplHelper implement
       List<Node> partitions, @NotNull BulkCommandOptions options) throws IOException {
     return jsonLevelClient.rawCreatePartitions(
         conf.getJsonSerialization()
-            .serializeTreesToJsonString(partitions.toArray(new ClassifierInstance[0])),
+            .serializeTreesToJsonString(partitions.toArray(new ClassifierInstance<?>[0])),
         options);
   }
 

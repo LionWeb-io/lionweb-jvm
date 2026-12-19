@@ -27,13 +27,13 @@ public class LanguageSerializationTest extends SerializationTest {
     // Given Language extends INamed, and the properties are listed, LionCoreBuiltins appear as a
     // meta-pointer
     assertEquals(
-        new HashSet(
+        new HashSet<>(
             Arrays.asList(
                 LanguageVersion.of(
                     LionCore.getInstance().getKey(), LionCore.getInstance().getVersion()),
                 LanguageVersion.of(
                     LionCoreBuiltins.getInstance().getKey(),
                     LionCoreBuiltins.getInstance().getVersion()))),
-        new HashSet(chunk.getLanguages()));
+        new HashSet<>(chunk.getLanguages()));
   }
 }

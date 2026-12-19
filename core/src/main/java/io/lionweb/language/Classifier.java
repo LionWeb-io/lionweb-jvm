@@ -21,6 +21,9 @@ import javax.annotation.Nullable;
  * @see org.jetbrains.mps.openapi.language.SAbstractConcept MPS equivalent <i>SAbstractConcept</i>
  *     in SModel
  */
+// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
+// declared with a raw bound.
+@SuppressWarnings("rawtypes")
 public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     implements NamespaceProvider {
 
@@ -176,7 +179,13 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   public @Nonnull List<Link<?>> allLinks() {
     validateCaches();
     if (cachedAllLinks == null) {
-      cachedAllLinks = (List<Link<?>>) (List<?>) filterFeatures(Link.class);
+      List<Link<?>> links = new ArrayList<>();
+      for (Feature<?> f : allFeatures()) {
+        if (f instanceof Link) {
+          links.add((Link<?>) f);
+        }
+      }
+      cachedAllLinks = Collections.unmodifiableList(links);
     }
     return cachedAllLinks;
   }
@@ -187,11 +196,11 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     return this.getContainmentMultipleValue("features");
   }
 
-  public T addFeature(@Nonnull Feature feature) {
+  public T addFeature(@Nonnull Feature<?> feature) {
     Objects.requireNonNull(feature, "feature should not be null");
     this.addContainmentMultipleValue("features", feature);
     feature.setParent(this);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -222,7 +231,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     property.setType(type);
     property.setOptional(multiplicity.isOptional());
     addFeature(property);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -256,7 +265,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     containment.setOptional(multiplicity.isOptional());
     containment.setMultiple(multiplicity.isMultiple());
     addFeature(containment);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -291,7 +300,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     reference.setOptional(multiplicity.isOptional());
     reference.setMultiple(multiplicity.isMultiple());
     addFeature(reference);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -487,5 +496,10 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
       }
     }
     return Collections.unmodifiableList(result);
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }
