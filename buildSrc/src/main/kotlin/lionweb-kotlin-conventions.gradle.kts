@@ -12,6 +12,10 @@ val jvmVersion = extra["jvmVersion"] as String
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(JvmTarget.fromTarget(jvmVersion))
+        // Warnings fail the build. Run with -PwarningsAsErrors=false to see all of them at once.
+        allWarningsAsErrors.set(
+            (findProperty("warningsAsErrors") as String?)?.toBoolean() ?: true,
+        )
     }
 }
 
