@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.6.2
+
+* Fix `DynamicClassifierInstance.setReferenceValues` (so `DynamicNode` and `DynamicAnnotationInstance`): on a node of an observed partition it no longer throws a `NullPointerException` when the reference had no values; the removals of the previous values are notified from the last to the first, so that each index is the one the value has when it is removed; the list received is copied, so it can be immutable and later changes to it do not change the node (issue #604)
+
 ### Version 1.6.1
 
 * JSON formatting options now reach the places where the library writes JSON itself (issue #590, follow-up of #316):

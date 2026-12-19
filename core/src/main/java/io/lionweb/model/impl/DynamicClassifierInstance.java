@@ -306,11 +306,16 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
     initReferences();
     if (partitionObserverCache != null) {
       List<ReferenceValue> current = referenceValues.get(reference.getKey());
-      for (int i = 0; i < current.size(); i++) {
-        partitionObserverCache.referenceValueRemoved(this, reference, i, current.get(i));
+      if (current != null) {
+        // Removals are notified from the last value to the first, so that each index is the one
+        // the value has when it is removed
+        for (int i = current.size() - 1; i >= 0; i--) {
+          partitionObserverCache.referenceValueRemoved(this, reference, i, current.get(i));
+        }
       }
     }
-    referenceValues.put(reference.getKey(), (List<ReferenceValue>) values);
+    // The values are copied: the list received may be immutable, or changed later by the caller
+    referenceValues.put(reference.getKey(), new ArrayList<>(values));
     if (partitionObserverCache != null) {
       for (int i = 0; i < values.size(); i++) {
         partitionObserverCache.referenceValueAdded(this, reference, i, values.get(i));
