@@ -11,6 +11,7 @@ import io.lionweb.model.impl.DynamicNode
 import io.lionweb.model.impl.ProxyNode
 import kotlin.random.Random
 import kotlin.reflect.KClass
+import kotlin.reflect.full.cast
 
 /**
  * Create a Dynamic Node with the given Concept and a random node ID.
@@ -32,7 +33,7 @@ fun <N : Node> ClassifierInstance<*>.walkDescendants(kClass: KClass<N>): Sequenc
                 throw IllegalStateException("Cannot call walkDescendants on a ProxyNode (parent is ${this@walkDescendants}")
             }
             if (kClass.isInstance(child)) {
-                yield(child as N)
+                yield(kClass.cast(child))
             }
             yieldAll(child.walkDescendants(kClass))
         }
@@ -61,7 +62,7 @@ fun ClassifierInstance<*>.setOnlyReferenceValueByName(
 
 fun ClassifierInstance<*>.setReferenceValuesByName(
     referenceName: String,
-    values: List<out ReferenceValue>,
+    values: List<ReferenceValue>,
 ) {
     ClassifierInstanceUtils.setReferenceValuesByName(this, referenceName, values)
 }
