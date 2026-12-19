@@ -20,7 +20,7 @@ public class ExtendedLionWebClient extends LionWebBulkClient implements Addition
 
   private final ClientForAdditionalAPIs additionalAPIs;
 
-  public class Builder extends LionWebBulkClient.Builder {
+  public static class Builder extends LionWebBulkClient.Builder {
     @Override
     public ExtendedLionWebClient build() {
       ExtendedLionWebClient client =

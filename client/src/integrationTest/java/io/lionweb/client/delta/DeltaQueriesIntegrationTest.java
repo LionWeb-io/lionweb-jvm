@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -27,16 +29,19 @@ public class DeltaQueriesIntegrationTest {
 
   private static final DeltaMessageSerialization DESERIALIZER = new DeltaMessageSerialization();
 
-  static Stream<Path> queryFiles() throws IOException {
+  static List<Path> queryFiles() throws IOException {
     String dirEnv = System.getenv("deltaIntegrationTestingDir");
     assertNotNull(dirEnv, "Environment variable deltaIntegrationTestingDir must be set");
     Path queryDir = Paths.get(dirEnv).resolve("query");
     assertTrue(
         Files.isDirectory(queryDir),
         "Delta query directory not found: " + queryDir.toAbsolutePath());
-    return Files.walk(queryDir)
-        .filter(Files::isRegularFile)
-        .filter(p -> p.toString().endsWith(".delta.json"));
+    try (Stream<Path> paths = Files.walk(queryDir)) {
+      return paths
+          .filter(Files::isRegularFile)
+          .filter(p -> p.toString().endsWith(".delta.json"))
+          .collect(Collectors.toList());
+    }
   }
 
   @ParameterizedTest(name = "{0}")

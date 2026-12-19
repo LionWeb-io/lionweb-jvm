@@ -26,16 +26,4 @@ public class ErrorEventReceivedException extends RuntimeException {
   public @Nullable String getErrorMessage() {
     return errorMessage;
   }
-
-  @Override
-  public boolean equals(Object o) {
-    if (o == null || getClass() != o.getClass()) return false;
-    ErrorEventReceivedException that = (ErrorEventReceivedException) o;
-    return Objects.equals(code, that.code) && Objects.equals(errorMessage, that.errorMessage);
-  }
-
-  @Override
-  public int hashCode() {
-    return Objects.hash(code, errorMessage);
-  }
 }

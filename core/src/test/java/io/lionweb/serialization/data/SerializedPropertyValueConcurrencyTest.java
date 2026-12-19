@@ -3,7 +3,6 @@ package io.lionweb.serialization.data;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.IdentityHashMap;
-import java.util.Map;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -20,7 +19,7 @@ public class SerializedPropertyValueConcurrencyTest {
     final SerializedPropertyValue ref = SerializedPropertyValue.get(mp, smallValue);
 
     // track distinct identities we observed (must stay at 1)
-    final Map<SerializedPropertyValue, Boolean> identities = new IdentityHashMap<>();
+    final IdentityHashMap<SerializedPropertyValue, Boolean> identities = new IdentityHashMap<>();
     final AtomicReference<Throwable> firstError = new AtomicReference<>(null);
 
     concurrencyScenario.run(
@@ -61,7 +60,7 @@ public class SerializedPropertyValueConcurrencyTest {
     final String largeValue = new String(new char[1024]).replace('\0', 'X');
 
     ConcurrencyScenario concurrencyScenario = new ConcurrencyScenario();
-    final Map<SerializedPropertyValue, Boolean> identities = new IdentityHashMap<>();
+    final IdentityHashMap<SerializedPropertyValue, Boolean> identities = new IdentityHashMap<>();
     final AtomicReference<Throwable> firstError = new AtomicReference<>(null);
 
     concurrencyScenario.run(

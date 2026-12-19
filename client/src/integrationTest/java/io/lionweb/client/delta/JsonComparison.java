@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
@@ -50,7 +51,7 @@ class JsonComparison {
             JsonElement actualValue = actual.getAsJsonObject().get(key);
             diffs.addAll(findJsonDiffs(expectedValue, actualValue, context + "." + key));
           }
-          return diffs;
+          return Collections.unmodifiableList(diffs);
         } else {
           String missingKeys =
               expectedKeys.stream()
@@ -99,7 +100,7 @@ class JsonComparison {
           JsonElement actualElement = actual.getAsJsonArray().get(i);
           diffs.addAll(findJsonDiffs(expectedElement, actualElement, context + "[" + i + "]"));
         }
-        return diffs;
+        return Collections.unmodifiableList(diffs);
       } else {
         return List.of(context + " expected " + expectedSize + " elements but got " + actualSize);
       }

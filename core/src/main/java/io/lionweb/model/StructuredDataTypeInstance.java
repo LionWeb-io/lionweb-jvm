@@ -17,7 +17,9 @@ public interface StructuredDataTypeInstance {
   Object getFieldValue(@Nonnull Field field);
 
   /**
-   * @throws IllegalArgumentException If the value is not compatible with the type of the property
+   * Sets the value of the given field.
+   *
+   * @throws IllegalArgumentException If the value is not compatible with the type of the field
    */
   void setFieldValue(@Nonnull Field field, @Nullable Object value) throws IllegalArgumentException;
 }

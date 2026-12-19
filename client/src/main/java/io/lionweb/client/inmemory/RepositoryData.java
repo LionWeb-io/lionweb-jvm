@@ -499,7 +499,7 @@ class RepositoryData {
   }
 
   /** A new tree, checked against the content of the repository, which can be added to it. */
-  final class NewTree {
+  static final class NewTree {
     private final StoreCommand command;
     private final String rootId;
 

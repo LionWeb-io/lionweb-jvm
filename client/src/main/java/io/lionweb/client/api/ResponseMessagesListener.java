@@ -14,6 +14,8 @@ import org.jetbrains.annotations.NotNull;
 @FunctionalInterface
 public interface ResponseMessagesListener {
   /**
+   * Called with the messages contained in a response.
+   *
    * @param url the URL of the request which produced the response
    * @param messages the messages contained in the response, never empty
    */

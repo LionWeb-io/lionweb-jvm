@@ -3,9 +3,13 @@ package io.lionweb.serialization.simplemath;
 import io.lionweb.language.*;
 
 public class SimpleMathLanguage extends Language {
+  // The concepts are created before INSTANCE, so that its constructor can add them. We do not pass
+  // INSTANCE to them as it is still null at this point.
+  public static final Concept INT_LITERAL =
+      new Concept(null, "IntLiteral", "SimpleMath_IntLiteral").setKey("SimpleMath_IntLiteral");
+  public static final Concept SUM =
+      new Concept(null, "Sum", "SimpleMath_Sum").setKey("SimpleMath_Sum");
   public static final SimpleMathLanguage INSTANCE = new SimpleMathLanguage();
-  public static Concept INT_LITERAL;
-  public static Concept SUM;
 
   private SimpleMathLanguage() {
     setID("SimpleMath");
@@ -13,10 +17,6 @@ public class SimpleMathLanguage extends Language {
     setName("SimpleMath");
     setVersion("1");
 
-    // We do not pass INSTANCE as it is still null at this point
-    INT_LITERAL =
-        new Concept(null, "IntLiteral", "SimpleMath_IntLiteral").setKey("SimpleMath_IntLiteral");
-    SUM = new Concept(null, "Sum", "SimpleMath_Sum").setKey("SimpleMath_Sum");
     addElement(INT_LITERAL);
     addElement(SUM);
 

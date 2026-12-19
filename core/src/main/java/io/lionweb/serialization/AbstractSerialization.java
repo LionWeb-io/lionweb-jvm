@@ -487,6 +487,9 @@ public abstract class AbstractSerialization {
           unknownParentIDs.forEach(deserializationStatus::createProxy);
           break;
         }
+      case THROW_ERROR:
+        // Nothing to place in advance: a missing parent is reported below, when sorting fails
+        break;
     }
 
     // We can start by putting at the start all the elements which either have no parent,
