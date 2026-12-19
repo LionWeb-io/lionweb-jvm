@@ -215,6 +215,7 @@ public class LionWebBulkClient
   // Raw Bulk APIs
   //
 
+  @Override
   public @Nullable RepositoryVersionToken rawCreatePartitions(@NotNull String data)
       throws IOException {
     return jsonLevelBulkAPIs.rawCreatePartitions(data);
@@ -338,6 +339,7 @@ public class LionWebBulkClient
   }
 
   @NotNull
+  @Override
   public List<String> listPartitionsIDs() throws IOException {
     return listPartitions().stream().map(Node::getID).collect(Collectors.toList());
   }
@@ -377,6 +379,7 @@ public class LionWebBulkClient
     return store(List.of(node));
   }
 
+  @Override
   public List<Node> retrieve(List<String> nodeIds) throws IOException {
     return retrieve(nodeIds, BulkAPIClient.INFINITE_DEPTH);
   }
