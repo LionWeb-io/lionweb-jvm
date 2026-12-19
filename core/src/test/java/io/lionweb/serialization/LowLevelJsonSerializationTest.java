@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
@@ -34,7 +33,8 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   public void deserializeLionCoreToSerializedNodes() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);
@@ -60,7 +60,8 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);
@@ -237,7 +238,8 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   private void assertTheFileIsReserializedFromLowLevelCorrectly(String filePath) {
     InputStream inputStream = this.getClass().getResourceAsStream(filePath);
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);

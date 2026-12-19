@@ -9,7 +9,6 @@ import io.lionweb.serialization.simplemath.SimpleMathLanguage;
 import io.lionweb.serialization.simplemath.Sum;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -94,7 +93,8 @@ class DirectProtoBufTest {
     assertNotNull(is, "LargeLanguage.json must be on classpath");
     String json;
     try (java.io.BufferedReader r =
-        new java.io.BufferedReader(new java.io.InputStreamReader(is, StandardCharsets.UTF_8))) {
+        new java.io.BufferedReader(
+            new java.io.InputStreamReader(is, JsonSerialization.LIONWEB_CHARSET))) {
       json = r.lines().collect(Collectors.joining("\n"));
     }
 
@@ -116,7 +116,8 @@ class DirectProtoBufTest {
     assertNotNull(is);
     String json;
     try (java.io.BufferedReader r =
-        new java.io.BufferedReader(new java.io.InputStreamReader(is, StandardCharsets.UTF_8))) {
+        new java.io.BufferedReader(
+            new java.io.InputStreamReader(is, JsonSerialization.LIONWEB_CHARSET))) {
       json = r.lines().collect(Collectors.joining("\n"));
     }
 

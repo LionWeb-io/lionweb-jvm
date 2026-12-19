@@ -6,7 +6,6 @@ import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.MalformedJsonException;
 import io.lionweb.serialization.data.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -112,7 +111,7 @@ public final class SerializationChunkReader
     Objects.requireNonNull(inputStream, "inputStream should not be null");
     return open(
         // No BufferedReader: JsonReader buffers already, an extra buffer only adds allocations
-        new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
   }
 
   /**

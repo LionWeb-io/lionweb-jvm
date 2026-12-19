@@ -8,7 +8,6 @@ import io.lionweb.language.Language;
 import io.lionweb.model.Node;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 
@@ -25,7 +24,8 @@ public class LibraryLanguage {
     InputStream inputStream =
         LibraryLanguage.class.getResourceAsStream("/serialization/library-language.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);

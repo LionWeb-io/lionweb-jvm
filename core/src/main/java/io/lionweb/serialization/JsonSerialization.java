@@ -33,6 +33,9 @@ import javax.annotation.Nonnull;
  */
 public class JsonSerialization extends AbstractSerialization implements JsonFormattingConfigurable {
 
+  /** The charset of LionWeb serializations: UTF-8, as JSON requires (RFC 8259). */
+  public static final Charset LIONWEB_CHARSET = StandardCharsets.UTF_8;
+
   /** Saves the language to the file, with LF line separators and two-space indentation. */
   public static void saveLanguageToFile(Language language, File file, Charset charset)
       throws IOException {
@@ -41,13 +44,13 @@ public class JsonSerialization extends AbstractSerialization implements JsonForm
 
   /** Saves the language to the file as UTF-8, with LF line separators and two-space indentation. */
   public static void saveLanguageToFile(Language language, File file) throws IOException {
-    saveLanguageToFile(language, file, StandardCharsets.UTF_8);
+    saveLanguageToFile(language, file, LIONWEB_CHARSET);
   }
 
   /** Saves the language to the file as UTF-8, using the given formatting. */
   public static void saveLanguageToFile(Language language, File file, JsonFormatting formatting)
       throws IOException {
-    saveLanguageToFile(language, file, StandardCharsets.UTF_8, formatting);
+    saveLanguageToFile(language, file, LIONWEB_CHARSET, formatting);
   }
 
   /** Saves the language to the file using the given charset and formatting. */
@@ -101,7 +104,7 @@ public class JsonSerialization extends AbstractSerialization implements JsonForm
    * is thrown.
    */
   public Language loadLanguage(String json) {
-    InputStream inputStream = new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8));
+    InputStream inputStream = new ByteArrayInputStream(json.getBytes(LIONWEB_CHARSET));
     return loadLanguage(inputStream);
   }
 
@@ -287,6 +290,6 @@ public class JsonSerialization extends AbstractSerialization implements JsonForm
   }
 
   public List<Node> deserializeToNodes(InputStream inputStream) {
-    return deserializeToNodes(inputStream, StandardCharsets.UTF_8);
+    return deserializeToNodes(inputStream, LIONWEB_CHARSET);
   }
 }

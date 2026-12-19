@@ -17,7 +17,6 @@ import io.lionweb.serialization.data.*;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -198,7 +197,8 @@ public class SerializationOfLionCoreTest extends SerializationTest {
   public void serializeLionCoreToJSON() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement serializedElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     JsonElement reserialized =
@@ -211,7 +211,8 @@ public class SerializationOfLionCoreTest extends SerializationTest {
   public void deserializeLionCoreToSerializationChunk() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     SerializationChunk serializationChunk =
         new LowLevelJsonSerialization().deserializeSerializationBlock(jsonElement);
     List<SerializedClassifierInstance> deserializedSerializedClassifierInstanceData =
@@ -231,7 +232,8 @@ public class SerializationOfLionCoreTest extends SerializationTest {
   public void deserializeLionCoreToConcreteClasses() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
@@ -248,7 +250,8 @@ public class SerializationOfLionCoreTest extends SerializationTest {
   public void deserializeLionCoreToDynamicNodes() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getBasicJsonSerialization(LionWebVersion.v2023_1);
     jsonSerialization.getInstanceResolver().addAll(LionCore.getInstance().thisAndAllDescendants());
@@ -276,7 +279,8 @@ public class SerializationOfLionCoreTest extends SerializationTest {
   public void deserializeLionCoreFailsWithoutRegisteringTheClassesOrEnablingDynamicNodes() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
     JsonElement jsonElement =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization = SerializationProvider.getBasicJsonSerialization();
     jsonSerialization.getClassifierResolver().registerLanguage(LionCore.getInstance());
     jsonSerialization

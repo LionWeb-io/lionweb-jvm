@@ -3,9 +3,9 @@ package io.lionweb.emf.support;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.lionweb.serialization.JsonSerialization;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.eclipse.emf.common.util.URI;
@@ -143,7 +143,8 @@ public class JSONResourceFactory implements Resource.Factory {
 
   private List<EObject> loadIntoResource(InputStream inputStream, Resource resource) {
     JsonElement jsonRoot =
-        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     ReferencePostponer referencePostponer =
         new ReferencePostponer(resource.getResourceSet().getPackageRegistry());
     List<EObject> nodes;

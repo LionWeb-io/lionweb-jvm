@@ -1,5 +1,6 @@
 package io.lionweb.client.impl;
 
+import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.SerializationChunkWriter;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
 import java.io.BufferedWriter;
@@ -7,7 +8,6 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
-import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.function.Supplier;
 import okhttp3.MediaType;
@@ -64,7 +64,8 @@ final class StreamingChunkRequestBody extends RequestBody {
     BufferedSink gzipSink = Okio.buffer(new GzipSink(sink));
     Writer writer =
         new BufferedWriter(
-            new OutputStreamWriter(gzipSink.outputStream(), StandardCharsets.UTF_8), 1024);
+            new OutputStreamWriter(gzipSink.outputStream(), JsonSerialization.LIONWEB_CHARSET),
+            1024);
     try {
       // The writer is deliberately not closed: on failure the body must stay incomplete, and on
       // success closing gzipSink is enough

@@ -3,7 +3,6 @@ package io.lionweb.serialization;
 import com.google.gson.stream.JsonWriter;
 import io.lionweb.serialization.data.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -78,7 +77,8 @@ public final class SerializationChunkWriter implements Closeable, Flushable {
     return open(
         // JsonWriter emits many tiny writes, so a buffer is needed; 1K chars is as fast as larger
         // ones and keeps the allocations low for small chunks
-        new BufferedWriter(new OutputStreamWriter(outputStream, StandardCharsets.UTF_8), 1024),
+        new BufferedWriter(
+            new OutputStreamWriter(outputStream, JsonSerialization.LIONWEB_CHARSET), 1024),
         serializationFormatVersion);
   }
 
