@@ -155,7 +155,7 @@ public class ClientForJSONLevelBulkAPIs extends BulkAPIsLionWebClientImplHelper
           public void writeTo(BufferedSink sink) throws IOException {
             GzipSink gzipSink = new GzipSink(sink);
             BufferedSink compressedSink = Okio.buffer(gzipSink);
-            buffer.copyTo(compressedSink.buffer(), 0, buffer.size());
+            buffer.copyTo(compressedSink.getBuffer(), 0, buffer.size());
             compressedSink.close();
           }
         };
