@@ -195,6 +195,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   }
 
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public void removeChild(@Nonnull Node child) {
     Objects.requireNonNull(child, "child should not be null");
     if (child.getParent() != this) {
@@ -439,6 +440,8 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
    *
    * @return return true if the addition produced a change
    */
+  // A node can be contained only once: we look for the very same instance
+  @SuppressWarnings("ReferenceEquality")
   protected boolean addContainmentMultipleValue(@Nonnull String linkName, Node value) {
     if (value == null) {
       return false;
@@ -468,6 +471,8 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
    *
    * @return return true if the addition produced a change
    */
+  // A node can be contained only once: we look for the very same instance
+  @SuppressWarnings("ReferenceEquality")
   protected boolean addContainmentMultipleValue(@Nonnull String linkName, Node value, int index) {
     if (value == null) {
       return false;

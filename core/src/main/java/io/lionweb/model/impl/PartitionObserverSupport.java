@@ -46,6 +46,7 @@ final class PartitionObserverSupport {
    * @param update invoked with the new observer (possibly null)
    * @throws IllegalArgumentException if the observer was not registered
    */
+  @SuppressWarnings("ReferenceEquality")
   static void unregister(
       boolean isRoot,
       @Nullable PartitionObserver current,

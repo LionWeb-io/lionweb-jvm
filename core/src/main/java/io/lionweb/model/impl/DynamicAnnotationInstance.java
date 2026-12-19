@@ -71,6 +71,7 @@ public class DynamicAnnotationInstance extends DynamicClassifierInstance<Annotat
   }
 
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public void setAnnotated(@Nullable ClassifierInstance<?> annotated) {
     if (annotated == this.annotated) {
       // necessary to avoid infinite loops

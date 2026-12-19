@@ -883,6 +883,7 @@ public class JsonSerializationTest extends SerializationTest {
   }
 
   @Test
+  @SuppressWarnings("ReferenceEquality")
   public void deserializePartialTreeSucceedsWithProxyNodesUnavailableNodePolicy() {
     JsonSerialization js =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
