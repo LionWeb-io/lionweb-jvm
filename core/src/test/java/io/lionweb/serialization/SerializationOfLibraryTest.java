@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,7 +34,8 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void deserializeLibraryToConcreteClasses() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
@@ -63,7 +65,8 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void reserializeLibrary() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
@@ -103,7 +106,8 @@ public class SerializationOfLibraryTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/langeng-library.json");
     JsonObject jsonRead =
-        JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))
+            .getAsJsonObject();
     SerializedJsonComparisonUtils.assertEquivalentLionWebJson(jsonRead, jsonSerialized);
   }
 
@@ -123,7 +127,8 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void reserializeJsonFile() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
