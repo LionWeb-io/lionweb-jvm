@@ -22,6 +22,7 @@ import io.lionweb.serialization.simplemath.Sum;
 import io.lionweb.validation.LanguageValidator;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -61,7 +62,8 @@ public class JsonSerializationTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/foo-library.json");
     JsonObject jsonRead =
-        JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))
+            .getAsJsonObject();
     assertEquivalentLionWebJson(jsonRead, jsonSerialized);
   }
 
@@ -94,7 +96,8 @@ public class JsonSerializationTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/bobslibrary.json");
     JsonObject jsonRead =
-        JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))
+            .getAsJsonObject();
     assertEquivalentLionWebJson(jsonRead, jsonSerialized);
   }
 
@@ -127,7 +130,8 @@ public class JsonSerializationTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/bobslibrary.json");
     JsonObject jsonRead =
-        JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))
+            .getAsJsonObject();
     assertEquivalentLionWebJson(jsonRead, jsonSerialized);
   }
 
@@ -135,7 +139,8 @@ public class JsonSerializationTest extends SerializationTest {
   public void deserializeLanguageWithEnumerations() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/TestLang-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
