@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import io.lionweb.language.*;
 import io.lionweb.model.*;
 import io.lionweb.serialization.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -721,6 +722,69 @@ public class DynamicNodeTest {
 
     assertEquals(Collections.emptyList(), observer.getRecords());
     observer.clearRecords();
+  }
+
+  @Test
+  public void setReferenceValuesOnObservedNodeWithoutPreviousValues() {
+    DynamicNode n1 = new DynamicNode("n1", MyNodeWithReferences.CONCEPT);
+    Reference r2 = n1.getClassifier().getReferenceByName("r2");
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+
+    ReferenceValue foo = new ReferenceValue(null, "foo");
+    ReferenceValue bar = new ReferenceValue(null, "bar");
+    n1.setReferenceValues(r2, Arrays.asList(foo, bar));
+
+    assertEquals(Arrays.asList(foo, bar), n1.getReferenceValues(r2));
+    assertEquals(
+        Arrays.asList(
+            new MockPartitionObserver.ReferenceAddedRecord(n1, r2, 0, foo),
+            new MockPartitionObserver.ReferenceAddedRecord(n1, r2, 1, bar)),
+        observer.getRecords());
+  }
+
+  @Test
+  public void setReferenceValuesOnObservedNodeNotifiesRemovalsFromLastToFirst() {
+    DynamicNode n1 = new DynamicNode("n1", MyNodeWithReferences.CONCEPT);
+    Reference r2 = n1.getClassifier().getReferenceByName("r2");
+    n1.addReferenceValue(r2, new ReferenceValue(null, "a"));
+    n1.addReferenceValue(r2, new ReferenceValue(null, "b"));
+    n1.addReferenceValue(r2, new ReferenceValue(null, "c"));
+    MockPartitionObserver observer = new MockPartitionObserver();
+    n1.registerPartitionObserver(observer);
+
+    ReferenceValue d = new ReferenceValue(null, "d");
+    n1.setReferenceValues(r2, Collections.singletonList(d));
+
+    assertEquals(Collections.singletonList(d), n1.getReferenceValues(r2));
+    assertEquals(
+        Arrays.asList(
+            new MockPartitionObserver.ReferenceRemovedRecord(n1, r2, 2, null, "c"),
+            new MockPartitionObserver.ReferenceRemovedRecord(n1, r2, 1, null, "b"),
+            new MockPartitionObserver.ReferenceRemovedRecord(n1, r2, 0, null, "a"),
+            new MockPartitionObserver.ReferenceAddedRecord(n1, r2, 0, d)),
+        observer.getRecords());
+  }
+
+  @Test
+  public void setReferenceValuesDoesNotRetainTheListReceived() {
+    DynamicNode n1 = new DynamicNode("n1", MyNodeWithReferences.CONCEPT);
+    Reference r2 = n1.getClassifier().getReferenceByName("r2");
+
+    // An immutable list: later additions must not fail
+    n1.setReferenceValues(r2, List.of(new ReferenceValue(null, "a")));
+    n1.addReferenceValue(r2, new ReferenceValue(null, "b"));
+    assertEquals(
+        Arrays.asList(new ReferenceValue(null, "a"), new ReferenceValue(null, "b")),
+        n1.getReferenceValues(r2));
+
+    // A mutable list: later changes by the caller must not change the node
+    List<ReferenceValue> values = new ArrayList<>();
+    values.add(new ReferenceValue(null, "c"));
+    n1.setReferenceValues(r2, values);
+    values.add(new ReferenceValue(null, "d"));
+    assertEquals(
+        Collections.singletonList(new ReferenceValue(null, "c")), n1.getReferenceValues(r2));
   }
 
   @Test
