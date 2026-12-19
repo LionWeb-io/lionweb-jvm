@@ -348,10 +348,6 @@ public class LanguageValidator extends Validator<Language> {
     checkAncestorsHelper(new HashSet<>(), concept, validationResult, true);
   }
 
-  private void checkAncestors(Interface iface, ValidationResult validationResult) {
-    checkAncestorsHelper(new HashSet<>(), iface, validationResult, false);
-  }
-
   private void checkAnnotates(Annotation annotation, ValidationResult validationResult) {
     validationResult.addErrorIf(
         annotation.getEffectivelyAnnotated() == null,

@@ -478,8 +478,6 @@ public class M3NodeTest {
     extendedConcept.setID("extended");
     extendedConcept.setName("ExtendedConcept");
 
-    ReferenceValue refValue = new ReferenceValue(extendedConcept, "ExtendedConcept");
-
     // Set single reference value using the protected method indirectly
     concept.setExtendedConcept(extendedConcept);
 
