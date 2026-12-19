@@ -4,7 +4,17 @@
 
 * Fix `DynamicClassifierInstance.setReferenceValues` (so `DynamicNode` and `DynamicAnnotationInstance`): on a node of an observed partition it no longer throws a `NullPointerException` when the reference had no values; the removals of the previous values are notified from the last to the first, so that each index is the one the value has when it is removed; the list received is copied, so it can be immutable and later changes to it do not change the node (issue #604)
 * Fix `BaseAnnotation` (Kotlin): `getAnnotationDefinition()` returned `null`; it now returns the annotation registered for the class, as `getClassifier()` did
+* Fix `EMFMetamodelImporter`: the LionCore builtins language is recognized by the value of its key, not by the identity of the string, so it is no longer added as a dependency of an imported language when its key is an equal but distinct string
+* Fix `DynamicClassifierInstance`: a boolean property set to a `Boolean` `false` that is not the cached `Boolean.FALSE` instance is now treated as `false`
+* Fix the reading of LionWeb data on platforms whose default charset is not UTF-8 (such as Windows before JDK 18): `DeltaMessageSerialization.deserialize(File)` and `JSONResourceFactory` (EMF) read UTF-8. New constant `JsonSerialization.LIONWEB_CHARSET` (UTF-8, as JSON requires), used wherever the library encodes or decodes LionWeb data
+* Fix `EMFMetamodelImporter` in a Turkish locale: the container concept of a multi-valued attribute named, for example, `items` got a different name, ID and key (`İtems`); letter case is now changed with `Locale.ROOT`
 * **Breaking change** (source only, binary compatible): the language classes no longer use raw types. `M3Node`, `LanguageEntity`, `Classifier`, `DataType`, `Feature` and `Link` are declared with `<T extends M3Node<T>>`, so a subclass must pass its own type (`class MyClassifier extends Classifier<MyClassifier>`). `Language.getElements()`, `Classifier.getFeatureByName()`, `Classifier.getLinkByName()` and `Link.getType()` return `List<LanguageEntity<?>>`, `Feature<?>`, `Link<?>` and `Classifier<?>`
+* **Breaking change**: `ErrorEventReceivedException` no longer defines `equals` and `hashCode`, so two instances are equal only if they are the same object, as for any exception; compare `getCode()` and `getErrorMessage()` instead
+* **Breaking change** (source only): `ExtendedLionWebClient.Builder` is a static nested class, created with `new ExtendedLionWebClient.Builder()`, like `LionWebBulkClient.Builder`; `client.new Builder()` no longer compiles
+* `BulkRequestFailureException` no longer overrides `toString()`, which printed a wrong class name (`RequestFailureException{...}`); the default one prints the class name and the message, which has the URL, the response code and the body
+* `JSONResourceFactory` (EMF) keeps a trailing empty segment when splitting a reference or a path that ends with the separator (`split(regex, -1)`); well-formed references are not affected
+* Build: compiler warnings fail the build, for javac (`-Xlint:all` except `serial`) and Kotlin, and Error Prone runs on the Java code when building on JDK 21 or later (`-PwarningsAsErrors=false` lists all the warnings without failing). The existing warnings are fixed, or suppressed on the narrowest scope with a reason
+* Bump dependencies: protobuf 4.37.0, Kotlin 2.5.0, Gradle 9.9.4, dokka 2.3.1, ktlint Gradle plugin 15.0.1, CPD Gradle plugin 4.0
 
 ### Version 1.6.1
 
