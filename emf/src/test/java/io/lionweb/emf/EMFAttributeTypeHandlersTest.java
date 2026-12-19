@@ -11,6 +11,7 @@ import io.lionweb.model.Node;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import org.eclipse.emf.ecore.*;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -227,8 +228,8 @@ public class EMFAttributeTypeHandlersTest {
     importer.registerAttributeTypeHandler(
         EAttributeTypeHandler.of(
             EcorePackage.eINSTANCE.getEString(),
-            v -> ((String) v).toUpperCase(),
-            v -> ((String) v).toLowerCase()));
+            v -> ((String) v).toUpperCase(Locale.ROOT),
+            v -> ((String) v).toLowerCase(Locale.ROOT)));
     Node product = importer.importResource(resource).get(0);
     assertEquals("COFFEE", ClassifierInstanceUtils.getPropertyValueByName(product, "name"));
     assertEquals(3, ClassifierInstanceUtils.getPropertyValueByName(product, "quantity"));

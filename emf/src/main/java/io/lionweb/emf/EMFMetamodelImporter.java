@@ -6,6 +6,7 @@ import io.lionweb.emf.support.AnnotationsEncoding;
 import io.lionweb.language.*;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import javax.annotation.Nonnull;
 import org.eclipse.emf.ecore.*;
@@ -232,7 +233,8 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
         // upper bound > 1
         else {
           String featureName =
-              eFeature.getName().substring(0, 1).toUpperCase() + eFeature.getName().substring(1);
+              eFeature.getName().substring(0, 1).toUpperCase(Locale.ROOT)
+                  + eFeature.getName().substring(1);
           Concept holderConcept = new Concept(getLionWebVersion(), featureName + "Container");
           classifier.getLanguage().addElement(holderConcept);
           setIDAndKey(holderConcept, ePackage.getName() + "-" + holderConcept.getName());
