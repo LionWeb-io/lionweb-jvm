@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +28,7 @@ public class DeltaCommandsIntegrationTest {
 
   private static final DeltaMessageSerialization DESERIALIZER = new DeltaMessageSerialization();
 
-  static Stream<Path> commandFiles() throws IOException {
+  static List<Path> commandFiles() throws IOException {
     String dirEnv = System.getenv("deltaIntegrationTestingDir");
     assertNotNull(dirEnv, "Environment variable deltaIntegrationTestingDir must be set");
     Path commandDir = Paths.get(dirEnv).resolve("command");
@@ -38,8 +39,7 @@ public class DeltaCommandsIntegrationTest {
       return paths
           .filter(Files::isRegularFile)
           .filter(p -> p.toString().endsWith(".delta.json"))
-          .collect(Collectors.toList())
-          .stream();
+          .collect(Collectors.toList());
     }
   }
 
