@@ -129,7 +129,7 @@ public class LionWebClientAdditionalApiFunctionalTest extends AbstractClientFunc
     Thread.sleep(150);
 
     // Verify the library has been recognized as partition, given it had no attach point
-    assertEquals(new HashSet(Arrays.asList("lib1")), new HashSet(client.listPartitionsIDs()));
+    assertEquals(new HashSet<>(Arrays.asList("lib1")), new HashSet<>(client.listPartitionsIDs()));
 
     // Check content
     List<Node> retrievedNodes1 = client.retrieve(Arrays.asList("lib1"));
@@ -150,7 +150,7 @@ public class LionWebClientAdditionalApiFunctionalTest extends AbstractClientFunc
     Thread.sleep(150);
 
     // Verify the books has NOT been recognized as partitions, given they had attach points
-    assertEquals(new HashSet(Arrays.asList("lib1")), new HashSet(client.listPartitionsIDs()));
+    assertEquals(new HashSet<>(Arrays.asList("lib1")), new HashSet<>(client.listPartitionsIDs()));
 
     // Check content
     library.addBook(b2);

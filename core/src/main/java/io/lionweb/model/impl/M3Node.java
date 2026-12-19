@@ -22,6 +22,9 @@ import javax.annotation.Nullable;
  * <p>Each M3Node is connected to a specific version of lionWebVersion, as these elements may behave
  * differently depending on the version of LionWeb they are representing.
  */
+// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
+// declared with a raw bound.
+@SuppressWarnings("rawtypes")
 public abstract class M3Node<T extends M3Node> extends AbstractNode
     implements Node, HasSettableParent, HasSettableID {
   private final @Nonnull LionWebVersion lionWebVersion;
@@ -84,7 +87,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   public @Nonnull T setID(@Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     this.id = id;
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -92,7 +95,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     this.parent = parent;
     this.partitionObserverRegistered(
         this.parent == null ? null : this.parent.registeredPartitionObserver());
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -300,7 +303,10 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
         partitionObserverCache.referenceValueRemoved(this, reference, i, current.get(i));
       }
     }
-    referenceValues.put(reference.getName(), (List<ReferenceValue>) values);
+    // The list is stored as given, without copying it, as it has always been
+    @SuppressWarnings("unchecked")
+    List<ReferenceValue> valuesToStore = (List<ReferenceValue>) values;
+    referenceValues.put(reference.getName(), valuesToStore);
     m3Modified();
     if (partitionObserverCache != null) {
       int i = 0;
@@ -372,7 +378,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   }
 
   // The type parameter lets subclasses avoid a cast; removing it would change this protected API.
-  @SuppressWarnings("TypeParameterUnusedInFormals")
+  @SuppressWarnings({"TypeParameterUnusedInFormals", "unchecked"})
   protected <V extends Node> V getReferenceSingleValue(String linkName) {
     if (referenceValues.containsKey(linkName)) {
       List<ReferenceValue> values = referenceValues.get(linkName);
@@ -388,6 +394,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     }
   }
 
+  @SuppressWarnings("unchecked")
   protected <V extends Node> List<V> getContainmentMultipleValue(String linkName) {
     if (containmentValues.containsKey(linkName)) {
       List<V> values = (List<V>) containmentValues.get(linkName);
@@ -397,6 +404,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     }
   }
 
+  @SuppressWarnings("unchecked")
   protected <V extends Node> List<V> getReferenceMultipleValue(String linkName) {
     if (referenceValues.containsKey(linkName)) {
       List<V> values =
@@ -430,7 +438,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       referenceValues.remove(linkName);
       m3Modified();
     } else {
-      referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      referenceValues.put(linkName, new ArrayList<>(Arrays.asList(value)));
       m3Modified();
       if (partitionObserverCache != null) {
         partitionObserverCache.referenceValueAdded(
@@ -453,11 +461,11 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     if (getContainmentMultipleValue(linkName).stream().anyMatch(e -> e == value)) {
       return false;
     }
-    ((M3Node) value).setParent(this);
+    ((M3Node<?>) value).setParent(this);
     if (containmentValues.containsKey(linkName)) {
       containmentValues.get(linkName).add(value);
     } else {
-      containmentValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      containmentValues.put(linkName, new ArrayList<>(Arrays.asList(value)));
     }
     m3Modified();
     if (partitionObserverCache != null) {
@@ -484,11 +492,11 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     if (getContainmentMultipleValue(linkName).stream().anyMatch(e -> e == value)) {
       return false;
     }
-    ((M3Node) value).setParent(this);
+    ((M3Node<?>) value).setParent(this);
     if (containmentValues.containsKey(linkName)) {
       containmentValues.get(linkName).add(index, value);
     } else {
-      containmentValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      containmentValues.put(linkName, new ArrayList<>(Arrays.asList(value)));
     }
     m3Modified();
     if (partitionObserverCache != null) {
@@ -508,7 +516,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
       values.add(value);
       index = values.size() - 1;
     } else {
-      referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      referenceValues.put(linkName, new ArrayList<>(Arrays.asList(value)));
       index = 0;
     }
     m3Modified();
@@ -539,7 +547,7 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
         throw new IllegalArgumentException(
             "Index cannot be greater than the number of elements in the reference");
       }
-      referenceValues.put(linkName, new ArrayList(Arrays.asList(value)));
+      referenceValues.put(linkName, new ArrayList<>(Arrays.asList(value)));
     }
     m3Modified();
     if (partitionObserverCache != null) {
@@ -599,5 +607,10 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
   @Override
   public int hashCode() {
     return Objects.hashCode(id);
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }

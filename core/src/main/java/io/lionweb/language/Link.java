@@ -18,6 +18,9 @@ import javax.annotation.Nullable;
  * @see org.jetbrains.mps.openapi.language.SAbstractLink MPS equivalent <i>SAbstractLink</i> in
  *     SModel
  */
+// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
+// declared with a raw bound.
+@SuppressWarnings("rawtypes")
 public abstract class Link<T extends M3Node> extends Feature<T> {
   public Link() {
     super();
@@ -54,44 +57,44 @@ public abstract class Link<T extends M3Node> extends Feature<T> {
 
   public T setMultiple(boolean multiple) {
     this.setPropertyValue("multiple", multiple);
-    return (T) this;
+    return self();
   }
 
   public @Nullable Classifier getType() {
     return getReferenceSingleValue("type");
   }
 
-  public T setType(@Nullable Classifier type) {
+  public T setType(@Nullable Classifier<?> type) {
     if (type == null) {
       this.setReferenceSingleValue("type", null);
     } else {
       this.setReferenceSingleValue("type", ClassifierInstanceUtils.referenceTo(type));
     }
-    return (T) this;
+    return self();
   }
 
   public T makeZeroToMany() {
     setOptional(true);
     setMultiple(true);
-    return (T) this;
+    return self();
   }
 
   public T makeOneToMany() {
     setOptional(false);
     setMultiple(true);
-    return (T) this;
+    return self();
   }
 
   public T makeZeroToOne() {
     setOptional(true);
     setMultiple(false);
-    return (T) this;
+    return self();
   }
 
   public T makeExactlyOne() {
     setOptional(false);
     setMultiple(false);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -104,5 +107,10 @@ public abstract class Link<T extends M3Node> extends Feature<T> {
         + "type="
         + getType()
         + '}';
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }

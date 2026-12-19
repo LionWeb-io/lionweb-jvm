@@ -18,6 +18,9 @@ import org.jspecify.annotations.NonNull;
  *     equivalent <i>IStructureElement</i> in local MPS</a>
  * @see org.jetbrains.mps.openapi.language.SElement MPS equivalent <i>SElement</i> in SModel
  */
+// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
+// declared with a raw bound.
+@SuppressWarnings("rawtypes")
 public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
     implements NamespacedEntity, IKeyed<T> {
 
@@ -61,7 +64,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
 
   public T setName(String name) {
     this.setPropertyValue("name", name);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -77,7 +80,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
   @Override
   public @NonNull T setKey(@Nullable String key) {
     setPropertyValue("key", key);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -92,5 +95,10 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
    */
   public MetaPointer toMetaPointer() {
     return MetaPointer.get(getLanguage().getKey(), getLanguage().getVersion(), getKey());
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }

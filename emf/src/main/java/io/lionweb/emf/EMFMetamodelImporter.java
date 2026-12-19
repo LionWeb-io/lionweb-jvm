@@ -189,7 +189,7 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
   }
 
   @SuppressWarnings("ReferenceEquality")
-  private void addLanguageDependency(Language metamodel, LanguageEntity langEntity) {
+  private void addLanguageDependency(Language metamodel, LanguageEntity<?> langEntity) {
     // We should use lionweb version to instantiate proper builtins version here
     if (!LionCoreBuiltins.getInstance().getKey().equals(langEntity.getLanguage().getKey())
         && langEntity.getLanguage() != metamodel
@@ -198,7 +198,7 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
     }
   }
 
-  private Classifier convertEClassifierToClassifier(EClassifier eClassifier) {
+  private Classifier<?> convertEClassifierToClassifier(EClassifier eClassifier) {
     if (entitiesToEElementsMapping.knows(eClassifier)) {
       return entitiesToEElementsMapping.getCorrespondingClassifier(eClassifier);
     } else {
@@ -216,7 +216,7 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
       }
       if (eFeature.eClass().getName().equals(EcorePackage.Literals.EATTRIBUTE.getName())) {
         EAttribute eAttribute = (EAttribute) eFeature;
-        DataType<DataType> propertyType =
+        DataType<?> propertyType =
             entitiesToEElementsMapping.getCorrespondingDataType(eAttribute.getEAttributeType());
         Objects.requireNonNull(propertyType, "Cannot convert type " + eFeature.getEType());
         addLanguageDependency(classifier.getLanguage(), propertyType);
@@ -285,7 +285,7 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
     }
   }
 
-  private void setIDAndKey(LanguageEntity modelElement, String idAndKey) {
+  private void setIDAndKey(LanguageEntity<?> modelElement, String idAndKey) {
     modelElement.setID(idAndKey);
     modelElement.setKey(idAndKey);
   }
@@ -300,7 +300,7 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
     modelElement.setKey(idAndKey);
   }
 
-  private void setIDAndKey(Feature modelElement, String idAndKey) {
+  private void setIDAndKey(Feature<?> modelElement, String idAndKey) {
     modelElement.setID(idAndKey);
     modelElement.setKey(idAndKey);
   }

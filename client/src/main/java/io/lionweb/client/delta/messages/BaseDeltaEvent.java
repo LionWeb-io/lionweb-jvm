@@ -18,6 +18,7 @@ public abstract class BaseDeltaEvent<T extends BaseDeltaEvent<?>> extends DeltaE
     this.sequenceNumber = sequenceNumber;
   }
 
+  @SuppressWarnings("unchecked")
   public @NotNull T addSource(@NotNull CommandSource source) {
     Objects.requireNonNull(source, "source should not be null");
     originCommands.add(source);

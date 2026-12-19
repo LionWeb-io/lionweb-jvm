@@ -357,7 +357,7 @@ public class LionCore {
     return INSTANCES.get(lionWebVersion);
   }
 
-  private static void checkIDs(@Nonnull M3Node node, String versionIDSuffix) {
+  private static void checkIDs(@Nonnull M3Node<?> node, String versionIDSuffix) {
     if (node.getID() == null) {
       if (node instanceof NamespacedEntity) {
         NamespacedEntity namespacedEntity = (NamespacedEntity) node;
@@ -385,11 +385,15 @@ public class LionCore {
     getChildrenHelper(node).forEach(c -> checkIDs(c, versionIDSuffix));
   }
 
-  private static List<? extends M3Node> getChildrenHelper(M3Node node) {
+  private static List<? extends M3Node<?>> getChildrenHelper(M3Node<?> node) {
     if (node instanceof Language) {
-      return ((Language) node).getElements();
+      List<M3Node<?>> elements = new ArrayList<>();
+      for (LanguageEntity<?> element : ((Language) node).getElements()) {
+        elements.add(element);
+      }
+      return Collections.unmodifiableList(elements);
     } else if (node instanceof Classifier) {
-      return ((Classifier) node).getFeatures();
+      return ((Classifier<?>) node).getFeatures();
     } else if (node instanceof Feature) {
       return List.of();
     } else {

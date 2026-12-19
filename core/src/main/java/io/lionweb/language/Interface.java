@@ -86,7 +86,7 @@ public class Interface extends Classifier<Interface> {
   @Nonnull
   @Override
   public List<Classifier<?>> directAncestors() {
-    return (List<Classifier<?>>) (Object) this.getExtendedInterfaces();
+    return new ArrayList<>(this.getExtendedInterfaces());
   }
 
   public Set<Interface> allExtendedInterfaces() {

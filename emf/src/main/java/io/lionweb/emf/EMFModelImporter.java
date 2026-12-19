@@ -174,10 +174,10 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
                     Containment containment =
                         node.getClassifier().requireContainmentByName(eStructuralFeature.getName());
                     if (eReference.isMany()) {
-                      List<EObject> values = (List<EObject>) sfValue;
+                      List<?> values = (List<?>) sfValue;
                       values.forEach(
                           v -> {
-                            Node childNode = eObjectToNode(v, imported);
+                            Node childNode = eObjectToNode((EObject) v, imported);
                             node.addChild(containment, childNode);
                           });
                     } else {

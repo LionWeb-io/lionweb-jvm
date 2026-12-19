@@ -360,7 +360,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
         partitionObserverCache.childAdded(this, link, children.size() - 1, value);
       }
     } else {
-      containmentValues.put(link.getKey(), new ArrayList(Arrays.asList(value)));
+      containmentValues.put(link.getKey(), new ArrayList<>(Arrays.asList(value)));
       if (partitionObserverCache != null) {
         partitionObserverCache.childAdded(this, link, 0, value);
       }
@@ -386,7 +386,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       if (index != 0) {
         throw new IllegalArgumentException("Index 0 was expected, while we got " + index);
       }
-      containmentValues.put(link.getKey(), new ArrayList(Arrays.asList(value)));
+      containmentValues.put(link.getKey(), new ArrayList<>(Arrays.asList(value)));
       if (partitionObserverCache != null) {
         partitionObserverCache.childAdded(this, link, 0, value);
       }
@@ -414,7 +414,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       if (value instanceof HasSettableParent) {
         ((HasSettableParent) value).setParent(this);
       }
-      containmentValues.put(link.getKey(), new ArrayList(Arrays.asList(value)));
+      containmentValues.put(link.getKey(), new ArrayList<>(Arrays.asList(value)));
       if (partitionObserverCache != null) {
         partitionObserverCache.childAdded(this, link, 0, value);
       }
@@ -457,7 +457,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
           partitionObserverCache.referenceValueAdded(this, link, 0, value);
         }
       }
-      referenceValues.put(link.getKey(), new ArrayList(Arrays.asList(value)));
+      referenceValues.put(link.getKey(), new ArrayList<>(Arrays.asList(value)));
     }
   }
 
@@ -480,7 +480,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       return referenceValuesOfInterest.size() - 1;
     } else {
       initReferences();
-      referenceValues.put(link.getKey(), new ArrayList(Arrays.asList(referenceValue)));
+      referenceValues.put(link.getKey(), new ArrayList<>(Arrays.asList(referenceValue)));
       return 0;
     }
   }
@@ -512,7 +512,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       if (partitionObserverCache != null) {
         partitionObserverCache.referenceValueAdded(this, link, index, referenceValue);
       }
-      referenceValues.put(link.getKey(), new ArrayList(Arrays.asList(referenceValue)));
+      referenceValues.put(link.getKey(), new ArrayList<>(Arrays.asList(referenceValue)));
       return 0;
     }
   }

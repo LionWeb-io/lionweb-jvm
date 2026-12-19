@@ -18,17 +18,19 @@ public class ClassifierTest {
   @Test
   public void allLinks() {
     assertEquals(
-        new HashSet(Collections.singleton(LionCore.getLanguage().getReferenceByName("dependsOn"))),
-        new HashSet(LionCore.getLanguage().allReferences()));
+        new HashSet<>(
+            Collections.singleton(LionCore.getLanguage().getReferenceByName("dependsOn"))),
+        new HashSet<>(LionCore.getLanguage().allReferences()));
     assertEquals(
-        new HashSet(Collections.singleton(LionCore.getLanguage().getContainmentByName("entities"))),
-        new HashSet(LionCore.getLanguage().allContainments()));
+        new HashSet<>(
+            Collections.singleton(LionCore.getLanguage().getContainmentByName("entities"))),
+        new HashSet<>(LionCore.getLanguage().allContainments()));
     assertEquals(
-        new HashSet(
+        new HashSet<>(
             Arrays.asList(
                 LionCore.getLanguage().getReferenceByName("dependsOn"),
                 LionCore.getLanguage().getContainmentByName("entities"))),
-        new HashSet(LionCore.getLanguage().allLinks()));
+        new HashSet<>(LionCore.getLanguage().allLinks()));
   }
 
   @Test
