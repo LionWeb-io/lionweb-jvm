@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -204,7 +205,7 @@ public class DeltaMessageSerialization {
    */
   @Nullable
   public Object deserialize(@NotNull File file) throws IOException {
-    try (FileReader reader = new FileReader(file)) {
+    try (FileReader reader = new FileReader(file, StandardCharsets.UTF_8)) {
       return deserialize(reader);
     }
   }
