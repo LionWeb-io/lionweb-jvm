@@ -904,7 +904,7 @@ public class JsonSerializationTest extends SerializationTest {
     assertEquals(false, pf1 instanceof ProxyNode);
     assertEquals(pp1, pf1.getParent());
 
-    nodes.stream().filter(n -> n != pp1).allMatch(n -> !(n instanceof ProxyNode));
+    assertTrue(nodes.stream().filter(n -> n != pp1).noneMatch(n -> n instanceof ProxyNode));
   }
 
   @Test
