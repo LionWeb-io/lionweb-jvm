@@ -56,6 +56,7 @@ public class AbstractAnnotationInstanceTest {
     }
 
     @Override
+    @SuppressWarnings("ReferenceEquality")
     public Object getPropertyValue(@Nonnull Property property) {
       if (property == LABEL) {
         return label;
@@ -64,6 +65,7 @@ public class AbstractAnnotationInstanceTest {
     }
 
     @Override
+    @SuppressWarnings("ReferenceEquality")
     public void setPropertyValue(@Nonnull Property property, @Nullable Object value) {
       if (property == LABEL) {
         setLabel((String) value);

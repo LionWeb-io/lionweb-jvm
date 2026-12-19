@@ -396,6 +396,8 @@ class RepositoryData {
   }
 
   /** Undoes all the changes made since {@link #beginUndoLog()}, and stops recording them. */
+  // ABSENT is a sentinel
+  @SuppressWarnings("ReferenceEquality")
   void rollback() {
     UndoLog log = undoLog;
     if (log == null) {
@@ -1072,6 +1074,8 @@ class RepositoryData {
     }
 
     /** Notes how the classifier index has to change for a node of the request. */
+    // Identity is only a fast path before comparing the classifier keys
+    @SuppressWarnings("ReferenceEquality")
     private void visitClassifier(
         int i, SerializedClassifierInstance node, @Nullable SerializedClassifierInstance current) {
       MetaPointer classifier = node.getClassifier();

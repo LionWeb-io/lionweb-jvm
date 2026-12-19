@@ -66,6 +66,8 @@ public interface Node extends ClassifierInstance<Concept> {
    * @return the Containment holding the Node. Or null, if the Node has no parent
    */
   @Nullable
+  // Looks for this very node among the children of its parent
+  @SuppressWarnings("ReferenceEquality")
   default Containment getContainmentFeature() {
     ClassifierInstance<?> parent = getParent();
     if (parent == null) {

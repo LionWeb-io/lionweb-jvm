@@ -48,7 +48,9 @@ public class Issue {
     return Objects.hash(message, severity);
   }
 
+  // An issue is about a specific node instance, which is why hashCode ignores the subject
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public boolean equals(Object o) {
     if (this == o) return true;
     if (o == null || getClass() != o.getClass()) return false;

@@ -113,6 +113,7 @@ public class NodeTreeValidator extends Validator<Node> {
    * Compares by ID, as equals compares the whole content. Without an ID, only the same instance
    * matches.
    */
+  @SuppressWarnings("ReferenceEquality")
   private static boolean isSame(Classifier<?> a, Classifier<?> b) {
     return a == b || (a.getID() != null && a.getID().equals(b.getID()));
   }

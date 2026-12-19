@@ -1432,6 +1432,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
   }
 
   /** Starts tracking {@code instance}, unless that very instance is already tracked. */
+  // Tracking is per instance: equal nodes in different trees are tracked separately
+  @SuppressWarnings("ReferenceEquality")
   private void register(@NotNull ClassifierInstance<?> instance) {
     Set<WeakReference<ClassifierInstance<?>>> refs =
         nodes.computeIfAbsent(instance.getID(), id -> new HashSet<>());
@@ -1445,6 +1447,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * Stops tracking {@code root} and all its descendants, including annotations. Only the removed
    * instances are untracked: other instances with the same id (e.g. other local copies) are kept.
    */
+  // Only the very instances of the tree are untracked
+  @SuppressWarnings("ReferenceEquality")
   private void unmonitorTree(@NotNull ClassifierInstance<?> root) {
     List<ClassifierInstance<?>> instances = new ArrayList<>();
     ClassifierInstance.collectSelfAndDescendants(root, true, instances);
@@ -2056,6 +2060,8 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
    * A live local instance tracked under {@code nodeId}, preferring one in the same tree as {@code
    * sibling} when several local copies are tracked.
    */
+  // Looks for the instance in the very same tree as the sibling
+  @SuppressWarnings("ReferenceEquality")
   private @Nullable ClassifierInstance<?> trackedInstance(
       @NotNull String nodeId, @NotNull ClassifierInstance<?> sibling) {
     ClassifierInstance<?>[] instances = trackedInstances(nodeId);
