@@ -2,6 +2,7 @@ package io.lionweb.client.languages;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,7 +41,7 @@ public class PropertiesLanguage {
     this.lionWebVersion = lionWebVersion;
     // Create language
     String name = "Properties";
-    String cleanedName = name.toLowerCase().replace(".", "_");
+    String cleanedName = name.toLowerCase(Locale.ROOT).replace(".", "_");
     language = new Language(lionWebVersion, name);
     language.setID("language-" + cleanedName + "-id");
     language.setVersion("1");
