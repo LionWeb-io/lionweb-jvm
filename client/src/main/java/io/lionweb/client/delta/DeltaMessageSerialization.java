@@ -16,6 +16,7 @@ import io.lionweb.client.delta.messages.commands.CustomCommand;
 import io.lionweb.client.delta.messages.events.CustomEvent;
 import io.lionweb.client.delta.messages.queries.CustomQuery;
 import io.lionweb.client.delta.messages.queries.CustomQueryResponse;
+import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.data.MetaPointer;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
@@ -204,7 +205,7 @@ public class DeltaMessageSerialization {
    */
   @Nullable
   public Object deserialize(@NotNull File file) throws IOException {
-    try (FileReader reader = new FileReader(file)) {
+    try (FileReader reader = new FileReader(file, JsonSerialization.LIONWEB_CHARSET)) {
       return deserialize(reader);
     }
   }

@@ -92,7 +92,9 @@ class DirectProtoBufTest {
     InputStream is = getClass().getResourceAsStream("/serialization/LargeLanguage.json");
     assertNotNull(is, "LargeLanguage.json must be on classpath");
     String json;
-    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(is))) {
+    try (java.io.BufferedReader r =
+        new java.io.BufferedReader(
+            new java.io.InputStreamReader(is, JsonSerialization.LIONWEB_CHARSET))) {
       json = r.lines().collect(Collectors.joining("\n"));
     }
 
@@ -113,7 +115,9 @@ class DirectProtoBufTest {
     InputStream is = getClass().getResourceAsStream("/serialization/LargeLanguage.json");
     assertNotNull(is);
     String json;
-    try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(is))) {
+    try (java.io.BufferedReader r =
+        new java.io.BufferedReader(
+            new java.io.InputStreamReader(is, JsonSerialization.LIONWEB_CHARSET))) {
       json = r.lines().collect(Collectors.joining("\n"));
     }
 

@@ -33,7 +33,9 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void deserializeLibraryToConcreteClasses() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
@@ -63,7 +65,9 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void reserializeLibrary() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);
@@ -103,7 +107,9 @@ public class SerializationOfLibraryTest extends SerializationTest {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/langeng-library.json");
     JsonObject jsonRead =
-        JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
+        JsonParser.parseReader(
+                new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET))
+            .getAsJsonObject();
     SerializedJsonComparisonUtils.assertEquivalentLionWebJson(jsonRead, jsonSerialized);
   }
 
@@ -123,7 +129,9 @@ public class SerializationOfLibraryTest extends SerializationTest {
   public void reserializeJsonFile() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     JsonSerialization jsonSerialization =
         SerializationProvider.getStandardJsonSerialization(LionWebVersion.v2023_1);
     List<Node> deserializedNodes = jsonSerialization.deserializeToNodes(jsonElement);

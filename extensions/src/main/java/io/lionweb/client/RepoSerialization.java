@@ -5,6 +5,7 @@ import static io.lionweb.serialization.LowLevelJsonSerialization.groupNodesIntoS
 import io.lionweb.client.api.BulkAPIClient;
 import io.lionweb.client.api.JSONLevelBulkAPIClient;
 import io.lionweb.serialization.JsonFormatting;
+import io.lionweb.serialization.JsonSerialization;
 import io.lionweb.serialization.LowLevelJsonSerialization;
 import io.lionweb.serialization.data.SerializationChunk;
 import io.lionweb.serialization.data.SerializedClassifierInstance;
@@ -25,7 +26,6 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
-import kotlin.text.Charsets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -83,7 +83,7 @@ public class RepoSerialization {
             formatting.reformat(partitionData) + formatting.getLineSeparator().getSeparator();
         Files.write(
             partitionFile.toPath(),
-            content.getBytes(StandardCharsets.UTF_8),
+            content.getBytes(JsonSerialization.LIONWEB_CHARSET),
             StandardOpenOption.CREATE,
             StandardOpenOption.TRUNCATE_EXISTING);
       }
@@ -109,7 +109,7 @@ public class RepoSerialization {
         ZipEntry entry = new ZipEntry(partitionID + ".json");
         zos.putNextEntry(entry);
 
-        byte[] dataBytes = partitionData.getBytes(StandardCharsets.UTF_8);
+        byte[] dataBytes = partitionData.getBytes(JsonSerialization.LIONWEB_CHARSET);
         zos.write(dataBytes, 0, dataBytes.length);
 
         zos.closeEntry();
@@ -132,7 +132,8 @@ public class RepoSerialization {
     }
 
     for (File file : findJsonFilesRecursively(directory)) {
-      String content = new String(Files.readAllBytes(file.toPath()), Charsets.UTF_8);
+      String content =
+          new String(Files.readAllBytes(file.toPath()), JsonSerialization.LIONWEB_CHARSET);
 
       LowLevelJsonSerialization lowLevelJsonSerialization = new LowLevelJsonSerialization();
       SerializationChunk serializationChunk =
@@ -215,7 +216,7 @@ public class RepoSerialization {
           baos.write(buffer, 0, bytesRead);
         }
 
-        String content = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+        String content = new String(baos.toByteArray(), JsonSerialization.LIONWEB_CHARSET);
 
         LowLevelJsonSerialization lowLevelJsonSerialization = new LowLevelJsonSerialization();
         SerializationChunk serializationChunk =

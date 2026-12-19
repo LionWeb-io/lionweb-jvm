@@ -32,7 +32,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   @Test
   public void deserializeLionCoreToSerializedNodes() {
     InputStream inputStream = this.getClass().getResourceAsStream("/serialization/lioncore.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);
@@ -57,7 +59,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
   public void deserializeLibraryLanguageToSerializedNodes() {
     InputStream inputStream =
         this.getClass().getResourceAsStream("/serialization/library-language.json");
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);
@@ -233,7 +237,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
 
   private void assertTheFileIsReserializedFromLowLevelCorrectly(String filePath) {
     InputStream inputStream = this.getClass().getResourceAsStream(filePath);
-    JsonElement jsonElement = JsonParser.parseReader(new InputStreamReader(inputStream));
+    JsonElement jsonElement =
+        JsonParser.parseReader(
+            new InputStreamReader(inputStream, JsonSerialization.LIONWEB_CHARSET));
     LowLevelJsonSerialization jsonSerialization = new LowLevelJsonSerialization();
     SerializationChunk serializationChunk =
         jsonSerialization.deserializeSerializationBlock(jsonElement);
