@@ -59,7 +59,7 @@ public class LionCoreBuiltins extends Language {
             .setID("LionCore-builtins-INamed-name" + versionIDSuffix)
             .setKey("LionCore-builtins-INamed-name"));
 
-    this.getElements().forEach(idAndKeySetter::accept);
+    this.getElements().forEach(idAndKeySetter);
   }
 
   public static LionCoreBuiltins getInstance() {

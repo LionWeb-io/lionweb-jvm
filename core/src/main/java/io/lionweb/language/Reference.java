@@ -24,7 +24,7 @@ import javax.annotation.Nullable;
  */
 public class Reference extends Link<Reference> {
 
-  public static Reference createOptional(@Nullable String name, @Nullable Classifier type) {
+  public static Reference createOptional(@Nullable String name, @Nullable Classifier<?> type) {
     Reference reference = new Reference(name);
     reference.setOptional(true);
     reference.setMultiple(false);
@@ -35,7 +35,7 @@ public class Reference extends Link<Reference> {
   public static Reference createOptional(
       @Nonnull LionWebVersion lionWebVersion,
       @Nullable String name,
-      @Nullable Classifier type,
+      @Nullable Classifier<?> type,
       @Nonnull String id) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     Objects.requireNonNull(id, "id should not be null");
@@ -47,7 +47,7 @@ public class Reference extends Link<Reference> {
   }
 
   public static Reference createOptional(
-      @Nullable String name, @Nullable Classifier type, @Nonnull String id) {
+      @Nullable String name, @Nullable Classifier<?> type, @Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     Reference reference = new Reference(name, id);
     reference.setOptional(true);
@@ -119,7 +119,7 @@ public class Reference extends Link<Reference> {
   public static Reference createMultiple(
       @Nonnull LionWebVersion lionWebVersion,
       @Nullable String name,
-      @Nullable Classifier type,
+      @Nullable Classifier<?> type,
       @Nonnull String id) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     Objects.requireNonNull(id, "id should not be null");
@@ -131,7 +131,7 @@ public class Reference extends Link<Reference> {
   }
 
   public static Reference createMultiple(
-      @Nullable String name, @Nullable Classifier type, @Nonnull String id) {
+      @Nullable String name, @Nullable Classifier<?> type, @Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     Reference reference = new Reference(name, id);
     reference.setOptional(true);
@@ -141,7 +141,7 @@ public class Reference extends Link<Reference> {
   }
 
   public static Reference createMultipleAndRequired(
-      @Nullable String name, @Nullable Classifier type) {
+      @Nullable String name, @Nullable Classifier<?> type) {
     Reference reference = new Reference(name);
     reference.setOptional(false);
     reference.setMultiple(true);

@@ -21,7 +21,7 @@ import javax.annotation.Nullable;
  * @see org.jetbrains.mps.openapi.language.SAbstractConcept MPS equivalent <i>SAbstractConcept</i>
  *     in SModel
  */
-public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
+public abstract class Classifier<T extends M3Node<T>> extends LanguageEntity<T>
     implements NamespaceProvider {
 
   /*
@@ -51,7 +51,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     super(language, name, id);
   }
 
-  public @Nullable Feature getFeatureByName(@Nonnull String name) {
+  public @Nullable Feature<?> getFeatureByName(@Nonnull String name) {
     Objects.requireNonNull(name, "name should not be null");
     for (Feature<?> feature : allFeatures()) {
       if (name.equals(feature.getName())) return feature;
@@ -176,7 +176,10 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
   public @Nonnull List<Link<?>> allLinks() {
     validateCaches();
     if (cachedAllLinks == null) {
-      cachedAllLinks = (List<Link<?>>) (List<?>) filterFeatures(Link.class);
+      // Link.class can only be the raw class; the list holds links of any kind
+      @SuppressWarnings({"unchecked", "rawtypes"})
+      List<Link<?>> links = (List<Link<?>>) (List) filterFeatures(Link.class);
+      cachedAllLinks = links;
     }
     return cachedAllLinks;
   }
@@ -187,11 +190,11 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     return this.getContainmentMultipleValue("features");
   }
 
-  public T addFeature(@Nonnull Feature feature) {
+  public T addFeature(@Nonnull Feature<?> feature) {
     Objects.requireNonNull(feature, "feature should not be null");
     this.addContainmentMultipleValue("features", feature);
     feature.setParent(this);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -222,7 +225,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     property.setType(type);
     property.setOptional(multiplicity.isOptional());
     addFeature(property);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -256,7 +259,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     containment.setOptional(multiplicity.isOptional());
     containment.setMultiple(multiplicity.isMultiple());
     addFeature(containment);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -291,7 +294,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     reference.setOptional(multiplicity.isOptional());
     reference.setMultiple(multiplicity.isMultiple());
     addFeature(reference);
-    return (T) this;
+    return self();
   }
 
   /**
@@ -422,7 +425,7 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     return reference;
   }
 
-  public @Nullable Link getLinkByName(@Nonnull String linkName) {
+  public @Nullable Link<?> getLinkByName(@Nonnull String linkName) {
     Objects.requireNonNull(linkName, "linkName should not be null");
     for (Feature<?> f : allFeatures()) {
       if (f instanceof Link && linkName.equals(f.getName())) return (Link) f;
@@ -487,5 +490,10 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
       }
     }
     return Collections.unmodifiableList(result);
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }

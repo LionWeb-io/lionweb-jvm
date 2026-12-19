@@ -26,7 +26,7 @@ import javax.annotation.Nullable;
  */
 public class Containment extends Link<Containment> {
 
-  public static Containment createOptional(@Nullable String name, @Nullable Classifier type) {
+  public static Containment createOptional(@Nullable String name, @Nullable Classifier<?> type) {
     Containment containment = new Containment(name);
     containment.setOptional(true);
     containment.setMultiple(false);
@@ -35,7 +35,10 @@ public class Containment extends Link<Containment> {
   }
 
   public static Containment createOptional(
-      @Nullable String name, @Nullable Classifier type, @Nullable String id, @Nullable String key) {
+      @Nullable String name,
+      @Nullable Classifier<?> type,
+      @Nullable String id,
+      @Nullable String key) {
     Containment containment = new Containment(name);
     containment.setOptional(true);
     containment.setMultiple(false);
@@ -46,7 +49,7 @@ public class Containment extends Link<Containment> {
   }
 
   public static Containment createOptional(
-      @Nullable String name, @Nullable Classifier type, @Nullable String id) {
+      @Nullable String name, @Nullable Classifier<?> type, @Nullable String id) {
     Containment containment = new Containment(name);
     containment.setOptional(true);
     containment.setMultiple(false);
@@ -55,7 +58,7 @@ public class Containment extends Link<Containment> {
     return containment;
   }
 
-  public static Containment createRequired(@Nullable String name, @Nullable Classifier type) {
+  public static Containment createRequired(@Nullable String name, @Nullable Classifier<?> type) {
     Containment containment = new Containment(name);
     containment.setOptional(false);
     containment.setMultiple(false);
@@ -64,7 +67,7 @@ public class Containment extends Link<Containment> {
   }
 
   public static Containment createMultiple(
-      @Nonnull LionWebVersion lionWebVersion, @Nullable String name, @Nullable Classifier type) {
+      @Nonnull LionWebVersion lionWebVersion, @Nullable String name, @Nullable Classifier<?> type) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     Containment containment = new Containment(lionWebVersion, name);
     containment.setOptional(true);
@@ -73,7 +76,7 @@ public class Containment extends Link<Containment> {
     return containment;
   }
 
-  public static Containment createMultiple(@Nullable String name, @Nullable Classifier type) {
+  public static Containment createMultiple(@Nullable String name, @Nullable Classifier<?> type) {
     Containment containment = new Containment(name);
     containment.setOptional(true);
     containment.setMultiple(true);
@@ -84,7 +87,7 @@ public class Containment extends Link<Containment> {
   public static Containment createMultiple(
       @Nonnull LionWebVersion lionWebVersion,
       @Nullable String name,
-      @Nullable Classifier type,
+      @Nullable Classifier<?> type,
       @Nonnull String id) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     Objects.requireNonNull(id, "id should not be null");
@@ -96,7 +99,7 @@ public class Containment extends Link<Containment> {
   }
 
   public static Containment createMultiple(
-      @Nullable String name, @Nullable Classifier type, @Nonnull String id) {
+      @Nullable String name, @Nullable Classifier<?> type, @Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     Containment containment = new Containment(name, id);
     containment.setOptional(true);
@@ -106,7 +109,7 @@ public class Containment extends Link<Containment> {
   }
 
   public static Containment createMultipleAndRequired(
-      @Nullable String name, @Nullable Classifier type) {
+      @Nullable String name, @Nullable Classifier<?> type) {
     Containment containment = new Containment(name);
     containment.setOptional(false);
     containment.setMultiple(true);

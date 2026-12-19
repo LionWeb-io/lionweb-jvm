@@ -100,7 +100,9 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     return this.getReferenceMultipleValue("dependsOn");
   }
 
-  public @Nonnull List<LanguageEntity> getElements() {
+  // The raw return type is part of the public API
+  @SuppressWarnings("rawtypes")
+  public @Nonnull List<LanguageEntity<?>> getElements() {
     return this.getContainmentMultipleValue("entities");
   }
 
@@ -110,10 +112,12 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     return dependency;
   }
 
+  // The raw bound of T is part of the public API
+  @SuppressWarnings("rawtypes")
   public <T extends LanguageEntity> T addElement(@Nonnull T element) {
     Objects.requireNonNull(element, "element should not be null");
     this.addContainmentMultipleValue("entities", element);
-    element.setParent(this);
+    ((LanguageEntity<?>) element).setParent(this);
     elementsByNameCache = null;
     return element;
   }

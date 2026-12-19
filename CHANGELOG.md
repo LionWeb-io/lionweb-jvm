@@ -3,6 +3,8 @@
 ### Version 1.6.2
 
 * Fix `DynamicClassifierInstance.setReferenceValues` (so `DynamicNode` and `DynamicAnnotationInstance`): on a node of an observed partition it no longer throws a `NullPointerException` when the reference had no values; the removals of the previous values are notified from the last to the first, so that each index is the one the value has when it is removed; the list received is copied, so it can be immutable and later changes to it do not change the node (issue #604)
+* Fix `BaseAnnotation` (Kotlin): `getAnnotationDefinition()` returned `null`; it now returns the annotation registered for the class, as `getClassifier()` did
+* **Breaking change** (source only, binary compatible): the language classes no longer use raw types. `M3Node`, `LanguageEntity`, `Classifier`, `DataType`, `Feature` and `Link` are declared with `<T extends M3Node<T>>`, so a subclass must pass its own type (`class MyClassifier extends Classifier<MyClassifier>`). `Language.getElements()`, `Classifier.getFeatureByName()`, `Classifier.getLinkByName()` and `Link.getType()` return `List<LanguageEntity<?>>`, `Feature<?>`, `Link<?>` and `Classifier<?>`
 
 ### Version 1.6.1
 

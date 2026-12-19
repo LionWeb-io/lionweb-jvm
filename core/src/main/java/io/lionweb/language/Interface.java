@@ -85,8 +85,10 @@ public class Interface extends Classifier<Interface> {
 
   @Nonnull
   @Override
+  // A list of interfaces is a list of classifiers, as long as nobody adds other classifiers to it
+  @SuppressWarnings("unchecked")
   public List<Classifier<?>> directAncestors() {
-    return (List<Classifier<?>>) (Object) this.getExtendedInterfaces();
+    return (List<Classifier<?>>) (List<?>) this.getExtendedInterfaces();
   }
 
   public Set<Interface> allExtendedInterfaces() {

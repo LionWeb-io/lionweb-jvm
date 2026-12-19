@@ -174,6 +174,7 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
                     Containment containment =
                         node.getClassifier().requireContainmentByName(eStructuralFeature.getName());
                     if (eReference.isMany()) {
+                      @SuppressWarnings("unchecked")
                       List<EObject> values = (List<EObject>) sfValue;
                       values.forEach(
                           v -> {

@@ -18,7 +18,7 @@ import org.jspecify.annotations.NonNull;
  *     equivalent <i>IStructureElement</i> in local MPS</a>
  * @see org.jetbrains.mps.openapi.language.SElement MPS equivalent <i>SElement</i> in SModel
  */
-public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
+public abstract class LanguageEntity<T extends M3Node<T>> extends M3Node<T>
     implements NamespacedEntity, IKeyed<T> {
 
   public LanguageEntity(@Nonnull LionWebVersion lionWebVersion) {
@@ -61,7 +61,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
 
   public T setName(String name) {
     this.setPropertyValue("name", name);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -77,7 +77,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
   @Override
   public @NonNull T setKey(@Nullable String key) {
     setPropertyValue("key", key);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -92,5 +92,10 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
    */
   public MetaPointer toMetaPointer() {
     return MetaPointer.get(getLanguage().getKey(), getLanguage().getVersion(), getKey());
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }
