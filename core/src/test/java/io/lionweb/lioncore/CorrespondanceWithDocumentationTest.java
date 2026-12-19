@@ -44,6 +44,8 @@ public class CorrespondanceWithDocumentationTest {
    * The 2026.1 reference models are vendored as test resources, taken from the LionWeb-io/
    * specification repository at commit {@value #SPECIFICATION_2026_1_COMMIT_CONSIDERED}.
    */
+  // Only referenced from the Javadoc above, to document where the vendored resources come from
+  @SuppressWarnings("UnusedVariable")
   private static final String SPECIFICATION_2026_1_COMMIT_CONSIDERED =
       "854f229158a74716def254b88aa27b942c50d999";
 

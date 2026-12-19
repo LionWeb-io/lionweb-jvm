@@ -453,8 +453,8 @@ public class JsonSerializationTest extends SerializationTest {
 
     Enumeration e =
         new Enumeration(mm, "my.enumeration", "enumeration_id").setKey("enumeration_key");
-    EnumerationLiteral el1 = new EnumerationLiteral(e, "el1", "el1_id").setKey("el1_key");
-    EnumerationLiteral el2 = new EnumerationLiteral(e, "el2", "el2_id").setKey("el2_key");
+    new EnumerationLiteral(e, "el1", "el1_id").setKey("el1_key");
+    new EnumerationLiteral(e, "el2", "el2_id").setKey("el2_key");
 
     Concept c = new Concept(mm, "my.concept", "concept_id").setKey("concept_key");
     Property p = Property.createRequired("my.property", e, "property_id").setKey("property_key");
@@ -643,8 +643,8 @@ public class JsonSerializationTest extends SerializationTest {
 
     Enumeration e =
         new Enumeration(mm, "my.enumeration", "enumeration_id").setKey("enumeration_key");
-    EnumerationLiteral el1 = new EnumerationLiteral(e, "el1", "el1_id").setKey("el1_key");
-    EnumerationLiteral el2 = new EnumerationLiteral(e, "el2", "el2_id").setKey("el2_key");
+    new EnumerationLiteral(e, "el1", "el1_id").setKey("el1_key");
+    new EnumerationLiteral(e, "el2", "el2_id").setKey("el2_key");
 
     Concept c = new Concept(mm, "my.concept", "concept_id").setKey("concept_key");
     Property p = Property.createRequired("my.property", e, "property_id").setKey("property_key");
@@ -794,8 +794,8 @@ public class JsonSerializationTest extends SerializationTest {
     Annotation metaAnn = new Annotation(metaLang, "metaAnn", "metaAnn", "metaAnn");
 
     Language l = new Language("l", "l", "l", "1");
-    Annotation a1 = new Annotation(l, "a1", "a1", "a1");
-    Annotation a2 = new Annotation(l, "a2", "a2", "a2");
+    new Annotation(l, "a1", "a1", "a1");
+    new Annotation(l, "a2", "a2", "a2");
     Concept c = new Concept(l, "c", "c", "c");
     DynamicAnnotationInstance ann = new DynamicAnnotationInstance("metaAnn_1", metaAnn, c);
     c.addAnnotation(ann);
@@ -1044,7 +1044,7 @@ public class JsonSerializationTest extends SerializationTest {
             InputStream is =
                 this.getClass()
                     .getResourceAsStream("/serialization/todosWithChildrenNotProvided.json");
-            List<Node> nodes = js.deserializeToNodes(is);
+            js.deserializeToNodes(is);
           }
         });
 
@@ -1139,7 +1139,9 @@ public class JsonSerializationTest extends SerializationTest {
         SerializationProvider.getStandardJsonSerialization().serializeTreesToJsonString(l2);
 
     JsonSerialization jsonSerialization = SerializationProvider.getStandardJsonSerialization();
-    jsonSerialization.registerLanguage(l1);
+    Language l1unserialized = jsonSerialization.loadLanguage(serializedL1);
+    assertInstancesAreEquals(l1, l1unserialized);
+    jsonSerialization.registerLanguage(l1unserialized);
     Language l2unserialized = jsonSerialization.loadLanguage(serializedL2);
     assertInstancesAreEquals(l2, l2unserialized);
   }

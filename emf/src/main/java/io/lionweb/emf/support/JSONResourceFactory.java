@@ -283,7 +283,6 @@ public class JSONResourceFactory implements Resource.Factory {
       EObject eObject,
       EReference eReference,
       JsonElement jsonFeatureValue,
-      EPackage.Registry packagesRegistry,
       ReferencePostponer referencePostponer) {
     if (eReference.isMany()) {
       List<String> refs = new ArrayList<>();
@@ -357,11 +356,7 @@ public class JSONResourceFactory implements Resource.Factory {
                         referencePostponer);
                   } else {
                     readEReferenceNonContainment(
-                        eObject,
-                        eReference,
-                        jsonFeatureValue,
-                        packagesRegistry,
-                        referencePostponer);
+                        eObject, eReference, jsonFeatureValue, referencePostponer);
                   }
                 } else {
                   throw new IllegalStateException();
