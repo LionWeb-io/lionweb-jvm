@@ -65,8 +65,8 @@ public class LanguageEntitiesToEElementsMapping {
 
   private void processEPackage(EPackage ePackage) {
     Objects.requireNonNull(ePackage, "ePackage should not be null");
-    EMFMetamodelImporter EMFMetamodelImporter = new EMFMetamodelImporter(this);
-    Language language = EMFMetamodelImporter.importEPackage(ePackage);
+    EMFMetamodelImporter importer = new EMFMetamodelImporter(this);
+    Language language = importer.importEPackage(ePackage);
     ePackagesToLanguages.put(ePackage, language);
     languagesToEPackages.put(language, ePackage);
     ePackage

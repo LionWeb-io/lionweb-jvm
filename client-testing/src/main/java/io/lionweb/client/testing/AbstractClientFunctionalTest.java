@@ -14,7 +14,6 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.utility.DockerImageName;
 
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 /**
  * Base class for functional tests that start an actual LionWeb HTTP server inside a Docker
  * container and exercise the client API against it.
@@ -22,6 +21,7 @@ import org.testcontainers.utility.DockerImageName;
  * <p>Containers are cached per {@link LionWebVersion} and shared across all test classes that use
  * the same version, so Docker containers are started at most once per version per JVM run.
  */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class AbstractClientFunctionalTest {
   private static final int DB_CONTAINER_PORT = 5432;
 

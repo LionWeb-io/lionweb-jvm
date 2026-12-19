@@ -79,7 +79,7 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
   @Override
   public @Nonnull List<Node> importResource(@Nonnull Resource resource) {
     List<Node> nodes = new LinkedList<>();
-    Map<EObject, ClassifierInstance<?>> imported = new IdentityHashMap<>();
+    IdentityHashMap<EObject, ClassifierInstance<?>> imported = new IdentityHashMap<>();
     List<EObject> annotationEObjects = new LinkedList<>();
     for (EObject content : resource.getContents()) {
       if (AnnotationsEncoding.isAnnotation(content.eClass())) {
@@ -121,7 +121,8 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
     return nodes;
   }
 
-  private Node eObjectToNode(EObject eObject, Map<EObject, ClassifierInstance<?>> imported) {
+  private Node eObjectToNode(
+      EObject eObject, IdentityHashMap<EObject, ClassifierInstance<?>> imported) {
     Concept concept = entitiesToEElementsMapping.getCorrespondingConcept(eObject.eClass());
     Node node =
         nodeInstantiator.instantiate(
@@ -132,7 +133,7 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
   }
 
   private DynamicAnnotationInstance eObjectToAnnotationInstance(
-      EObject eObject, Map<EObject, ClassifierInstance<?>> imported) {
+      EObject eObject, IdentityHashMap<EObject, ClassifierInstance<?>> imported) {
     Annotation annotation = entitiesToEElementsMapping.getCorrespondingAnnotation(eObject.eClass());
     DynamicAnnotationInstance annotationInstance = new DynamicAnnotationInstance(null, annotation);
     imported.put(eObject, annotationInstance);
@@ -141,7 +142,9 @@ public class EMFModelImporter extends AbstractEMFImporter<Node> {
   }
 
   private void populateClassifierInstance(
-      EObject eObject, ClassifierInstance<?> node, Map<EObject, ClassifierInstance<?>> imported) {
+      EObject eObject,
+      ClassifierInstance<?> node,
+      IdentityHashMap<EObject, ClassifierInstance<?>> imported) {
     eObject
         .eClass()
         .getEAllStructuralFeatures()

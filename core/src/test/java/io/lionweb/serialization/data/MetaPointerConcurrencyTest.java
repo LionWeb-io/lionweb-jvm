@@ -23,7 +23,7 @@ public class MetaPointerConcurrencyTest {
 
     final MetaPointer ref = MetaPointer.get(lang, ver, key);
 
-    final Map<MetaPointer, Boolean> identities = new IdentityHashMap<>();
+    final IdentityHashMap<MetaPointer, Boolean> identities = new IdentityHashMap<>();
 
     final AtomicReference<Throwable> firstError = new AtomicReference<>(null);
 

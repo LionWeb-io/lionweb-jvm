@@ -35,7 +35,7 @@ public class JSONResourceFactory implements Resource.Factory {
 
     private final EPackage.Registry packagesRegistry;
 
-    public ReferencePostponer(EPackage.Registry packagesRegistry) {
+    ReferencePostponer(EPackage.Registry packagesRegistry) {
       this.packagesRegistry = packagesRegistry;
     }
 
@@ -44,14 +44,13 @@ public class JSONResourceFactory implements Resource.Factory {
       final EStructuralFeature eStructuralFeature;
       final List<String> refs;
 
-      public PostponedReference(
-          EObject container, EStructuralFeature eStructuralFeature, String ref) {
+      PostponedReference(EObject container, EStructuralFeature eStructuralFeature, String ref) {
         this.container = container;
         this.eStructuralFeature = eStructuralFeature;
         this.refs = Collections.singletonList(ref);
       }
 
-      public PostponedReference(
+      PostponedReference(
           EObject container, EStructuralFeature eStructuralFeature, List<String> refs) {
         this.container = container;
         this.eStructuralFeature = eStructuralFeature;
@@ -61,7 +60,7 @@ public class JSONResourceFactory implements Resource.Factory {
 
     private final List<PostponedReference> postponedReferences = new ArrayList<>();
 
-    public void considerReferences(List<EObject> theseNodes) {
+    void considerReferences(List<EObject> theseNodes) {
       postponedReferences.forEach(
           postponedReference -> {
             if (postponedReference.eStructuralFeature.isMany()) {
@@ -81,12 +80,12 @@ public class JSONResourceFactory implements Resource.Factory {
     }
 
     private EObject resolve(String ref, List<EObject> theseNodes) {
-      String[] parts = ref.split("#/");
+      String[] parts = ref.split("#/", -1);
       if (parts.length == 2 && packagesRegistry.containsKey(parts[0])) {
         EPackage ePackage = packagesRegistry.getEPackage(parts[0]);
         return resolve(ePackage, parts[1], theseNodes);
       } else if (ref.startsWith("/")) {
-        String[] subparts = ref.substring(1).split("/");
+        String[] subparts = ref.substring(1).split("/", -1);
         int index = Integer.parseInt(subparts[0]);
         EObject root = theseNodes.get(index);
         if (subparts.length == 1) {
@@ -103,7 +102,7 @@ public class JSONResourceFactory implements Resource.Factory {
       if (!path.startsWith("/")) {
         throw new IllegalStateException();
       }
-      String[] parts = path.substring(1).split("/");
+      String[] parts = path.substring(1).split("/", -1);
       if (parts.length == 1) {
         List<EObject> matching =
             container.eContents().stream()
@@ -130,12 +129,11 @@ public class JSONResourceFactory implements Resource.Factory {
       }
     }
 
-    public void recordReference(
-        EObject container, EStructuralFeature eStructuralFeature, String ref) {
+    void recordReference(EObject container, EStructuralFeature eStructuralFeature, String ref) {
       postponedReferences.add(new PostponedReference(container, eStructuralFeature, ref));
     }
 
-    public void recordReference(
+    void recordReference(
         EObject container, EStructuralFeature eStructuralFeature, List<String> refs) {
       postponedReferences.add(new PostponedReference(container, eStructuralFeature, refs));
     }
@@ -322,7 +320,7 @@ public class JSONResourceFactory implements Resource.Factory {
       }
       eClass = expectedEClass;
     } else {
-      String[] parts = eClassURI.split("#//");
+      String[] parts = eClassURI.split("#//", -1);
       String packageURI = parts[0];
       String eClassName = parts[1];
       EPackage ePackage = packagesRegistry.getEPackage(packageURI);

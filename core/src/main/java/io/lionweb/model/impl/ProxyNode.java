@@ -94,7 +94,7 @@ public class ProxyNode extends AbstractNode {
   }
 
   /** Exception thrown when invoking most methods of a ProxyNode. */
-  public class CannotDoBecauseProxyException extends IllegalStateException {
+  public static class CannotDoBecauseProxyException extends IllegalStateException {
     private @Nonnull String nodeID;
 
     private CannotDoBecauseProxyException(@Nonnull String nodeID) {

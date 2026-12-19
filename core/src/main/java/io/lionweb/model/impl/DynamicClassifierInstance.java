@@ -144,11 +144,13 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
   public void removeChild(@Nonnull Node node) {
     Objects.requireNonNull(node, "node should not be null");
     if (containmentValues != null) {
-      for (Map.Entry<String, List<Node>> entry : containmentValues.entrySet()) {
+      Iterator<Map.Entry<String, List<Node>>> entries = containmentValues.entrySet().iterator();
+      while (entries.hasNext()) {
+        Map.Entry<String, List<Node>> entry = entries.next();
         int index = entry.getValue().indexOf(node);
         if (index != -1) {
           if (entry.getValue().size() == 1) {
-            containmentValues.remove(entry.getKey());
+            entries.remove();
           }
           entry.getValue().remove(node);
           if (node instanceof HasSettableParent) {

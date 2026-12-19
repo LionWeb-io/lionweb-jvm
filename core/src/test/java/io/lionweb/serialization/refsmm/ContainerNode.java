@@ -49,7 +49,7 @@ public class ContainerNode extends SimpleNode {
 
   @Override
   public int hashCode() {
-    return Objects.hash(contained);
+    return Objects.hashCode(contained);
   }
 
   @Override

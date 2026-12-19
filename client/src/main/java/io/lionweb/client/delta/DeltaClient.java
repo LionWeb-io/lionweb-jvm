@@ -2158,7 +2158,7 @@ public class DeltaClient implements DeltaEventReceiver, DeltaQueryResponseReceiv
 
   private class MonitoringObserver implements PartitionObserver {
 
-    public boolean paused = false;
+    private boolean paused = false;
 
     @Override
     public void propertyChanged(

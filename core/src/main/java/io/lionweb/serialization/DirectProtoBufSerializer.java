@@ -143,8 +143,8 @@ final class DirectProtoBufSerializer {
    * Simple growable int[] builder used to construct flat arrays in one pass.
    *
    * <p>Callers that own the appender and use explicit start+count bounds when reading can call
-   * {@link #rawBuffer()} instead of {@link #toArray()} to avoid an {@code Arrays.copyOf} when
-   * assigning to the plan — the extra trailing zeroes are never read.
+   * {@link #rawBuffer()} instead of copying the array with {@code Arrays.copyOf} when assigning to
+   * the plan — the extra trailing zeroes are never read.
    */
   private static final class IntAppender {
     int[] data;

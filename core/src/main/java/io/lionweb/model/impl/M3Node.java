@@ -371,6 +371,8 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
     return this.getClass().getSimpleName() + "[" + this.getID() + "]";
   }
 
+  // The type parameter lets subclasses avoid a cast; removing it would change this protected API.
+  @SuppressWarnings("TypeParameterUnusedInFormals")
   protected <V extends Node> V getReferenceSingleValue(String linkName) {
     if (referenceValues.containsKey(linkName)) {
       List<ReferenceValue> values = referenceValues.get(linkName);
@@ -596,6 +598,6 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
 
   @Override
   public int hashCode() {
-    return Objects.hash(id);
+    return Objects.hashCode(id);
   }
 }
