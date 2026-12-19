@@ -23,6 +23,7 @@ import io.lionweb.serialization.DataTypesValuesSerialization.DataTypeSerializer
 import io.lionweb.utils.IdUtils
 import java.lang.IllegalStateException
 import kotlin.reflect.KClass
+import kotlin.reflect.KClassifier
 import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.superclasses
@@ -42,12 +43,14 @@ fun lwLanguage(
     language.version = "1"
     // We register first the primitive types, as concepts could use them
     language.createPrimitiveTypes(*classes.filter { !it.isSubclassOf(Node::class) }.toTypedArray())
-    language.createConcepts(*classes.filter { it.isSubclassOf(Node::class) }.map { it as KClass<out Node> }.toTypedArray())
+    language.createConcepts(
+        *classes.filter { it.isSubclassOf(Node::class) }.map { it.java.asSubclass(Node::class.java).kotlin }.toTypedArray(),
+    )
     language.createAnnotations(
         *classes
             .filter {
                 it.isSubclassOf(AnnotationInstance::class)
-            }.map { it as KClass<out AnnotationInstance> }
+            }.map { it.java.asSubclass(AnnotationInstance::class.java).kotlin }
             .toTypedArray(),
     )
     return language
@@ -158,7 +161,7 @@ fun Language.createConcepts(vararg conceptClasses: KClass<out Node>) {
                 superClass.java.isInterface -> Unit
                 superClass.isSubclassOf(Node::class) -> {
                     val extendedConcept =
-                        conceptsByClasses[superClass] ?: DefaultMetamodelRegistry.getConcept(superClass as KClass<out Node>, lionWebVersion)
+                        conceptsByClasses[superClass] ?: DefaultMetamodelRegistry.getConcept(superClass.asNodeClass(), lionWebVersion)
                     if (extendedConcept == null) {
                         throw IllegalStateException("Cannot handle superclass $superClass for concept class $conceptClass")
                     } else {
@@ -194,7 +197,8 @@ private fun populateFeaturesInClassifier(
                                     .type!!
                                     .arguments[0]
                                     .type!!
-                                    .classifier!! as KClass<out Node>,
+                                    .classifier!!
+                                    .asNodeClass(),
                                 classifier.lionWebVersion,
                             ) as Classifier<*>
                         classifier.createReference(property.name, referenceType, Multiplicity.ZERO_TO_MANY)
@@ -204,22 +208,21 @@ private fun populateFeaturesInClassifier(
                         )
                     }
                 } else {
-                    val baseClassifier = elementClassifier as KClass<out Node>
                     val containmentType =
-                        DefaultMetamodelRegistry.getConcept(baseClassifier, classifier.lionWebVersion)
-                            ?: throw IllegalStateException("Cannot find concept for $baseClassifier")
+                        elementClassifier
+                            .takeIf { it.isSubclassOf(Node::class) }
+                            ?.let { DefaultMetamodelRegistry.getConcept(it.asNodeClass(), classifier.lionWebVersion) }
+                            ?: throw IllegalStateException("Cannot find concept for $elementClassifier")
                     classifier.createContainment(property.name, containmentType, Multiplicity.ZERO_TO_MANY)
                 }
             }
 
             else -> {
-                val kClass =
-                    property.returnType.classifier
-                        as KClass<out Node>
+                val kClass = property.returnType.classifier as KClass<*>
                 if (kClass.isSubclassOf(Node::class)) {
                     val containmentType =
                         DefaultMetamodelRegistry.getConcept(
-                            kClass,
+                            kClass.asNodeClass(),
                             classifier.lionWebVersion,
                         ) ?: throw IllegalStateException("Cannot find concept for $kClass")
                     classifier.createContainment(property.name, containmentType, Multiplicity.SINGLE)
@@ -229,7 +232,8 @@ private fun populateFeaturesInClassifier(
                             DefaultMetamodelRegistry.getClassifier(
                                 property.returnType.arguments[0]
                                     .type!!
-                                    .classifier!! as KClass<out Node>,
+                                    .classifier!!
+                                    .asNodeClass(),
                                 classifier.lionWebVersion,
                             ) as Classifier<*>
                         classifier.createReference(property.name, referenceType, Multiplicity.OPTIONAL)
@@ -367,3 +371,9 @@ fun Enumeration.addLiteral(literalName: String): EnumerationLiteral {
     this.addLiteral(enumerationLiteral)
     return enumerationLiteral
 }
+
+/**
+ * Views a classifier known to represent a Node class as a KClass of Node. Unlike a plain cast, this is checked:
+ * it fails with a ClassCastException if the classifier is not a Node class.
+ */
+private fun KClassifier.asNodeClass(): KClass<out Node> = (this as KClass<*>).java.asSubclass(Node::class.java).kotlin

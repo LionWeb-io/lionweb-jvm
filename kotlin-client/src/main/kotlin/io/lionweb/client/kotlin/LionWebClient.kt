@@ -150,6 +150,7 @@ class LionWebClient(
         return result
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun <T : ClassifierInstance<*>> retrieveAncestor(
         node: ClassifierInstance<*>,
         ancestorClass: KClass<*>,
@@ -338,7 +339,7 @@ class LionWebClient(
         val referrers = retrieve(data.map { it.containerID }, retrievalMode = RetrievalMode.SINGLE_NODE)
 
         // 2. Add the reference to the referrer
-        data.mapIndexed { index, referenceData ->
+        data.forEachIndexed { index, referenceData ->
             val referrer = referrers[index]
             val referenceName = referenceData.referenceName
             val targetIDs = referenceData.targetIDs

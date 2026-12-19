@@ -7,10 +7,11 @@ plugins {
 
 project.group = "io.lionweb"
 
-val integrationTest by sourceSets.creating {
-    compileClasspath += sourceSets.main.get().output + configurations["testRuntimeClasspath"]
-    runtimeClasspath += output + compileClasspath
-}
+val integrationTest =
+    sourceSets.create("integrationTest") {
+        compileClasspath += sourceSets.main.get().output + configurations["testRuntimeClasspath"]
+        runtimeClasspath += output + compileClasspath
+    }
 
 gradlePlugin {
     website.set("https://github.com/LionWeb-io/lionweb-jvm")

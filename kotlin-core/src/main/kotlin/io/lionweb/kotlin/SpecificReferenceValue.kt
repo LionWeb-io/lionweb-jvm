@@ -4,6 +4,7 @@ import io.lionweb.model.Node
 import io.lionweb.model.ReferenceValue
 import io.lionweb.model.impl.ProxyNode
 import kotlin.reflect.KClass
+import kotlin.reflect.full.cast
 
 interface Deproxifier {
     fun <T> deproxify(node: ProxyNode): T
@@ -30,7 +31,7 @@ class SpecificReferenceValue<T : Node>(
         return when {
             value == null -> null
             value is ProxyNode -> deproxifier.deproxify(value)
-            targetClass.isInstance(value) -> value as T
+            targetClass.isInstance(value) -> targetClass.cast(value)
             else -> throw IllegalStateException("Referred node has an expected type: $value")
         }
     }

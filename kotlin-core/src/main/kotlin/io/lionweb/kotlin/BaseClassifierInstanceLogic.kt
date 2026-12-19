@@ -31,6 +31,7 @@ inline fun <P : ClassifierInstance<*>, reified T : Node> singleReference(
                     if (referenceValues[0] == null) {
                         return null
                     } else if (referenceValues[0] is SpecificReferenceValue<*>) {
+                        @Suppress("UNCHECKED_CAST")
                         return referenceValues[0] as SpecificReferenceValue<T>
                     } else {
                         SpecificReferenceValue(T::class)
@@ -71,6 +72,7 @@ inline fun <P : ClassifierInstance<*>, reified T : Node> multipleReference(
                 thisRef.classifier!!.getReferenceByName(referenceName)
                     ?: throw IllegalStateException("No reference with name $referenceName found")
             val referenceValues = thisRef.getReferenceValues(reference)
+            @Suppress("UNCHECKED_CAST")
             return referenceValues as MutableList<SpecificReferenceValue<T>>
         }
 
@@ -105,6 +107,7 @@ internal fun <C : Node> multipleContainment(
 
 internal fun <P : ClassifierInstance<*>, C : Node> singleContainment(containmentName: String): ReadWriteProperty<P, C?> =
     object : ReadWriteProperty<P, C?> {
+        @Suppress("UNCHECKED_CAST")
         override fun getValue(
             thisRef: P,
             property: KProperty<*>,
@@ -129,6 +132,7 @@ internal fun <P : ClassifierInstance<*>, C : Node> singleContainment(containment
 
 internal fun <P : ClassifierInstance<*>, V : Any> property(propertyName: String): ReadWriteProperty<P, V?> =
     object : ReadWriteProperty<P, V?> {
+        @Suppress("UNCHECKED_CAST")
         override fun getValue(
             thisRef: P,
             property: KProperty<*>,
