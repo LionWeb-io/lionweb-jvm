@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -206,7 +207,7 @@ public class RepoSerialization {
       final int BUFFER_SIZE = 32 * 1024;
       byte[] buffer = new byte[BUFFER_SIZE];
       while ((entry = zis.getNextEntry()) != null) {
-        if (!entry.getName().toLowerCase().endsWith(".json")) {
+        if (!entry.getName().toLowerCase(Locale.ROOT).endsWith(".json")) {
           continue;
         }
 
@@ -267,7 +268,7 @@ public class RepoSerialization {
       byte[] buffer = new byte[BUFFER_SIZE];
 
       while ((entry = zis.getNextEntry()) != null) {
-        if (!entry.getName().toLowerCase().endsWith(".json")) {
+        if (!entry.getName().toLowerCase(Locale.ROOT).endsWith(".json")) {
           continue;
         }
 
@@ -306,7 +307,7 @@ public class RepoSerialization {
     try (Stream<Path> paths = Files.walk(directory.toPath())) {
       return paths
           .filter(Files::isRegularFile)
-          .filter(path -> path.toString().toLowerCase().endsWith(".json"))
+          .filter(path -> path.toString().toLowerCase(Locale.ROOT).endsWith(".json"))
           .map(Path::toFile)
           .collect(Collectors.toList());
     }
