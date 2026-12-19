@@ -3,6 +3,7 @@ package io.lionweb.kotlin
 import io.lionweb.model.ReferenceValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 class BaseAnnotationTest {
     @Test
@@ -125,5 +126,15 @@ class BaseAnnotationTest {
             ),
             n2.list,
         )
+    }
+
+    @Test
+    fun annotationDefinitionComesFromTheRegisteredLanguage() {
+        lwLanguage("myLanguage", MLSimpleNode::class, MLSimpleAnnotation::class)
+        val annotation = MLSimpleAnnotation(1)
+        val definition = DefaultMetamodelRegistry.getAnnotation(MLSimpleAnnotation::class)
+
+        assertSame(definition, annotation.getAnnotationDefinition())
+        assertSame(definition, annotation.getClassifier())
     }
 }
