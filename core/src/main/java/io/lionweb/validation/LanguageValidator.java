@@ -176,7 +176,7 @@ public class LanguageValidator extends Validator<Language> {
     language
         .getElements()
         .forEach(
-            (LanguageEntity el) -> {
+            el -> {
               // The element must belong to this very language instance
               @SuppressWarnings("ReferenceEquality")
               boolean inAnotherLanguage = el.getLanguage() != null && el.getLanguage() != language;
@@ -364,7 +364,7 @@ public class LanguageValidator extends Validator<Language> {
   }
 
   private void checkAncestorsHelper(
-      Set<Classifier> alreadyExplored,
+      Set<Classifier<?>> alreadyExplored,
       Concept concept,
       ValidationResult validationResult,
       boolean examiningConcept) {
@@ -386,7 +386,7 @@ public class LanguageValidator extends Validator<Language> {
   }
 
   private void checkAncestorsHelper(
-      Set<Classifier> alreadyExplored,
+      Set<Classifier<?>> alreadyExplored,
       Interface iface,
       ValidationResult validationResult,
       boolean examiningConcept) {

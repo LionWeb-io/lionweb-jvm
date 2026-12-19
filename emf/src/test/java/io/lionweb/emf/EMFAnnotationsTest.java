@@ -210,11 +210,10 @@ public class EMFAnnotationsTest {
 
     EObject libEObject = resource.getContents().get(0);
     assertEquals("Library", libEObject.eClass().getName());
-    List<EObject> books =
-        (List<EObject>) libEObject.eGet(libEObject.eClass().getEStructuralFeature("books"));
+    List<?> books = (List<?>) libEObject.eGet(libEObject.eClass().getEStructuralFeature("books"));
     assertEquals(2, books.size());
-    EObject book1EObject = books.get(0);
-    EObject book2EObject = books.get(1);
+    EObject book1EObject = (EObject) books.get(0);
+    EObject book2EObject = (EObject) books.get(1);
 
     EObject comment1EObject = resource.getContents().get(1);
     assertEquals("Comment", comment1EObject.eClass().getName());

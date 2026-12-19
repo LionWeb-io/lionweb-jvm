@@ -32,7 +32,7 @@ public class NodeTreeValidatorTest {
     ValidationResult vr = new NodeTreeValidator().validate(node);
     assertFalse(vr.isSuccessful());
     assertEquals(
-        new HashSet(Arrays.asList(new Issue(IssueSeverity.Error, "ID null found", node))),
+        new HashSet<>(Arrays.asList(new Issue(IssueSeverity.Error, "ID null found", node))),
         vr.getIssues());
   }
 
@@ -44,7 +44,7 @@ public class NodeTreeValidatorTest {
     ValidationResult vr = new NodeTreeValidator().validate(node);
     assertFalse(vr.isSuccessful());
     assertEquals(
-        new HashSet(Arrays.asList(new Issue(IssueSeverity.Error, "Invalid ID", node))),
+        new HashSet<>(Arrays.asList(new Issue(IssueSeverity.Error, "Invalid ID", node))),
         vr.getIssues());
   }
 
@@ -56,7 +56,7 @@ public class NodeTreeValidatorTest {
     ValidationResult vr = new NodeTreeValidator().validate(node);
     assertFalse(vr.isSuccessful());
     assertEquals(
-        new HashSet(
+        new HashSet<>(
             Arrays.asList(
                 new Issue(
                     IssueSeverity.Error,
@@ -101,7 +101,7 @@ public class NodeTreeValidatorTest {
     ValidationResult vr = new NodeTreeValidator().validate(root);
     assertFalse(vr.isSuccessful());
     assertEquals(
-        new HashSet(
+        new HashSet<>(
             Arrays.asList(
                 new Issue(
                     IssueSeverity.Error,
@@ -149,7 +149,7 @@ public class NodeTreeValidatorTest {
     ValidationResult vr = new NodeTreeValidator().validate(node);
     assertFalse(vr.isSuccessful());
     assertEquals(
-        new HashSet(
+        new HashSet<>(
             Arrays.asList(
                 new Issue(
                     IssueSeverity.Error,

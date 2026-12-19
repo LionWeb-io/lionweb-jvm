@@ -20,6 +20,9 @@ import org.jspecify.annotations.NonNull;
  * @see org.jetbrains.mps.openapi.language.SConceptFeature MPS equivalent <i>SConceptFeature</i> in
  *     SModel
  */
+// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
+// declared with a raw bound.
+@SuppressWarnings("rawtypes")
 public abstract class Feature<T extends M3Node> extends M3Node<T>
     implements NamespacedEntity, IKeyed<T> {
 
@@ -71,7 +74,7 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
 
   public T setOptional(boolean optional) {
     setPropertyValue("optional", optional);
-    return (T) this;
+    return self();
   }
 
   @Override
@@ -81,7 +84,7 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
 
   public T setName(@Nullable String name) {
     this.setPropertyValue("name", name);
-    return (T) this;
+    return self();
   }
 
   /** The container is always the parent. It is just casted for convenience. */
@@ -98,7 +101,7 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
   @Override
   public @NonNull T setKey(@Nullable String key) {
     setPropertyValue("key", key);
-    return (T) this;
+    return self();
   }
 
   public Language getDeclaringLanguage() {
@@ -112,5 +115,10 @@ public abstract class Feature<T extends M3Node> extends M3Node<T>
    */
   public MetaPointer toMetaPointer() {
     return MetaPointers.of(this, getDeclaringLanguage());
+  }
+
+  @SuppressWarnings("unchecked")
+  private T self() {
+    return (T) this;
   }
 }

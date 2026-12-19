@@ -275,7 +275,7 @@ public class DataTypesValuesSerialization {
   }
 
   public Object deserialize(
-      @Nonnull DataType dataType, String serializedValue, boolean isRequired) {
+      @Nonnull DataType<?> dataType, String serializedValue, boolean isRequired) {
     Objects.requireNonNull(dataType, "dataType should not be null");
     String dataTypeID = dataType.getID();
     if (dataTypeDeserializers.containsKey(dataTypeID)) {
@@ -350,8 +350,11 @@ public class DataTypesValuesSerialization {
   public @Nullable String serialize(@Nonnull String primitiveTypeID, @Nullable Object value) {
     Objects.requireNonNull(primitiveTypeID, "The primitiveTypeID should not be null");
     if (dataTypeSerializers.containsKey(primitiveTypeID)) {
-      return ((DataTypeSerializer<Object>) dataTypeSerializers.get(primitiveTypeID))
-          .serialize(value);
+      // The serializer was registered for this data type, so it accepts its values
+      @SuppressWarnings("unchecked")
+      DataTypeSerializer<Object> serializer =
+          (DataTypeSerializer<Object>) dataTypeSerializers.get(primitiveTypeID);
+      return serializer.serialize(value);
     } else if (isEnum(primitiveTypeID)) {
       if (value == null) {
         return null;
@@ -375,9 +378,7 @@ public class DataTypesValuesSerialization {
                   + " while serializing primitive value "
                   + value);
         }
-        return DataTypesValuesSerialization.<Enum>serializerFor(
-                (Class<Enum>) value.getClass(), enumeration)
-            .serialize((Enum) value);
+        return serializeEnumValue(value, enumeration);
       } else {
         throw new IllegalStateException(
             "The primitive value with primitiveTypeID "
@@ -427,6 +428,19 @@ public class DataTypesValuesSerialization {
   private boolean isStructuredDataType(@Nonnull String primitiveTypeID) {
     Objects.requireNonNull(primitiveTypeID, "primitiveTypeID should not be null");
     return structuredDataTypesByID.containsKey(primitiveTypeID);
+  }
+
+  /**
+   * Serialize an enum value (an instance of {@link Enum}) using the class of the value itself. The
+   * type of the enum is known only at runtime, so the generic types cannot be checked by the
+   * compiler.
+   */
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private static @Nullable String serializeEnumValue(
+      @Nonnull Object value, @Nonnull Enumeration enumeration) {
+    return DataTypesValuesSerialization.<Enum>serializerFor(
+            (Class<Enum>) value.getClass(), enumeration)
+        .serialize((Enum) value);
   }
 
   public static <E extends Enum<E>> DataTypeSerializer<E> serializerFor(
@@ -488,7 +502,7 @@ public class DataTypesValuesSerialization {
       }
       String literalName = matchingEnumerationLiteral.get().getName();
       try {
-        E instance = (E) valueOf.get().invoke(null, literalName);
+        E instance = enumClass.cast(valueOf.get().invoke(null, literalName));
         return instance;
       } catch (IllegalAccessException | InvocationTargetException e) {
         throw new IllegalStateException(

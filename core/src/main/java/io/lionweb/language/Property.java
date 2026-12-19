@@ -68,7 +68,7 @@ public class Property extends Feature<Property> {
   public static Property createRequired(
       @Nonnull LionWebVersion lionWebVersion,
       @Nullable String name,
-      @Nullable DataType type,
+      @Nullable DataType<?> type,
       @Nonnull String id) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");
     Objects.requireNonNull(id, "id should not be null");
@@ -81,7 +81,7 @@ public class Property extends Feature<Property> {
   }
 
   public static Property createRequired(
-      @Nullable String name, @Nullable DataType type, @Nonnull String id) {
+      @Nullable String name, @Nullable DataType<?> type, @Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     Property property = new Property(name, null, id);
     property.setOptional(false);
