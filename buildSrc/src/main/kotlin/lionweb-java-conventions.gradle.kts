@@ -17,12 +17,15 @@ java {
     targetCompatibility = JavaVersion.toVersion(jvmVersion)
 }
 
-dependencies {
-    "errorprone"(libs.findLibrary("errorprone-core").get())
-}
-
 // Error Prone needs JDK 21 or later to run javac. On an older JDK the build compiles without it.
+// Its jar must then stay off the processor path too: javac would fail to load it.
 val errorProneSupported = JavaVersion.current() >= JavaVersion.VERSION_21
+
+if (errorProneSupported) {
+    dependencies {
+        "errorprone"(libs.findLibrary("errorprone-core").get())
+    }
+}
 
 // Warnings fail the build. Run with -PwarningsAsErrors=false to see all of them at once.
 val warningsAsErrors = (findProperty("warningsAsErrors") as String?)?.toBoolean() ?: true
@@ -39,7 +42,9 @@ tasks.withType<JavaCompile>().configureEach {
         options.compilerArgs.add("-Werror")
     }
     options.errorprone {
-        isEnabled = errorProneSupported
+        // Not "isEnabled": inside this block that name resolves to the task's own enabled flag,
+        // and on an older JDK it would skip the compilation altogether.
+        enabled.set(errorProneSupported)
         disableWarningsInGeneratedCode = true
         excludedPaths = ".*/(build/generated|src-gen)/.*"
         // Design choices of this code base, not defects:
