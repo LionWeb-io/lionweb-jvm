@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.6.2
+
+* New `DeltaClient.addPartition(Node)`, which creates a partition in the repository and monitors it, and `DeltaClient.monitorPartition(Node, boolean subscribe)`. They permit monitoring a partition without sending a `SubscribeToPartitionContents` query, for the partitions the participation is already subscribed to: the ones it creates and, after `SubscribeToChangingPartitions`, the ones created by others. `sendAddPartitionCommand` followed by `monitorPartition(Node)` sent a superfluous subscription, which other repositories reject (issue #602)
+
 ### Version 1.6.1
 
 * JSON formatting options now reach the places where the library writes JSON itself (issue #590, follow-up of #316):
