@@ -13,6 +13,13 @@ internal class ContainmentList<E : Node>(
     private val classifierInstance: DynamicClassifierInstance<*>,
     private val containment: Containment,
 ) : MutableList<E> {
+    /**
+     * The children of the containment, viewed as elements of type E. The cast cannot be checked at runtime
+     * because of type erasure: it is up to the caller to use an E compatible with the containment type.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun children(): MutableList<E> = classifierInstance.getChildren(containment) as MutableList<E>
+
     override val size: Int
         get() = classifierInstance.getChildren(containment).size
 
@@ -20,27 +27,15 @@ internal class ContainmentList<E : Node>(
         TODO("Not yet implemented")
     }
 
-    override fun get(index: Int): E {
-        val children = classifierInstance.getChildren(containment)
-        return children[index] as E
-    }
+    override fun get(index: Int): E = children()[index]
 
     override fun isEmpty(): Boolean = size == 0
 
-    override fun iterator(): MutableIterator<E> {
-        val children = classifierInstance.getChildren(containment)
-        return children.iterator() as MutableIterator<E>
-    }
+    override fun iterator(): MutableIterator<E> = children().iterator()
 
-    override fun listIterator(): MutableListIterator<E> {
-        val children = classifierInstance.getChildren(containment)
-        return children.listIterator() as MutableListIterator<E>
-    }
+    override fun listIterator(): MutableListIterator<E> = children().listIterator()
 
-    override fun listIterator(index: Int): MutableListIterator<E> {
-        val children = classifierInstance.getChildren(containment)
-        return children.listIterator(index) as MutableListIterator<E>
-    }
+    override fun listIterator(index: Int): MutableListIterator<E> = children().listIterator(index)
 
     override fun removeAt(index: Int): E {
         TODO("Not yet implemented")

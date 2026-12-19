@@ -4,9 +4,10 @@ plugins {
 
 testing {
     suites {
-        val test by getting(JvmTestSuite::class) {
-            useJUnitJupiter()
-        }
+        val test =
+            getByName<JvmTestSuite>("test") {
+                useJUnitJupiter()
+            }
 
         register<JvmTestSuite>("functionalTest") {
             targets {

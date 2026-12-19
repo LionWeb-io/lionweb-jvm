@@ -13,9 +13,13 @@ import kotlin.properties.ReadWriteProperty
 abstract class BaseAnnotation(
     val lionWebVersion: LionWebVersion = LionWebVersion.currentVersion,
 ) : DynamicAnnotationInstance(null) {
-    override fun getClassifier(): Annotation =
-        super.getAnnotationDefinition() ?: DefaultMetamodelRegistry.getAnnotation(this.javaClass.kotlin, lionWebVersion)
+    override fun getClassifier(): Annotation {
+        // DynamicAnnotationInstance is created here without an annotation, so the inherited
+        // @Nonnull contract does not hold and the definition can be null
+        val definition: Annotation? = super.getAnnotationDefinition()
+        return definition ?: DefaultMetamodelRegistry.getAnnotation(this.javaClass.kotlin, lionWebVersion)
             ?: throw IllegalStateException("Unknown annotation class ${this.javaClass.kotlin}")
+    }
 
     inline fun <P : BaseAnnotation, reified T : Node> singleReference(
         referenceName: String,

@@ -7,9 +7,10 @@ plugins {
     id("lionweb-java-conventions")
 }
 
-val javadocConfig by configurations.creating {
-    extendsFrom(configurations.testImplementation.get())
-}
+val javadocConfig =
+    configurations.create("javadocConfig") {
+        extendsFrom(configurations.testImplementation.get())
+    }
 
 dependencies {
     implementation(project(":core"))

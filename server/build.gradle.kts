@@ -34,7 +34,7 @@ tasks.register("runDemoClient2", JavaExec::class) {
 }
 
 sourceSets {
-    val integrationTest by getting {
+    getByName("integrationTest") {
         kotlin.srcDirs("src/integrationTest/kotlin")
     }
 }
