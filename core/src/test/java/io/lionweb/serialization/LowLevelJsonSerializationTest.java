@@ -13,7 +13,6 @@ import io.lionweb.language.Concept;
 import io.lionweb.language.Language;
 import io.lionweb.language.LionCoreBuiltins;
 import io.lionweb.lioncore.LionCore;
-import io.lionweb.model.AnnotationInstance;
 import io.lionweb.model.Node;
 import io.lionweb.model.impl.DynamicAnnotationInstance;
 import io.lionweb.model.impl.DynamicNode;
@@ -109,9 +108,9 @@ public class LowLevelJsonSerializationTest extends SerializationTest {
     Concept c = new Concept(l, "c", "c", "c");
 
     DynamicNode n1 = new DynamicNode("n1", c);
-    AnnotationInstance a1_1 = new DynamicAnnotationInstance("a1_1", a1, n1);
-    AnnotationInstance a1_2 = new DynamicAnnotationInstance("a1_2", a1, n1);
-    AnnotationInstance a2_3 = new DynamicAnnotationInstance("a2_3", a2, n1);
+    new DynamicAnnotationInstance("a1_1", a1, n1);
+    new DynamicAnnotationInstance("a1_2", a1, n1);
+    new DynamicAnnotationInstance("a2_3", a2, n1);
 
     JsonSerialization hjs = getStandardJsonSerialization();
     hjs.enableDynamicNodes();

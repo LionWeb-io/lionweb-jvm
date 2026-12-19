@@ -58,7 +58,8 @@ public final class ResponseMessage {
       @NotNull String message,
       @Nullable Map<String, String> data,
       boolean distribute,
-      boolean owned) {
+      // Never read: it only distinguishes this constructor from the public one
+      @SuppressWarnings("UnusedVariable") boolean owned) {
     Objects.requireNonNull(kind, "kind must not be null");
     Objects.requireNonNull(message, "message must not be null");
     this.kind = kind;

@@ -418,6 +418,8 @@ public class DeltaCompositeAndSplitCommandsTest extends AbstractDeltaProtocolTes
           splitId[0] = id;
           return splitAddChild(id);
         });
+    // The incomplete split command is not executed
+    assertEquals(before, snapshot());
     // Another command interrupts it, and is executed
     send(id -> new AddProperty(id, "c1", NAME, "x"));
     assertEquals(2, events.size(), events.toString());
@@ -425,6 +427,7 @@ public class DeltaCompositeAndSplitCommandsTest extends AbstractDeltaProtocolTes
     assertEquals(StandardErrorCode.INTERRUPTED_CONTINUED_CHUNK.code, error.errorCode);
     assertEquals(splitId[0], error.originCommands.get(0).commandId);
     assertInstanceOf(PropertyAdded.class, events.get(1));
+    String afterInterruption = snapshot();
 
     // The continued chunk has no split command any more
     channel.sendCommand(
@@ -433,6 +436,7 @@ public class DeltaCompositeAndSplitCommandsTest extends AbstractDeltaProtocolTes
     assertEquals(
         StandardErrorCode.NO_ACTIVE_SPLIT_MESSAGE.code,
         assertInstanceOf(ErrorEvent.class, events.get(2)).errorCode);
+    assertEquals(afterInterruption, snapshot());
 
     // A query interrupts it too
     events.clear();
