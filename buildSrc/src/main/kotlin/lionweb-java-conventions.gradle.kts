@@ -1,8 +1,12 @@
+import net.ltgt.gradle.errorprone.errorprone
+
 plugins {
     java
+    id("net.ltgt.errorprone")
 }
 
 val jvmVersion = extra["jvmVersion"] as String
+val libs = versionCatalogs.named("libs")
 
 repositories {
     mavenCentral()
@@ -11,6 +15,39 @@ repositories {
 java {
     sourceCompatibility = JavaVersion.toVersion(jvmVersion)
     targetCompatibility = JavaVersion.toVersion(jvmVersion)
+}
+
+dependencies {
+    "errorprone"(libs.findLibrary("errorprone-core").get())
+}
+
+// Error Prone needs JDK 21 or later to run javac. On an older JDK the build compiles without it.
+val errorProneSupported = JavaVersion.current() >= JavaVersion.VERSION_21
+
+// Warnings fail the build. Run with -PwarningsAsErrors=false to see all of them at once.
+val warningsAsErrors = (findProperty("warningsAsErrors") as String?)?.toBoolean() ?: true
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(jvmVersion.toInt())
+    // serial: these classes are not meant for Java serialization.
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-serial", "-Xmaxwarns", "10000"))
+    if (JavaVersion.current() >= JavaVersion.VERSION_21) {
+        // this-escape: fixing it means making public classes or methods final, which changes the API.
+        options.compilerArgs.add("-Xlint:-this-escape")
+    }
+    if (warningsAsErrors) {
+        options.compilerArgs.add("-Werror")
+    }
+    options.errorprone {
+        isEnabled = errorProneSupported
+        disableWarningsInGeneratedCode = true
+        excludedPaths = ".*/(build/generated|src-gen)/.*"
+        // Design choices of this code base, not defects:
+        // - EqualsGetClass: equals() uses getClass() on purpose; instanceof would change its meaning.
+        // - JdkObsolete: LinkedList and similar classes are a performance choice.
+        // - UnnecessaryParentheses: style only.
+        disable("EqualsGetClass", "JdkObsolete", "UnnecessaryParentheses")
+    }
 }
 
 tasks.register<Jar>("sourcesJar") {

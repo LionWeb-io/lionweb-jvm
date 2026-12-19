@@ -102,11 +102,17 @@ benchmarks and coverage reports work.
 - The published libraries target **Java 11** — do not use APIs that are unavailable in Java 11
   (the Gradle plugin targets Java 17).
 - Prefer returning `Optional` over `null` for optional values in public APIs.
+- Compiler warnings fail the build: javac runs with `-Xlint:all -Werror` (except `serial` and
+  `this-escape`) and, on JDK 21 or later, with [Error Prone](https://errorprone.info/). Fix the
+  warning, or suppress it with `@SuppressWarnings("<CheckName>")` on the narrowest scope and a
+  short reason. Run `./gradlew build -PwarningsAsErrors=false` to see all the warnings at once.
 
 ### Kotlin
 
 - Formatting is enforced via **ktlint**. Run `./gradlew format` before committing.
 - Follow idiomatic Kotlin style; prefer data classes, extension functions, and named arguments.
+- Compiler warnings fail the build (`allWarningsAsErrors`). Suppress an unavoidable one with
+  `@Suppress` on the narrowest declaration.
 
 ### Tests
 
