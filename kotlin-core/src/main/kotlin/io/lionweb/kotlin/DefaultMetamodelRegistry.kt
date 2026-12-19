@@ -132,7 +132,6 @@ class MetamodelRegistryImpl : MetamodelRegistry {
         }
     }
 
-    @JvmOverloads
     override fun registerMapping(
         kClass: KClass<out ClassifierInstance<*>>,
         classifier: Classifier<*>,

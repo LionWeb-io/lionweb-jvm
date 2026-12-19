@@ -17,6 +17,7 @@ class LanguageDependenciesTest {
     @Test fun invalidSuperclassThrows() {
         val lang = Language("lang", "lang", "lang")
         assertFailsWith<IllegalStateException> {
+            @Suppress("UNCHECKED_CAST")
             lang.createConcepts(LanguageDependenciesTest::class as KClass<out Node>)
         }
     }

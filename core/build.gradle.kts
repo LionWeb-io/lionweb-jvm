@@ -19,9 +19,10 @@ repositories {
     }
 }
 
-val javadocConfig by configurations.creating {
-    extendsFrom(configurations.testImplementation.get())
-}
+val javadocConfig =
+    configurations.create("javadocConfig") {
+        extendsFrom(configurations.testImplementation.get())
+    }
 
 dependencies {
     // Use JUnit test framework.
@@ -85,7 +86,7 @@ mavenPublishing {
 val integrationTestResources : File = File(project.layout.buildDirectory.get().asFile, "integrationTestResources")
 
 // The lionweb-integration-testing commit the integration tests run against (see gradle.properties)
-val integrationTestingCommit = project.property("lionwebIntegrationTestingCommitID") as String
+val integrationTestingCommit = property("lionwebIntegrationTestingCommitID") as String
 
 val downloadIntegrationTestResources = tasks.register("downloadIntegrationTestResources") {
     val repoURL = "https://github.com/LionWeb-io/lionweb-integration-testing.git"

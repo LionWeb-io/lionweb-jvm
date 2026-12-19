@@ -30,7 +30,7 @@ class SpecificReferenceValue<T : Node>(
         return when {
             value == null -> null
             value is ProxyNode -> deproxifier.deproxify(value)
-            targetClass.isInstance(value) -> value as T
+            targetClass.isInstance(value) -> targetClass.java.cast(value)
             else -> throw IllegalStateException("Referred node has an expected type: $value")
         }
     }

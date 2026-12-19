@@ -8,7 +8,7 @@ plugins {
     id("lionweb-java-conventions")
 }
 
-val lionwebServerCommitID: String by project
+val lionwebServerCommitID = property("lionwebServerCommitID") as String
 
 tasks.withType<Jar>().configureEach {
     manifest {

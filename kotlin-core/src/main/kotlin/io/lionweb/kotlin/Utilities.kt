@@ -32,7 +32,7 @@ fun <N : Node> ClassifierInstance<*>.walkDescendants(kClass: KClass<N>): Sequenc
                 throw IllegalStateException("Cannot call walkDescendants on a ProxyNode (parent is ${this@walkDescendants}")
             }
             if (kClass.isInstance(child)) {
-                yield(child as N)
+                yield(kClass.java.cast(child))
             }
             yieldAll(child.walkDescendants(kClass))
         }
@@ -61,7 +61,7 @@ fun ClassifierInstance<*>.setOnlyReferenceValueByName(
 
 fun ClassifierInstance<*>.setReferenceValuesByName(
     referenceName: String,
-    values: List<out ReferenceValue>,
+    values: List<ReferenceValue>,
 ) {
     ClassifierInstanceUtils.setReferenceValuesByName(this, referenceName, values)
 }
