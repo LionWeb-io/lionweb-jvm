@@ -1,6 +1,5 @@
 package io.lionweb.serialization;
 
-import com.google.common.base.Charsets;
 import com.google.gson.*;
 import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.*;
@@ -12,6 +11,7 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.StringReader;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -119,7 +119,7 @@ public class LowLevelJsonSerialization implements JsonFormattingConfigurable {
   }
 
   public SerializationChunk deserializeSerializationBlock(File file) throws FileNotFoundException {
-    return deserializeSerializationBlock(file, Charsets.UTF_8);
+    return deserializeSerializationBlock(file, StandardCharsets.UTF_8);
   }
 
   public JsonElement serializeToJsonElement(SerializationChunk serializationChunk) {

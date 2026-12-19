@@ -116,7 +116,7 @@ public class ClientForAdditionalAPIs extends LionWebClientImplHelper
     body.add("nodes", bodyNodes);
     String bodyJson = new Gson().toJson(body);
 
-    RequestBody requestBody = RequestBody.create(JSON, bodyJson);
+    RequestBody requestBody = RequestBody.create(bodyJson, JSON);
     requestBody = considerCompression(requestBody, compression);
     bulkImport(requestBody, compression);
   }
@@ -136,7 +136,7 @@ public class ClientForAdditionalAPIs extends LionWebClientImplHelper
     pbSerialization.setPrimitiveValuesSerialization(
         jsonSerialization.getPrimitiveValuesSerialization());
     byte[] bytes = pbSerialization.serializeBulkImportToBytes(bulkImport);
-    RequestBody requestBody = RequestBody.create(PROTOBUF, bytes);
+    RequestBody requestBody = RequestBody.create(bytes, PROTOBUF);
     requestBody = considerCompression(requestBody, compression);
     bulkImport(requestBody, compression);
   }
