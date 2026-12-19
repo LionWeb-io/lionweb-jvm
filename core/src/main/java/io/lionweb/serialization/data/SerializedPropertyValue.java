@@ -37,6 +37,7 @@ public class SerializedPropertyValue {
   private static final SerializedPropertyValue[] CACHE = new SerializedPropertyValue[CACHE_SIZE];
 
   /** This will avoid most unnecessary duplicate instantiations, but this is not guaranteed. */
+  @SuppressWarnings("ReferenceEquality")
   public static @Nonnull SerializedPropertyValue get(
       @Nullable MetaPointer metaPointer, @Nullable String value) {
     // Large values are expected to be more rarely reused, therefore we do not prevent their

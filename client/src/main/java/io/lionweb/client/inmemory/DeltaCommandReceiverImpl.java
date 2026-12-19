@@ -2000,6 +2000,8 @@ class DeltaCommandReceiverImpl implements DeltaCommandReceiver {
    * moved node or one of its descendants. It walks up the ancestors of newParent: it costs as much
    * as the depth of newParent, not as the size of the moved subtree.
    */
+  // node and current come from the same map, so identity tells when the walk reaches node
+  @SuppressWarnings("ReferenceEquality")
   private static void requireNotInSubtree(
       @NotNull RepositoryData data, @NotNull String newParent, @NotNull String movedNode) {
     SerializedClassifierInstance node = data.nodesByID.get(newParent);

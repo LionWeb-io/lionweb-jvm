@@ -125,6 +125,8 @@ public class RepositoryStorage {
             new Iterator<SerializationChunk>() {
               SerializationChunk next;
 
+              // END_MARKER is a sentinel
+              @SuppressWarnings("ReferenceEquality")
               public boolean hasNext() {
                 try {
                   next = queueLanguages.take();
@@ -134,6 +136,8 @@ public class RepositoryStorage {
                 return next != END_MARKER;
               }
 
+              // END_MARKER is a sentinel
+              @SuppressWarnings("ReferenceEquality")
               public SerializationChunk next() {
                 if (next == END_MARKER) throw new NoSuchElementException();
                 return next;
@@ -144,6 +148,8 @@ public class RepositoryStorage {
             new Iterator<SerializationChunk>() {
               SerializationChunk next;
 
+              // END_MARKER is a sentinel
+              @SuppressWarnings("ReferenceEquality")
               public boolean hasNext() {
                 try {
                   next = queuePartitions.take();

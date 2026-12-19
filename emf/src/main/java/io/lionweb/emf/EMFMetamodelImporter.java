@@ -187,9 +187,10 @@ public class EMFMetamodelImporter extends AbstractEMFImporter<Language> {
     return metamodel;
   }
 
+  @SuppressWarnings("ReferenceEquality")
   private void addLanguageDependency(Language metamodel, LanguageEntity langEntity) {
     // We should use lionweb version to instantiate proper builtins version here
-    if (langEntity.getLanguage().getKey() != LionCoreBuiltins.getInstance().getKey()
+    if (!LionCoreBuiltins.getInstance().getKey().equals(langEntity.getLanguage().getKey())
         && langEntity.getLanguage() != metamodel
         && !metamodel.dependsOn().contains(langEntity.getLanguage())) {
       metamodel.addDependency(langEntity.getLanguage());

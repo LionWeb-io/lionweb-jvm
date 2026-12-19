@@ -47,6 +47,9 @@ public abstract class AbstractAnnotationInstance extends AbstractClassifierInsta
    * @param annotated the node to attach this instance to, or null to detach it
    */
   @Override
+  // The annotated node and the observer are compared by identity: they are attached objects, not
+  // values
+  @SuppressWarnings("ReferenceEquality")
   public void setAnnotated(@Nullable ClassifierInstance<?> annotated) {
     ClassifierInstance<?> previous = this.annotated;
     if (annotated == previous) {

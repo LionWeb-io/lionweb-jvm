@@ -21,6 +21,7 @@ public abstract class AbstractNode extends AbstractClassifierInstance<Concept> i
    * @return {@code true} if the observer is contained within the current observer, {@code false}
    *     otherwise.
    */
+  @SuppressWarnings("ReferenceEquality")
   static boolean contains(
       @Nullable PartitionObserver current, @Nullable PartitionObserver observer) {
     if (current == null || observer == null) {
