@@ -1,7 +1,7 @@
 package io.lionweb.serialization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.LionCoreBuiltins;
@@ -150,13 +150,10 @@ public class NodePopulatorTest {
                     + "}");
     SerializedClassifierInstance serializedNode = chunk.getClassifierInstances().get(0);
 
-    try {
-      DynamicNode node = new DynamicNode("my-node", LionCore.getProperty(version));
-      nodePopulator.populateClassifierInstance(node, serializedNode);
-      fail("Exception was expected");
-    } catch (DeserializationException t) {
-      t.printStackTrace();
-    }
+    DynamicNode node = new DynamicNode("my-node", LionCore.getProperty(version));
+    assertThrows(
+        DeserializationException.class,
+        () -> nodePopulator.populateClassifierInstance(node, serializedNode));
   }
 
   @ParameterizedTest

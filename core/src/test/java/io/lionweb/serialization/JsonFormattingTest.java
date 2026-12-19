@@ -27,7 +27,7 @@ public class JsonFormattingTest {
 
   /** Indentation of the second line, splitting lines on the given separator. */
   private static int indentOfSecondLine(String json, String separator) {
-    String line = json.split(separator)[1];
+    String line = json.split(separator, -1)[1];
     return line.length() - line.trim().length();
   }
 

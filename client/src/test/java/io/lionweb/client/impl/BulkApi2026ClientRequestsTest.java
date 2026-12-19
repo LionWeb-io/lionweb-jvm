@@ -117,7 +117,7 @@ public class BulkApi2026ClientRequestsTest {
     if (rawQuery == null) {
       return result;
     }
-    for (String part : rawQuery.split("&")) {
+    for (String part : rawQuery.split("&", -1)) {
       String[] kv = part.split("=", 2);
       result.put(
           URLDecoder.decode(kv[0], StandardCharsets.UTF_8),

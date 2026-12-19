@@ -44,18 +44,4 @@ public class BulkRequestFailureException extends RuntimeException {
   public @NotNull List<ResponseMessage> getMessages() {
     return ResponseMessage.fromResponseBody(responseBody);
   }
-
-  @Override
-  public String toString() {
-    return "RequestFailureException{"
-        + "url='"
-        + url
-        + '\''
-        + ", responseCode="
-        + responseCode
-        + ", responseBody='"
-        + responseBody
-        + '\''
-        + '}';
-  }
 }

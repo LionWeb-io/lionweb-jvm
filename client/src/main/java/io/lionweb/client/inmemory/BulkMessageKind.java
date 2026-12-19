@@ -47,7 +47,7 @@ public enum BulkMessageKind {
 
   private static String toPascalCase(String constantName) {
     StringBuilder sb = new StringBuilder(constantName.length());
-    for (String word : constantName.split("_")) {
+    for (String word : constantName.split("_", -1)) {
       sb.append(word.charAt(0)).append(word.substring(1).toLowerCase(Locale.ROOT));
     }
     return sb.toString();

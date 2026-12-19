@@ -37,13 +37,13 @@ public enum LionWebVersion {
 
   /**
    * Return true if this version is the same as, or more recent than, the given version. Versions
-   * are declared in chronological order, so this is a single ordinal comparison and it is cheap
-   * enough to be used in hot paths.
+   * are declared in chronological order, so this is a single enum comparison and it is cheap enough
+   * to be used in hot paths.
    *
    * @param other the version to compare with
    * @return true if this version is equal to or follows {@code other}
    */
   public boolean isAtLeast(@Nonnull LionWebVersion other) {
-    return this.ordinal() >= other.ordinal();
+    return this.compareTo(other) >= 0;
   }
 }

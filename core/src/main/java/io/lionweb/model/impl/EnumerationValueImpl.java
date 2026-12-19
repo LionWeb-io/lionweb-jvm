@@ -27,7 +27,7 @@ public class EnumerationValueImpl implements EnumerationValue {
 
   @Override
   public int hashCode() {
-    return Objects.hash(enumerationLiteral);
+    return Objects.hashCode(enumerationLiteral);
   }
 
   @Override

@@ -7,7 +7,7 @@ import io.lionweb.model.Node;
 import io.lionweb.model.ReferenceValue;
 import io.lionweb.model.impl.AbstractNode;
 import java.util.List;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
@@ -17,7 +17,7 @@ public abstract class SimpleNode extends AbstractNode {
   private Node parent;
 
   protected void assignRandomID() {
-    String randomId = "id_" + Math.abs(new Random().nextLong());
+    String randomId = "id_" + ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
     setId(randomId);
   }
 

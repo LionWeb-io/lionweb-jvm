@@ -10,8 +10,8 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 /** Base class for functional tests that use an in-memory LionWeb server. */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class AbstractClientInMemoryFunctionalTest {
   protected LionWebVersion lionWebVersion;
   private InMemoryServer server;

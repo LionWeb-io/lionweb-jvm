@@ -159,12 +159,6 @@ public class DataTypesValuesSerialization {
   }
 
   /**
-   * Registers serializers and deserializers for the LionCore built-in primitive types.
-   *
-   * <p>Integers are represented as Java {@code int}: values outside the 32-bit signed range are
-   * refused with an {@link IllegalArgumentException}, as permitted by the specification.
-   */
-  /**
    * Parses an Integer as required by the specification: base-10, an optional sign, ASCII digits
    * only and no leading zeros. Validation and parsing happen in a single pass, without allocations.
    */
@@ -214,6 +208,12 @@ public class DataTypesValuesSerialization {
     return negative ? result : -result;
   }
 
+  /**
+   * Registers serializers and deserializers for the LionCore built-in primitive types.
+   *
+   * <p>Integers are represented as Java {@code int}: values outside the 32-bit signed range are
+   * refused with an {@link IllegalArgumentException}, as permitted by the specification.
+   */
   public void registerLionBuiltinsPrimitiveSerializersAndDeserializers(
       @Nonnull LionWebVersion lionWebVersion) {
     Objects.requireNonNull(lionWebVersion, "lionWebVersion should not be null");

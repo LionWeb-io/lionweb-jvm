@@ -27,6 +27,8 @@ public class ErrorEventReceivedException extends RuntimeException {
     return errorMessage;
   }
 
+  // Public API: the exception has value semantics on its code and message.
+  @SuppressWarnings("ThrowableEqualsHashCode")
   @Override
   public boolean equals(Object o) {
     if (o == null || getClass() != o.getClass()) return false;
@@ -34,6 +36,7 @@ public class ErrorEventReceivedException extends RuntimeException {
     return Objects.equals(code, that.code) && Objects.equals(errorMessage, that.errorMessage);
   }
 
+  @SuppressWarnings("ThrowableEqualsHashCode")
   @Override
   public int hashCode() {
     return Objects.hash(code, errorMessage);

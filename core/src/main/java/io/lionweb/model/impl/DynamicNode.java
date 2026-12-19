@@ -145,7 +145,7 @@ public class DynamicNode extends DynamicClassifierInstance<Concept>
 
   @Override
   public int hashCode() {
-    return Objects.hash(getID());
+    return Objects.hashCode(getID());
   }
 
   @Override

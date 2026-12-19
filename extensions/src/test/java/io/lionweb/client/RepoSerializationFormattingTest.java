@@ -21,12 +21,13 @@ public class RepoSerializationFormattingTest {
 
   private static final String RAW = "{\"serializationFormatVersion\":\"2023.1\",\"nodes\":[]}";
 
-  @SuppressWarnings("unchecked")
-  private static <C extends JSONLevelBulkAPIClient & BulkAPIClient> C client() {
-    return (C)
+  private interface TestClient extends JSONLevelBulkAPIClient, BulkAPIClient {}
+
+  private static TestClient client() {
+    return (TestClient)
         Proxy.newProxyInstance(
             RepoSerializationFormattingTest.class.getClassLoader(),
-            new Class<?>[] {JSONLevelBulkAPIClient.class, BulkAPIClient.class},
+            new Class<?>[] {TestClient.class},
             (proxy, method, args) -> {
               switch (method.getName()) {
                 case "listPartitionsIDs":
