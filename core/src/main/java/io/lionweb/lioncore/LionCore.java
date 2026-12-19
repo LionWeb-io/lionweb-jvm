@@ -387,11 +387,7 @@ public class LionCore {
 
   private static List<? extends M3Node<?>> getChildrenHelper(M3Node<?> node) {
     if (node instanceof Language) {
-      List<M3Node<?>> elements = new ArrayList<>();
-      for (LanguageEntity<?> element : ((Language) node).getElements()) {
-        elements.add(element);
-      }
-      return Collections.unmodifiableList(elements);
+      return ((Language) node).getElements();
     } else if (node instanceof Classifier) {
       return ((Classifier<?>) node).getFeatures();
     } else if (node instanceof Feature) {

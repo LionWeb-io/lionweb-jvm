@@ -16,10 +16,7 @@ import javax.annotation.Nullable;
  *     equivalent <i>DataTypeDeclaration</i> in local MPS</a>
  * @see org.jetbrains.mps.openapi.language.SDataType MPS equivalent <i>SDataType</i> in SModel
  */
-// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
-// declared with a raw bound.
-@SuppressWarnings("rawtypes")
-public abstract class DataType<T extends M3Node> extends LanguageEntity<T> {
+public abstract class DataType<T extends M3Node<T>> extends LanguageEntity<T> {
   public DataType() {
     super();
   }

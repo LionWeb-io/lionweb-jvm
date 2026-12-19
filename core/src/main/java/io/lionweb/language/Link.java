@@ -18,10 +18,7 @@ import javax.annotation.Nullable;
  * @see org.jetbrains.mps.openapi.language.SAbstractLink MPS equivalent <i>SAbstractLink</i> in
  *     SModel
  */
-// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
-// declared with a raw bound.
-@SuppressWarnings("rawtypes")
-public abstract class Link<T extends M3Node> extends Feature<T> {
+public abstract class Link<T extends M3Node<T>> extends Feature<T> {
   public Link() {
     super();
     setMultiple(false);
@@ -60,7 +57,7 @@ public abstract class Link<T extends M3Node> extends Feature<T> {
     return self();
   }
 
-  public @Nullable Classifier getType() {
+  public @Nullable Classifier<?> getType() {
     return getReferenceSingleValue("type");
   }
 

@@ -22,10 +22,7 @@ import javax.annotation.Nullable;
  * <p>Each M3Node is connected to a specific version of lionWebVersion, as these elements may behave
  * differently depending on the version of LionWeb they are representing.
  */
-// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
-// declared with a raw bound.
-@SuppressWarnings("rawtypes")
-public abstract class M3Node<T extends M3Node> extends AbstractNode
+public abstract class M3Node<T extends M3Node<T>> extends AbstractNode
     implements Node, HasSettableParent, HasSettableID {
   private final @Nonnull LionWebVersion lionWebVersion;
   private @Nullable String id;

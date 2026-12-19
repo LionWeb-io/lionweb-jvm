@@ -102,7 +102,7 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
 
   // The raw return type is part of the public API
   @SuppressWarnings("rawtypes")
-  public @Nonnull List<LanguageEntity> getElements() {
+  public @Nonnull List<LanguageEntity<?>> getElements() {
     return this.getContainmentMultipleValue("entities");
   }
 

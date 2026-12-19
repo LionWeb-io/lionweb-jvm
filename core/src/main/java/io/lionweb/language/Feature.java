@@ -20,10 +20,7 @@ import org.jspecify.annotations.NonNull;
  * @see org.jetbrains.mps.openapi.language.SConceptFeature MPS equivalent <i>SConceptFeature</i> in
  *     SModel
  */
-// The raw bound of T is part of the public API: making it M3Node<?> would break subclasses
-// declared with a raw bound.
-@SuppressWarnings("rawtypes")
-public abstract class Feature<T extends M3Node> extends M3Node<T>
+public abstract class Feature<T extends M3Node<T>> extends M3Node<T>
     implements NamespacedEntity, IKeyed<T> {
 
   public Feature() {
