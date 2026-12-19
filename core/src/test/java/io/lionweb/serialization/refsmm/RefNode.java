@@ -40,7 +40,7 @@ public class RefNode extends SimpleNode {
 
   @Override
   public int hashCode() {
-    return Objects.hash(referred.getID());
+    return Objects.hashCode(referred.getID());
   }
 
   @Override

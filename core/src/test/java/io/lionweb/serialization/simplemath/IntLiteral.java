@@ -33,7 +33,7 @@ public class IntLiteral extends SimpleNode {
 
   @Override
   public int hashCode() {
-    return Objects.hash(value);
+    return Integer.hashCode(value);
   }
 
   @Override

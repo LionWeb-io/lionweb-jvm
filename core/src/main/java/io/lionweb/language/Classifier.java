@@ -479,8 +479,8 @@ public abstract class Classifier<T extends M3Node> extends LanguageEntity<T>
     this.cachedAllLinks = null;
   }
 
-  private <T extends Feature<?>> List<T> filterFeatures(Class<T> featureClass) {
-    List<T> result = new ArrayList<>();
+  private <F extends Feature<?>> List<F> filterFeatures(Class<F> featureClass) {
+    List<F> result = new ArrayList<>();
     for (Feature<?> f : allFeatures()) {
       if (featureClass.isInstance(f)) {
         result.add(featureClass.cast(f));

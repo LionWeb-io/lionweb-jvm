@@ -19,6 +19,8 @@ public interface HasFeatureValues {
   Object getPropertyValue(@Nonnull Property property);
 
   /**
+   * Sets the value of the given property.
+   *
    * @throws IllegalArgumentException If the value is not compatible with the type of the property
    */
   void setPropertyValue(@Nonnull Property property, @Nullable Object value)

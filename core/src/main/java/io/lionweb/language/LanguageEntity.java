@@ -42,7 +42,7 @@ public abstract class LanguageEntity<T extends M3Node> extends M3Node<T>
   /**
    * This method returns the Language containing this element. It is the parent, casted to Language.
    *
-   * @return
+   * @return the containing Language, or null if this element has no parent
    */
   public @Nullable Language getLanguage() {
     if (getParent() == null) {

@@ -326,8 +326,8 @@ public class LanguageValidator extends Validator<Language> {
         .forEach(
             n -> {
               if (n instanceof IKeyed<?>) {
-                IKeyed<?> IKeyed = (IKeyed<?>) n;
-                String key = IKeyed.getKey();
+                IKeyed<?> keyed = (IKeyed<?>) n;
+                String key = keyed.getKey();
                 if (key != null) {
                   if (uniqueKeys.containsKey(key)) {
                     result.addError(
