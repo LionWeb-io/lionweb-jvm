@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import io.lionweb.client.delta.messages.BaseDeltaEvent;
 import io.lionweb.client.delta.messages.DeltaEvent;
+import io.lionweb.client.delta.messages.DeltaQuery;
 import io.lionweb.client.delta.messages.DeltaQueryResponse;
 import io.lionweb.client.delta.messages.events.StandardErrorCode;
 import io.lionweb.client.delta.messages.events.partitions.PartitionAdded;
@@ -389,6 +390,80 @@ public class DeltaSubscriptionsTest extends AbstractDeltaProtocolTest {
 
     assertEquals(eventsAfterCreation + 1, creator.events.size());
     assertInstanceOf(PropertyChanged.class, creator.events.get(eventsAfterCreation));
+  }
+
+  /**
+   * The repository subscribes a participation to the partitions it creates: {@link
+   * DeltaClient#addPartition} relies on that, and does not send a superfluous subscription.
+   */
+  @Test
+  public void addPartitionMonitorsThePartitionWithoutSubscribingToIt() {
+    InMemoryServer server = createServerWithRepository();
+
+    List<DeltaQuery> queries = new ArrayList<>();
+    DeltaChannel creatorChannel =
+        new InMemoryDeltaChannel() {
+          @Override
+          public DeltaQueryResponse sendQuery(
+              @NotNull java.util.function.Function<String, DeltaQuery> queryProducer) {
+            return super.sendQuery(
+                queryId -> {
+                  DeltaQuery query = queryProducer.apply(queryId);
+                  queries.add(query);
+                  return query;
+                });
+          }
+        };
+    server.monitorDeltaChannel(REPOSITORY_ID, creatorChannel);
+    DeltaClient creator = new DeltaClient(creatorChannel, "creator", REPOSITORY_ID);
+    creator.sendSignOnRequest();
+    Language language = new Language("New Language", "new-lang", "new-lang-key");
+    creator.addPartition(language);
+
+    assertEquals(1, queries.size());
+    assertInstanceOf(SignOnRequest.class, queries.get(0));
+
+    // The changes of the creator are sent to the repository...
+    language.setName("Renamed by creator");
+    Language onServer =
+        (Language) server.retrieveAsClassifierInstance("MyRepo", "new-lang", serialization());
+    assertEquals("Renamed by creator", onServer.getName());
+
+    // ...and the changes made by others are applied to the partition of the creator
+    DeltaClient other = new DeltaClient(prepareChannel(server), "other", REPOSITORY_ID);
+    other.sendSignOnRequest();
+    other.monitorPartition(onServer);
+    onServer.setName("Renamed by other");
+    assertEquals("Renamed by other", language.getName());
+  }
+
+  /**
+   * A client which monitors a partition with {@code subscribe} false before the sign-on still
+   * subscribes to it upon sign-on, as a new participation is not subscribed to any partition.
+   */
+  @Test
+  public void monitorPartitionWithoutSubscribingBeforeSignOnSubscribesUponSignOn() {
+    InMemoryServer server = createServerWithRepository();
+    DeltaClient creator = new DeltaClient(prepareChannel(server), "creator", REPOSITORY_ID);
+    creator.sendSignOnRequest();
+    creator.sendAddPartitionCommand(new Language("New Language", "new-lang", "new-lang-key"));
+
+    Language copy =
+        (Language) server.retrieveAsClassifierInstance("MyRepo", "new-lang", serialization());
+    DeltaClient late = new DeltaClient(prepareChannel(server), "late", REPOSITORY_ID);
+    late.monitorPartition(copy, false);
+    late.sendSignOnRequest();
+
+    copy.setName("Renamed by late");
+    Language onServer =
+        (Language) server.retrieveAsClassifierInstance("MyRepo", "new-lang", serialization());
+    assertEquals("Renamed by late", onServer.getName());
+
+    DeltaClient other = new DeltaClient(prepareChannel(server), "other", REPOSITORY_ID);
+    other.sendSignOnRequest();
+    other.monitorPartition(onServer);
+    onServer.setName("Renamed by other");
+    assertEquals("Renamed by other", copy.getName());
   }
 
   @Test
