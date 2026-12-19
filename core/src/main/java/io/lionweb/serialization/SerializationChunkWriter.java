@@ -244,6 +244,8 @@ public final class SerializationChunkWriter implements Closeable, Flushable {
     considerLanguage(metaPointer);
   }
 
+  // Identity is only a fast path: the set of languages compares by value
+  @SuppressWarnings("ReferenceEquality")
   private void considerLanguage(MetaPointer metaPointer) {
     if (metaPointer.getLanguage() == null || metaPointer.getVersion() == null) {
       return;

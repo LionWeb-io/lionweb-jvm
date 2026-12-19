@@ -50,6 +50,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
   // Public methods for properties
 
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public Object getPropertyValue(@Nonnull Property property) {
     Objects.requireNonNull(property, "Property should not be null");
     Objects.requireNonNull(
@@ -78,7 +79,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
       partitionObserverCache.propertyChanged(
           this, property, propertyValues.get(property.getKey()), value);
     }
-    if ((value == null || value == Boolean.FALSE) && property.isRequired()) {
+    if ((value == null || Boolean.FALSE.equals(value)) && property.isRequired()) {
       // We remove values corresponding to default values, so that comparisons of instances of
       // DynamicNode can be simplified
       propertyValues.remove(property.getKey());

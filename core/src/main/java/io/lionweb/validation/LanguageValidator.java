@@ -73,6 +73,7 @@ public class LanguageValidator extends Validator<Language> {
    *     href="https://lionweb.io/specification/2024.1/metametamodel/metametamodel.html#Feature">Feature
    *     constraints</a>
    */
+  @SuppressWarnings("ReferenceEquality")
   private void validateFeatureNamesDoNotClashWithInherited(
       ValidationResult result, Classifier<?> classifier) {
     if (classifier.getFeatures().isEmpty()) {
@@ -176,12 +177,12 @@ public class LanguageValidator extends Validator<Language> {
         .getElements()
         .forEach(
             (LanguageEntity el) -> {
+              // The element must belong to this very language instance
+              @SuppressWarnings("ReferenceEquality")
+              boolean inAnotherLanguage = el.getLanguage() != null && el.getLanguage() != language;
               result
                   .addErrorIf(el.getLanguage() == null, "Language not set", el)
-                  .addErrorIf(
-                      el.getLanguage() != null && el.getLanguage() != language,
-                      "Language not set correctly",
-                      el);
+                  .addErrorIf(inAnotherLanguage, "Language not set correctly", el);
 
               if (el instanceof io.lionweb.language.Enumeration) {
                 validateEnumeration(result, (Enumeration) el);
@@ -238,11 +239,11 @@ public class LanguageValidator extends Validator<Language> {
         }
         // The language name can be a qualified name
         String name = keyed.getName();
+        @SuppressWarnings("ReferenceEquality")
+        boolean isLanguage = n == language;
         if (name == null) {
-          result.addError(n == language ? "Qualified name not set" : "Simple name not set", n);
-        } else if (!(n == language
-            ? Naming.isValidQualifiedName(name)
-            : Naming.isValidName(name))) {
+          result.addError(isLanguage ? "Qualified name not set" : "Simple name not set", n);
+        } else if (!(isLanguage ? Naming.isValidQualifiedName(name) : Naming.isValidName(name))) {
           result.addError("Invalid name '" + name + "'", n);
         }
       }
@@ -348,6 +349,7 @@ public class LanguageValidator extends Validator<Language> {
     checkAncestorsHelper(new HashSet<>(), concept, validationResult, true);
   }
 
+  @SuppressWarnings("ReferenceEquality")
   private void checkAnnotates(Annotation annotation, ValidationResult validationResult) {
     validationResult.addErrorIf(
         annotation.getEffectivelyAnnotated() == null,

@@ -38,6 +38,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
    * associated to the Node.
    */
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public @Nonnull List<AnnotationInstance> getAnnotations(@Nonnull Annotation annotation) {
     if (annotations == null) {
       return List.of();
@@ -69,6 +70,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
     return true;
   }
 
+  @SuppressWarnings("ReferenceEquality")
   private boolean containsAnnotation(String instanceID, AnnotationInstance instance) {
     for (AnnotationInstance existing : annotations) {
       if (instanceID != null
@@ -220,6 +222,7 @@ public abstract class AbstractClassifierInstance<T extends Classifier<T>>
   }
 
   @Override
+  @SuppressWarnings("ReferenceEquality")
   public void partitionObserverRegistered(@Nonnull PartitionObserver observer) {
     if (this.partitionObserverCache != observer) {
       this.partitionObserverCache = observer;

@@ -3,6 +3,7 @@ package io.lionweb.emf;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.lionweb.LionWebVersion;
+import io.lionweb.emf.mapping.LanguageEntitiesToEElementsMapping;
 import io.lionweb.language.*;
 import io.lionweb.language.Enumeration;
 import io.lionweb.serialization.JsonSerialization;
@@ -13,6 +14,11 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.stream.Collectors;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EAttribute;
+import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EDataType;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
@@ -359,5 +365,43 @@ public class EMFMetamodelImporterTest {
     assertEquals("Number", Number.getName());
     PrimitiveType Boolean = occiLanguage.getPrimitiveTypes().get(3);
     assertEquals("Boolean", Boolean.getName());
+  }
+
+  @Test
+  public void builtinsLanguageIsRecognizedByKeyValueNotIdentity() {
+    EcoreFactory factory = EcoreFactory.eINSTANCE;
+
+    // A copy of the builtins language, whose key is equal to the builtins key but is a different
+    // String instance
+    String builtinsKey = new String(LionCoreBuiltins.getInstance().getKey());
+    assertNotSame(LionCoreBuiltins.getInstance().getKey(), builtinsKey);
+    Language builtinsCopy = new Language("LionCore_builtins", "copy-builtins", builtinsKey, "1");
+    PrimitiveType text = new PrimitiveType(builtinsCopy, "Text", "copy-builtins-Text");
+    text.setKey("copy-builtins-Text");
+
+    EPackage typesPackage = factory.createEPackage();
+    typesPackage.setName("types");
+    typesPackage.setNsURI("http://lionweb.io/test/types");
+    EDataType textEDataType = factory.createEDataType();
+    textEDataType.setName("Text");
+    textEDataType.setInstanceClass(String.class);
+    typesPackage.getEClassifiers().add(textEDataType);
+
+    EPackage ePackage = factory.createEPackage();
+    ePackage.setName("docs");
+    ePackage.setNsURI("http://lionweb.io/test/docs");
+    EClass document = factory.createEClass();
+    document.setName("Document");
+    ePackage.getEClassifiers().add(document);
+    EAttribute title = factory.createEAttribute();
+    title.setName("title");
+    title.setEType(textEDataType);
+    document.getEStructuralFeatures().add(title);
+
+    LanguageEntitiesToEElementsMapping mapping = new LanguageEntitiesToEElementsMapping();
+    mapping.registerMapping(text, textEDataType);
+    Language language = new EMFMetamodelImporter(mapping).importEPackage(ePackage);
+
+    assertEquals(Collections.emptyList(), language.dependsOn());
   }
 }

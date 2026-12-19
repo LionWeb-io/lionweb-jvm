@@ -373,6 +373,8 @@ public class ClassifierInstanceUtils {
     } else return "LionCore-builtins".equals(language.getKey());
   }
 
+  // Identity is only a fast path
+  @SuppressWarnings("ReferenceEquality")
   public static boolean shallowClassifierInstanceEquality(
       @Nullable ClassifierInstance<?> classifierInstance1,
       @Nullable ClassifierInstance<?> classifierInstance2) {
