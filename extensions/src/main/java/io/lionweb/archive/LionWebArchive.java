@@ -522,9 +522,10 @@ public class LionWebArchive {
         return;
       }
       closed = true;
-      try (ZipOutputStream out = zipOut;
-          OrderedPipeline<ZipChunk> p = pipeline) {
-        p.drain(entryWriter);
+      // The pipeline is closed first, then the ZIP stream.
+      try (zipOut;
+          pipeline) {
+        pipeline.drain(entryWriter);
       }
     }
   }
