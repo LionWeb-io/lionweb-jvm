@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
  */
 public interface NamespacedEntity extends INamed {
   @Nullable
+  @Override
   String getName();
 
   default @Nonnull String qualifiedName() {

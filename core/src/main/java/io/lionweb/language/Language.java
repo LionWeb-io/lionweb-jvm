@@ -320,6 +320,7 @@ public class Language extends M3Node<Language> implements NamespaceProvider, IKe
     return (element instanceof Annotation) ? (Annotation) element : null;
   }
 
+  @Override
   public @Nullable String getName() {
     return this.getPropertyValue("name", String.class);
   }

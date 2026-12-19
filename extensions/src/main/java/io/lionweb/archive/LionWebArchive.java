@@ -267,10 +267,12 @@ public class LionWebArchive {
       List<SerializationChunk> languageChunks = new ArrayList<>();
       TopologicalLanguageSorter topologicalSorter = null;
 
+      @Override
       public void setLwVersion(@Nonnull LionWebVersion lionWebVersion) {
         topologicalSorter = new TopologicalLanguageSorter(lionWebVersion);
       }
 
+      @Override
       public void addLanguageChunk(@Nonnull SerializationChunk chunk) {
         languageChunks.add(chunk);
       }
@@ -287,6 +289,7 @@ public class LionWebArchive {
             });
       }
 
+      @Override
       public void addPartitionChunk(@Nonnull SerializationChunk chunk) {
         partitionConsumer.accept(
             (Node) protoBufSerialization.deserializeSerializationChunk(chunk).get(0));

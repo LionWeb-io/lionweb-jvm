@@ -55,6 +55,7 @@ public class RepositoryStorage {
             }
           }
 
+          @Override
           public void addLanguageChunk(SerializationChunk chunk) {
             if (storeAlsoLanguages) {
               server.createPartitionFromChunk(repositoryName, chunk.getClassifierInstances());
@@ -127,6 +128,7 @@ public class RepositoryStorage {
 
               // END_MARKER is a sentinel
               @SuppressWarnings("ReferenceEquality")
+              @Override
               public boolean hasNext() {
                 try {
                   next = queueLanguages.take();
@@ -138,6 +140,7 @@ public class RepositoryStorage {
 
               // END_MARKER is a sentinel
               @SuppressWarnings("ReferenceEquality")
+              @Override
               public SerializationChunk next() {
                 if (next == END_MARKER) throw new NoSuchElementException();
                 return next;
@@ -150,6 +153,7 @@ public class RepositoryStorage {
 
               // END_MARKER is a sentinel
               @SuppressWarnings("ReferenceEquality")
+              @Override
               public boolean hasNext() {
                 try {
                   next = queuePartitions.take();
@@ -159,6 +163,7 @@ public class RepositoryStorage {
                 return next != END_MARKER;
               }
 
+              @Override
               public SerializationChunk next() {
                 return next;
               }

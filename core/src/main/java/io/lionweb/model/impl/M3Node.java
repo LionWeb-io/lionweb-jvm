@@ -80,12 +80,14 @@ public abstract class M3Node<T extends M3Node> extends AbstractNode
    * The ID can be _temporarily_ left to null, but _eventually_ it should be not null, so we are
    * preventing assigning null to it (see https://github.com/LionWeb-io/lionweb-jvm/pull/234).
    */
+  @Override
   public @Nonnull T setID(@Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     this.id = id;
     return (T) this;
   }
 
+  @Override
   public T setParent(ClassifierInstance<?> parent) {
     this.parent = parent;
     this.partitionObserverRegistered(

@@ -25,6 +25,7 @@ public interface Node extends ClassifierInstance<Concept> {
    * is in invalid state.
    */
   @Nullable
+  @Override
   String getID();
 
   /**
@@ -54,6 +55,7 @@ public interface Node extends ClassifierInstance<Concept> {
   ClassifierInstance<?> getParent();
 
   /** The concept of which this Node is an instance. The Concept should not be abstract. */
+  @Override
   Concept getClassifier();
 
   /**
