@@ -33,6 +33,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
   protected @Nullable Map<String, List<ReferenceValue>> referenceValues;
 
   @Nullable
+  @Override
   public String getID() {
     return id;
   }
@@ -41,6 +42,7 @@ public abstract class DynamicClassifierInstance<T extends Classifier<T>>
    * The ID can be _temporarily_ left to null, but _eventually_ it should be not null, so we are
    * preventing assigning null to it (see https://github.com/LionWeb-io/lionweb-jvm/pull/234).
    */
+  @Override
   public @Nonnull DynamicClassifierInstance<T> setID(@Nonnull String id) {
     Objects.requireNonNull(id, "id should not be null");
     this.id = id;

@@ -12,6 +12,7 @@ public interface AnnotationInstance extends ClassifierInstance<Annotation> {
   @Nonnull
   Annotation getAnnotationDefinition();
 
+  @Override
   default @Nonnull Annotation getClassifier() {
     return getAnnotationDefinition();
   }
