@@ -1,6 +1,5 @@
 package io.lionweb.serialization;
 
-import com.google.common.base.Charsets;
 import com.google.gson.*;
 import io.lionweb.LionWebVersion;
 import io.lionweb.serialization.data.*;
@@ -119,7 +118,7 @@ public class LowLevelJsonSerialization implements JsonFormattingConfigurable {
   }
 
   public SerializationChunk deserializeSerializationBlock(File file) throws FileNotFoundException {
-    return deserializeSerializationBlock(file, Charsets.UTF_8);
+    return deserializeSerializationBlock(file, JsonSerialization.LIONWEB_CHARSET);
   }
 
   public JsonElement serializeToJsonElement(SerializationChunk serializationChunk) {
