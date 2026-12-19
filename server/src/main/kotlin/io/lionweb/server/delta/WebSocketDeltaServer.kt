@@ -86,10 +86,10 @@ class WebSocketDeltaServer(
         val isCustom = targetClass == null && kind != null && CustomMessage.isCustomMessageKind(kind)
         val isCommand =
             (targetClass != null && DeltaMessageSerialization.isCommandClass(targetClass)) ||
-                (isCustom && root.has("commandId") == true)
+                (isCustom && root.has("commandId"))
         val isQuery =
             (targetClass != null && DeltaMessageSerialization.isQueryClass(targetClass)) ||
-                (isCustom && !isCommand && root.has("queryId") == true)
+                (isCustom && !isCommand && root.has("queryId"))
         val category =
             when {
                 isCommand -> "command"
