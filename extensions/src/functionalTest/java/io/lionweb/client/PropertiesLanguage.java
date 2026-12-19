@@ -2,6 +2,7 @@ package io.lionweb.client;
 
 import io.lionweb.LionWebVersion;
 import io.lionweb.language.*;
+import java.util.Locale;
 
 public class PropertiesLanguage {
   public static final Concept propertiesPartition;
@@ -13,7 +14,7 @@ public class PropertiesLanguage {
   static {
     // Create language
     String name = "Properties";
-    String cleanedName = name.toLowerCase().replace(".", "_");
+    String cleanedName = name.toLowerCase(Locale.ROOT).replace(".", "_");
     propertiesLanguage = new Language(lionWebVersionUsed, name);
     propertiesLanguage.setID("language-" + cleanedName + "-id");
     propertiesLanguage.setVersion("1");
