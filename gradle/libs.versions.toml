@@ -1,6 +1,6 @@
 [versions]
 clikt = "5.2.1"
-javaWebSocket = "1.6.0"
+javaWebSocket = "1.6.1"
 protobufVersion = "4.37.0"
 junitVersion="5.13.4"
 guavaVersion = "33.8.0-jre"
