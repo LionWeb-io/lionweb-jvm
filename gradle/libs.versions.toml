@@ -33,7 +33,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 dokka = { id = "org.jetbrains.dokka", version = "2.3.1" }
 vt-publish = { id = "com.vanniktech.maven.publish", version = "0.37.0" }
 build-config = { id = "com.github.gmazzo.buildconfig", version = "6.1.2" }
-release = { id = "net.researchgate.release", version = "3.2.0"}
+release = { id = "net.researchgate.release", version = "4.0.0"}
 versioncheck = { id="io.github.ben-manes.versions", version = "0.67.0" }
 spotless = { id = "com.diffplug.spotless", version = "8.10.4" }
 cpd = { id = "de.aaschmid.cpd", version.ref = "cpdPluginVersion" }
