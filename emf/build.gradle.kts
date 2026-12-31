@@ -31,14 +31,18 @@ dependencies {
     testImplementation(libs.gson)
 }
 
+val javaApiUrl = extra["javaApiUrl"] as String
+
 tasks.register<Javadoc>("myJavadoc") {
     source = sourceSets.main.get().allJava
     classpath = javadocConfig
     options {
         require(this is StandardJavadocDocletOptions)
-        addStringOption("link", "https://docs.oracle.com/en/java/javase/11/docs/api/")
-        addStringOption("link", "https://download.eclipse.org/modeling/emf/emf/javadoc/2.10.0/")
-        addStringOption("link", "https://alexanderpann.github.io/mps-openapi-doc/javadoc_2021.2/")
+        links(
+            javaApiUrl,
+            "https://download.eclipse.org/modeling/emf/emf/javadoc/2.10.0/",
+            "https://alexanderpann.github.io/mps-openapi-doc/javadoc_2021.2/",
+        )
     }
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+### Version 1.6.3
+
+* **Breaking change**: Java 17 is the minimum supported version for all the published libraries, which targeted Java 11 before (the Gradle plugin already required Java 17). Users on Java 11 must move to Java 17 or later, or stay on version 1.6.2 (issue #638)
+
 ### Version 1.6.2
 
 * Fix `DynamicClassifierInstance.setReferenceValues` (so `DynamicNode` and `DynamicAnnotationInstance`): on a node of an observed partition it no longer throws a `NullPointerException` when the reference had no values; the removals of the previous values are notified from the last to the first, so that each index is the one the value has when it is removed; the list received is copied, so it can be immutable and later changes to it do not change the node (issue #604)

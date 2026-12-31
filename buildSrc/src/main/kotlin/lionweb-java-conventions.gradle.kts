@@ -52,6 +52,9 @@ tasks.withType<JavaCompile>().configureEach {
         // - JdkObsolete: LinkedList and similar classes are a performance choice.
         // - UnnecessaryParentheses: style only.
         disable("EqualsGetClass", "JdkObsolete", "UnnecessaryParentheses")
+        // These suggest newer syntax (pattern matching, arrow switches, text blocks), which the
+        // existing code does not use: not defects either.
+        disable("PatternMatchingInstanceof", "StatementSwitchToExpressionSwitch", "StringConcatToTextBlock")
     }
 }
 

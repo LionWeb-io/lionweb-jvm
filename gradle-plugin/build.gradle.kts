@@ -77,10 +77,11 @@ tasks.register<Test>("integrationTest") {
     }
 }
 
-// In order to use JavaPoet, we cannot stick to Java 8
+val jvmVersion = extra["jvmVersion"] as String
+
 java {
-    sourceCompatibility = JavaVersion.toVersion("17")
-    targetCompatibility = JavaVersion.toVersion("17")
+    sourceCompatibility = JavaVersion.toVersion(jvmVersion)
+    targetCompatibility = JavaVersion.toVersion(jvmVersion)
 }
 
 val specsVersion = extra["specsVersion"] as String

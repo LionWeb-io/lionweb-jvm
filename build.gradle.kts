@@ -17,7 +17,12 @@ repositories {
     mavenCentral()
 }
 
+// The Java API the Javadoc links to: it follows jvmVersion (see gradle.properties)
+val javaApiUrl = "https://docs.oracle.com/en/java/javase/${property("jvmVersion")}/docs/api/"
+
 subprojects {
+    extra["javaApiUrl"] = javaApiUrl
+
     apply(plugin = "com.diffplug.spotless")
 
     spotless {
@@ -157,7 +162,7 @@ gradle.projectsEvaluated {
         javadocOptions.charSet = "UTF-8"
         javadocOptions.setAuthor(true)
         javadocOptions.setVersion(true)
-        javadocOptions.links("https://docs.oracle.com/en/java/javase/11/docs/api/")
+        javadocOptions.links(javaApiUrl)
         javadocOptions.addStringOption("Xdoclint:none", "-quiet")
         javadocOptions.addStringOption("tag", "generated:a:Generated")
         javadocOptions.addStringOption("tag", "model:a:Model")

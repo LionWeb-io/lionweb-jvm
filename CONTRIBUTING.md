@@ -17,7 +17,7 @@ changes.
 ## Development Setup
 
 **Prerequisites:**
-- Java 17 or higher to build (CI runs on Java 17 and 25)
+- Java 17 or higher (CI runs on Java 17 and 25)
 - Docker (required to run functional tests with Testcontainers)
 - Git
 
@@ -99,8 +99,8 @@ benchmarks and coverage reports work.
 
 - Formatting is enforced via **Spotless** (Google Java Format). Run `./gradlew format` before
   committing.
-- The published libraries target **Java 11** — do not use APIs that are unavailable in Java 11
-  (the Gradle plugin targets Java 17).
+- All the published libraries target **Java 17** (`jvmVersion` in `gradle.properties`) — do not use
+  APIs that are unavailable in Java 17.
 - Prefer returning `Optional` over `null` for optional values in public APIs.
 - Compiler warnings fail the build: javac runs with `-Xlint:all -Werror` (except `serial` and
   `this-escape`) and, on JDK 21 or later, with [Error Prone](https://errorprone.info/). Fix the
