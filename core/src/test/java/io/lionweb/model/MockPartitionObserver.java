@@ -11,15 +11,15 @@ import javax.annotation.Nullable;
 
 public class MockPartitionObserver implements PartitionObserver {
 
-  public abstract static class Record {
+  public abstract static class ChangeRecord {
     public final @Nonnull ClassifierInstance<?> node;
 
-    public Record(@Nonnull ClassifierInstance<?> node) {
+    public ChangeRecord(@Nonnull ClassifierInstance<?> node) {
       this.node = node;
     }
   }
 
-  public static class PropertyChangedRecord extends Record {
+  public static class PropertyChangedRecord extends ChangeRecord {
     public final @Nonnull Property property;
     public final @Nullable Object oldValue;
     public final @Nullable Object newValue;
@@ -50,7 +50,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class ChildAddedRecord extends Record {
+  public static class ChildAddedRecord extends ChangeRecord {
     public final @Nonnull Containment containment;
     public final int index;
     public final @Nonnull Node newChild;
@@ -93,7 +93,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class ChildRemovedRecord extends Record {
+  public static class ChildRemovedRecord extends ChangeRecord {
     public final @Nonnull Containment containment;
     public final int index;
     public final @Nonnull Node removedChild;
@@ -124,7 +124,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class AnnotationAddedRecord extends Record {
+  public static class AnnotationAddedRecord extends ChangeRecord {
     public final int index;
     public final @Nonnull AnnotationInstance newAnnotation;
 
@@ -153,7 +153,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class AnnotationRemovedRecord extends Record {
+  public static class AnnotationRemovedRecord extends ChangeRecord {
     public final int index;
     public final @Nonnull AnnotationInstance removedAnnotation;
 
@@ -179,7 +179,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class ReferenceAddedRecord extends Record {
+  public static class ReferenceAddedRecord extends ChangeRecord {
     public final @Nonnull Reference reference;
     public final int index;
     public final @Nonnull ReferenceValue referenceValue;
@@ -209,7 +209,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class ReferenceChangedRecord extends Record {
+  public static class ReferenceChangedRecord extends ChangeRecord {
     public final @Nonnull Reference reference;
     public final int index;
     public final String oldReferred;
@@ -275,7 +275,7 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  public static class ReferenceRemovedRecord extends Record {
+  public static class ReferenceRemovedRecord extends ChangeRecord {
     public final @Nonnull Reference reference;
     public final int index;
     public final String referred;
@@ -310,13 +310,13 @@ public class MockPartitionObserver implements PartitionObserver {
     }
   }
 
-  private List<Record> records = new ArrayList<>();
+  private List<ChangeRecord> records = new ArrayList<>();
 
   public void clearRecords() {
     records.clear();
   }
 
-  public List<Record> getRecords() {
+  public List<ChangeRecord> getRecords() {
     return records;
   }
 

@@ -368,7 +368,7 @@ public class M3NodeTest {
     assertEquals("Dep3", refs.get(0).getResolveInfo());
 
     // Verify observer was notified of removals and additions
-    List<MockPartitionObserver.Record> records = observer.getRecords();
+    List<MockPartitionObserver.ChangeRecord> records = observer.getRecords();
     assertTrue(records.size() >= 3); // 2 removals + 1 addition
 
     observer.clearRecords();
