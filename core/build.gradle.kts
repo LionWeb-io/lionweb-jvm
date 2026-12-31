@@ -49,12 +49,14 @@ dependencies {
     implementation(libs.protobuf)
 }
 
+val javaApiUrl = extra["javaApiUrl"] as String
+
 tasks.withType<Javadoc>().configureEach {
     val mainSourceSet = sourceSets.main.get()
     classpath = files(mainSourceSet.output, mainSourceSet.compileClasspath, javadocConfig)
     (options as StandardJavadocDocletOptions).apply {
         links(
-            "https://docs.oracle.com/en/java/javase/17/docs/api/",
+            javaApiUrl,
             "https://download.eclipse.org/modeling/emf/emf/javadoc/2.10.0/",
             "https://alexanderpann.github.io/mps-openapi-doc/javadoc_2021.2/",
         )
